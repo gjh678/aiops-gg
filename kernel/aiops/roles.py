@@ -197,11 +197,13 @@ class RoleResult:
     output_refs: list[str] = field(default_factory=list)
     handoffs: list[Handoff] = field(default_factory=list)
     payload: dict = field(default_factory=dict)
+    phase: RolePhase | None = None
 
     def to_dict(self) -> dict:
         return {
             "role": self.role.value,
             "run_id": self.run_id,
+            "phase": self.phase.value if self.phase else None,
             "ok": self.ok,
             "stop_reason": self.stop_reason,
             "summary": self.summary,

@@ -27,6 +27,11 @@ from aiops.config import Settings                      # noqa: E402
 from aiops.context import digest                       # noqa: E402
 from aiops.llm.base import LLMResponse, ToolCall, Usage  # noqa: E402
 from aiops.loop import Kernel                          # noqa: E402
+from aiops.orchestrator import (                       # noqa: E402
+    Orchestrator,
+    RoleRequest,
+    TeamStatus,
+)
 from aiops.roles import (                              # noqa: E402
     Handoff,
     Organization,
@@ -572,8 +577,8 @@ async def t_role_contract(tmp: str) -> None:
                      payload={"root_cause": "carts-db", "confidence": 0.9})
     rd = json.loads(json.dumps(res.to_dict(), ensure_ascii=False))
     check("P0 role result serializes",
-          rd["stop_reason"] == "finish" and rd["payload"]["root_cause"] == "carts-db",
-          str(rd))
+          rd["stop_reason"] == "finish" and rd["payload"]["root_cause"] == "carts-db"
+          and rd["phase"] is None, str(rd))
     check("P0 role result payload defaults empty",
           RoleResult(role=Role.DIAGNOSIS, run_id="R-d-2", ok=True).to_dict()["payload"] == {},
           str(RoleResult(role=Role.DIAGNOSIS, run_id="R-d-2", ok=True).to_dict()))
@@ -670,6 +675,244 @@ async def t_single_agent_defaults(tmp: str) -> None:
           and tr["steps"][0]["action"] == "finish", str(len(tr["steps"])))
 
 
+# ---------------- P1：三岗编排骨架 ----------------
+
+DEFAULT_ROLE_PAYLOADS = {
+    (Role.REVIEW_DISPATCH, RolePhase.INTAKE): {
+        "priority": "P1", "affected_services": ["carts"],
+    },
+    (Role.DIAGNOSIS, None): {"root_cause": "carts-db"},
+    (Role.REMEDIATION, None): {
+        "steps": [{"id": "S1", "action": "restart carts-db"}],
+        "requires_approval": True,
+    },
+    (Role.REVIEW_DISPATCH, RolePhase.CLOSURE): {"report": "复盘报告：carts-db 已恢复"},
+}
+
+
+class FakeRoleRunner:
+    """测试用 RoleRunner：回显请求、按岗位返回最小 payload，可注入失败或失真。"""
+
+    def __init__(self) -> None:
+        self.requests: list[RoleRequest] = []
+        self.payloads: dict = {}
+        self.failures: set = set()
+        self.errors: set = set()
+        self.mutators: dict = {}
+
+    async def run(self, request: RoleRequest) -> RoleResult:
+        self.requests.append(request)
+        key = (request.role, request.phase)
+        if key in self.errors:
+            raise RuntimeError(f"runner error at {key}")
+        payload = dict(self.payloads.get(key, DEFAULT_ROLE_PAYLOADS[key]))
+        ok = key not in self.failures
+        result = RoleResult(
+            role=request.role, run_id=request.run_id, ok=ok, phase=request.phase,
+            stop_reason="" if ok else "model_error",
+            summary=f"{request.role.value} 完成",
+            output_refs=[
+                f"{request.role.value}-{request.phase.value if request.phase else 'main'}.md"
+            ],
+            payload=payload,
+        )
+        mutate = self.mutators.get(key)
+        return mutate(result) if mutate else result
+
+
+async def t_team_normal_flow(tmp: str) -> None:
+    """正常路径：停 awaiting_approval，审批+验证后才 closure。"""
+    runner = FakeRoleRunner()
+    org = Orchestrator(runner)
+    case = await org.start("/cart 返回 500", case_id="C-normal")
+
+    check("P1 pauses at awaiting approval",
+          case.status is TeamStatus.AWAITING_APPROVAL, case.status.value)
+    check("P1 pause records stop_reason", case.stop_reason == "awaiting_approval",
+          case.stop_reason)
+    check("P1 intake fills priority and services",
+          case.priority == "P1" and case.affected_services == ["carts"],
+          f"{case.priority}/{case.affected_services}")
+    check("P1 three role runs before approval", len(case.role_runs) == 3,
+          str([r.role.value for r in case.role_runs]))
+    check("P1 role results echo requested phases",
+          [r.phase for r in case.role_runs] == [RolePhase.INTAKE, None, None],
+          str([r.phase.value if r.phase else None for r in case.role_runs]))
+    check("P1 diagnosis payload attached", case.diagnosis.get("root_cause") == "carts-db",
+          str(case.diagnosis))
+    check("P1 remediation payload attached", bool(case.remediation.get("steps")),
+          str(case.remediation))
+    check("P1 closure not run before approval",
+          case.closure == {} and len(runner.requests) == 3,
+          f"{case.closure}/{len(runner.requests)}")
+    check("P1 awaiting case serializes",
+          json.loads(json.dumps(case.to_dict(), ensure_ascii=False))["status"]
+          == "awaiting_approval", str(case.to_dict()["status"]))
+
+    closed = await org.approve(
+        case, approved_by="值班员", verification={"checks": [{"id": "V1", "passed": True}]},
+    )
+    check("P1 closes after approval and verification",
+          closed.status is TeamStatus.CLOSED and closed.stop_reason == "closed",
+          f"{closed.status.value}/{closed.stop_reason}")
+    check("P1 closure payload attached", bool(closed.closure.get("report")),
+          str(closed.closure))
+    check("P1 four role runs after closure", len(closed.role_runs) == 4,
+          str(len(closed.role_runs)))
+    check("P1 closure is review-dispatch closure phase",
+          runner.requests[-1].role is Role.REVIEW_DISPATCH
+          and runner.requests[-1].phase is RolePhase.CLOSURE,
+          f"{runner.requests[-1].role}/{runner.requests[-1].phase}")
+    check("P1 closure receives approval and verification",
+          runner.requests[-1].inputs["approval"]["approved_by"] == "值班员"
+          and runner.requests[-1].inputs["verification"]["checks"],
+          str(runner.requests[-1].inputs))
+    check("P1 closure parent is remediation run",
+          runner.requests[-1].parent_run_id == case.handoffs[2].run_id,
+          f"{runner.requests[-1].parent_run_id}/{case.handoffs[2].run_id}")
+    check("P1 closed case serializes",
+          json.loads(json.dumps(closed.to_dict(), ensure_ascii=False))["status"] == "closed",
+          str(closed.to_dict()["status"]))
+
+
+async def t_team_approval_gate(tmp: str) -> None:
+    """缺 approval 或 verification 时拒绝推进，状态和调用次数都不变。"""
+    runner = FakeRoleRunner()
+    org = Orchestrator(runner)
+    case = await org.start("告警", case_id="C-gate")
+    before = len(runner.requests)
+
+    rejected = []
+    for kwargs in ({"approved_by": "", "verification": {"checks": [1]}},
+                   {"approved_by": "值班员", "verification": {}}):
+        try:
+            await org.approve(case, **kwargs)
+        except ValueError:
+            rejected.append(True)
+    check("P1 approval requires approver and verification", rejected == [True, True],
+          str(rejected))
+    check("P1 rejected approval keeps awaiting state",
+          case.status is TeamStatus.AWAITING_APPROVAL and case.stop_reason == "awaiting_approval",
+          f"{case.status.value}/{case.stop_reason}")
+    check("P1 rejected approval runs no closure", len(runner.requests) == before,
+          f"{len(runner.requests)}/{before}")
+
+
+async def t_team_invalid_results(tmp: str) -> None:
+    """Runner 返回角色或 run_id 与请求不符时中止，保留已完成结果。"""
+    runner = FakeRoleRunner()
+
+    def wrong_role(result: RoleResult) -> RoleResult:
+        result.role = Role.REMEDIATION
+        return result
+
+    runner.mutators[(Role.DIAGNOSIS, None)] = wrong_role
+    case = await Orchestrator(runner).start("告警", case_id="C-bad-role")
+    check("P1 role mismatch aborts",
+          case.status is TeamStatus.ABORTED
+          and case.stop_reason == "role_mismatch:remediation", case.stop_reason)
+    check("P1 role mismatch keeps completed runs",
+          [r.role for r in case.role_runs] == [Role.REVIEW_DISPATCH],
+          str([r.role.value for r in case.role_runs]))
+
+    runner2 = FakeRoleRunner()
+
+    def wrong_run_id(result: RoleResult) -> RoleResult:
+        result.run_id = "bogus"
+        return result
+
+    runner2.mutators[(Role.REVIEW_DISPATCH, RolePhase.INTAKE)] = wrong_run_id
+    case2 = await Orchestrator(runner2).start("告警", case_id="C-bad-run")
+    check("P1 run id mismatch aborts",
+          case2.status is TeamStatus.ABORTED
+          and case2.stop_reason == "run_id_mismatch:bogus", case2.stop_reason)
+    check("P1 run id mismatch keeps no results", case2.role_runs == [],
+          str(case2.role_runs))
+
+    runner3 = FakeRoleRunner()
+
+    def wrong_phase(result: RoleResult) -> RoleResult:
+        result.phase = RolePhase.INTAKE
+        return result
+
+    runner3.mutators[(Role.DIAGNOSIS, None)] = wrong_phase
+    case3 = await Orchestrator(runner3).start("告警", case_id="C-bad-phase")
+    check("P1 phase mismatch aborts",
+          case3.status is TeamStatus.ABORTED
+          and case3.stop_reason == "phase_mismatch:intake", case3.stop_reason)
+    check("P1 phase mismatch keeps completed runs",
+          [r.role for r in case3.role_runs] == [Role.REVIEW_DISPATCH],
+          str([r.role.value for r in case3.role_runs]))
+
+
+async def t_team_runner_failure(tmp: str) -> None:
+    """岗位返回失败或 Runner 抛异常时中止，之前的结果保留。"""
+    runner = FakeRoleRunner()
+    runner.failures.add((Role.DIAGNOSIS, None))
+    case = await Orchestrator(runner).start("告警", case_id="C-fail")
+    check("P1 failed role aborts",
+          case.status is TeamStatus.ABORTED
+          and case.stop_reason == "role_failed:diagnosis:model_error", case.stop_reason)
+    check("P1 failed role keeps earlier result",
+          [r.role for r in case.role_runs] == [Role.REVIEW_DISPATCH],
+          str([r.role.value for r in case.role_runs]))
+    check("P1 failed role stops before remediation",
+          all(r.role is not Role.REMEDIATION for r in runner.requests),
+          str([r.role.value for r in runner.requests]))
+
+    runner2 = FakeRoleRunner()
+    runner2.errors.add((Role.REMEDIATION, None))
+    case2 = await Orchestrator(runner2).start("告警", case_id="C-error")
+    check("P1 runner exception aborts",
+          case2.status is TeamStatus.ABORTED
+          and case2.stop_reason == "runner_error:RuntimeError", case2.stop_reason)
+    check("P1 runner exception keeps prior runs", len(case2.role_runs) == 2,
+          str(len(case2.role_runs)))
+
+
+async def t_team_missing_payload(tmp: str) -> None:
+    """岗位结果缺少最小 payload 时中止，半成品不落进 case。"""
+    runner = FakeRoleRunner()
+    runner.payloads[(Role.DIAGNOSIS, None)] = {"root_cause": ""}
+    case = await Orchestrator(runner).start("告警", case_id="C-missing")
+    check("P1 missing payload aborts",
+          case.status is TeamStatus.ABORTED
+          and case.stop_reason == "missing_payload:root_cause", case.stop_reason)
+    check("P1 missing payload keeps completed runs",
+          [r.role for r in case.role_runs] == [Role.REVIEW_DISPATCH],
+          str([r.role.value for r in case.role_runs]))
+    check("P1 missing payload leaves diagnosis empty", case.diagnosis == {},
+          str(case.diagnosis))
+
+
+async def t_team_handoff_order(tmp: str) -> None:
+    """三段 handoff 顺序、编号、run_id 链与产物引用都要成立。"""
+    runner = FakeRoleRunner()
+    case = await Orchestrator(runner).start("告警", case_id="C-order")
+
+    expected = [
+        (Role.REVIEW_DISPATCH, Role.DIAGNOSIS),
+        (Role.DIAGNOSIS, Role.REMEDIATION),
+        (Role.REMEDIATION, Role.REVIEW_DISPATCH),
+    ]
+    check("P1 handoff order is dispatch→diagnosis→remediation→dispatch",
+          [(h.from_role, h.to_role) for h in case.handoffs] == expected,
+          str([(h.from_role.value, h.to_role.value) for h in case.handoffs]))
+    check("P1 handoff ids are sequential",
+          [h.id for h in case.handoffs] == ["H1", "H2", "H3"],
+          str([h.id for h in case.handoffs]))
+    check("P1 every handoff points at an artifact",
+          all(h.artifact_ref for h in case.handoffs),
+          str([h.artifact_ref for h in case.handoffs]))
+    check("P1 handoff run ids match role runs",
+          [h.run_id for h in case.handoffs] == [r.run_id for r in runner.requests],
+          str([h.run_id for h in case.handoffs]))
+    check("P1 request parent chain follows handoffs",
+          [r.parent_run_id for r in runner.requests]
+          == [None, case.handoffs[0].run_id, case.handoffs[1].run_id],
+          str([r.parent_run_id for r in runner.requests]))
+
+
 # ---------------- 运行 ----------------
 
 async def main() -> int:
@@ -679,7 +922,10 @@ async def main() -> int:
                    t_context, t_cost, t_concurrent, t_tool_resilience,
                    t_mcp_stdio, t_mcp_streamable_http,
                    t_role_contract, t_handoff_contract,
-                   t_role_trace, t_single_agent_defaults):
+                   t_role_trace, t_single_agent_defaults,
+                   t_team_normal_flow, t_team_approval_gate,
+                   t_team_invalid_results, t_team_runner_failure,
+                   t_team_missing_payload, t_team_handoff_order):
             try:
                 await fn(tmp)
             except Exception as e:  # noqa: BLE001
