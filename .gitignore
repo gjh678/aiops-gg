@@ -1,8 +1,28 @@
+# 依赖与缓存
 .venv/
 __pycache__/
 *.pyc
+
+# 密钥：绝不进库；示例文件除外
 .env
+.env.*
+!.env.example
+
+# 工具与桌面端缓存
 .workbuddy/
-.claude/
 backup/
 *.log
+
+# Claude Code 本地配置：五岗 agent 与 hook 目前仍只在 .claude/ 本地，未入库、未归档
+# 五岗运行脚本的归档在 legacy/runtimes/
+.claude/
+
+# 运行产物：trace 与原始遥测，不入库
+kernel/data/
+
+# 原始取证正文（含日志原文），未脱敏前不入库
+evidence/private-raw/
+
+# 运维连接配置：真实文件只在本机，公开版本为 ssh_config.example
+ops/ssh_config
+ops/ssh_config.local

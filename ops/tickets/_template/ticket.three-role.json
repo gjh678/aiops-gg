@@ -1,0 +1,159 @@
+{
+  "schema_version": "3.0",
+  "ticket_id": "<TYYYYMMDD-NNN>",
+  "created_at": "<ISO8601+08:00>",
+  "alert": {
+    "text": "<原始告警原文>",
+    "source": "<告警来源，如 prometheus / 人工上报>",
+    "received_at": "<ISO8601+08:00>"
+  },
+  "status": "dispatched",
+  "status_enum": [
+    "dispatched",
+    "diagnosing",
+    "awaiting_approval",
+    "executing",
+    "verifying",
+    "closed",
+    "aborted"
+  ],
+  "priority": "<P0|P1|P2|P3>",
+  "handoffs": [
+    {
+      "id": "H1",
+      "from_role": "<复盘调度岗|诊断岗|处置岗>",
+      "to_role": "<复盘调度岗|诊断岗|处置岗>",
+      "at": "<ISO8601+08:00>",
+      "instruction": "<本次交接要求下游完成的事项>",
+      "artifact_ref": "<交接产物路径，如 01-diagnosis.md>"
+    }
+  ],
+  "diagnosis": {
+    "by_role": "诊断岗",
+    "findings": [
+      {
+        "id": "F1",
+        "claim": "<观察到的现象>",
+        "support_evidence_refs": ["E1"],
+        "confidence": 0.0
+      }
+    ],
+    "conclusion": "<面向值班人员的诊断结论>",
+    "root_cause": "<根因组件标识，如 carts-db>",
+    "confidence": 0.0,
+    "evidence_refs": ["E1"]
+  },
+  "evidence": [
+    {
+      "id": "E1",
+      "by_role": "<诊断岗|处置岗|复盘调度岗>",
+      "at": "<ISO8601+08:00>",
+      "source": "<tool|human>",
+      "tool": "<工具名，如 read_logs；人工作业填 null>",
+      "command": "<实际执行的命令或查询语句；不得含口令>",
+      "summary": "<该条证据的结论摘要>",
+      "raw_ref": "<原始数据落盘路径，如 evidence/private-raw/...；无则 null>",
+      "sha256": "<raw_ref 指向文件的 sha256；无则 null>"
+    }
+  ],
+  "action_plan": {
+    "by_role": "处置岗",
+    "steps": [
+      {
+        "id": "S1",
+        "title": "<动作标题>",
+        "action": "<动作描述>",
+        "command": "<拟执行命令>",
+        "why": "<为什么需要这一步>",
+        "expected": "<预期结果>",
+        "rollback": "<回滚方式>",
+        "risk": "<low|medium|high>"
+      }
+    ],
+    "followups": [
+      {
+        "id": "FU1",
+        "title": "<后续改进项>",
+        "action": "<改进动作>",
+        "why": "<原因>",
+        "risk": "<low|medium|high>",
+        "blocking": false
+      }
+    ],
+    "excluded_actions": [
+      {
+        "id": "X1",
+        "action": "<被排除的动作>",
+        "reason": "<排除理由>"
+      }
+    ],
+    "requires_approval": true,
+    "approval_items": [
+      {
+        "id": "A1",
+        "step_ref": "S1",
+        "command": "<需审批的命令>",
+        "impact": "<影响面>",
+        "precondition": "<前置条件>",
+        "rollback": "<回滚方式>",
+        "residual_risk": "<残余风险>",
+        "risk": "<low|medium|high>"
+      }
+    ],
+    "approval": {
+      "approved": null,
+      "by": null,
+      "at": null,
+      "approved_scope": [],
+      "excluded": [],
+      "note": null
+    },
+    "execution": {
+      "executed_by": null,
+      "executed_at": null,
+      "executed_at_source": null,
+      "action": null,
+      "verification": {
+        "checks": [
+          {
+            "id": "V1",
+            "what": "<验证项，如 /cart 返回码>",
+            "expected": "<期望值>",
+            "actual": null,
+            "passed": null
+          }
+        ],
+        "verified_by": null,
+        "verified_at": null
+      },
+      "remaining_anomaly": null
+    },
+    "notes": null
+  },
+  "model": {
+    "name": "<模型标识，如 deepseek-chat>",
+    "version": "<模型版本或快照>",
+    "base_url": "<服务端点>",
+    "temperature": null
+  },
+  "prompt": {
+    "version": "<提示词版本号>",
+    "sha256": "<提示词文件内容哈希>"
+  },
+  "usage": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "total_tokens": 0,
+    "cost_yuan": 0.0
+  },
+  "stop_reason": "<finish|max_steps|budget|timeout|repeat|error>",
+  "metrics": {
+    "started_at": null,
+    "ended_at": null,
+    "elapsed_s": null,
+    "approval_wait_s": null,
+    "elapsed_total_s": null,
+    "elapsed_note": "<口径说明，如 approval_wait_s 是否计入 elapsed_total_s>"
+  },
+  "report": null
+}

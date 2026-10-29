@@ -1,0 +1,12 @@
+# 复制为 ops/ssh_config.local 后按本机情况修改。
+# 真实文件已被 .gitignore 排除，不得提交。
+#
+# 用法：
+#   ssh -F ops/ssh_config.local <user>@<host> "<命令>"
+#
+# 注意：本文件只放连接参数，不放任何口令。
+# 认证一律使用密钥；不要把密码写进这里，也不要写进任何文档。
+
+UserKnownHostsFile ~/.ssh/known_hosts
+IdentityFile ~/.ssh/id_ed25519
+StrictHostKeyChecking accept-new
