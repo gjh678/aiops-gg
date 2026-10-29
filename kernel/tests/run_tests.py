@@ -25,6 +25,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from aiops.config import Settings                      # noqa: E402
 from aiops.context import digest                       # noqa: E402
+from aiops.eval import (                               # noqa: E402
+    evaluate_manifest,
+    render_markdown,
+    write_report,
+)
 from aiops.llm.base import LLMResponse, ToolCall, Usage  # noqa: E402
 from aiops.fixture_runner import FixtureRoleRunner     # noqa: E402
 from aiops.kernel_runner import (                      # noqa: E402
@@ -1593,6 +1598,209 @@ async def t_rag_cli(tmp: str) -> None:
           "hashing embedder" in proc.stdout, proc.stdout[:200])
 
 
+# ---------------- 评测 harness ----------------
+
+def _eval_trace(*, stop: str, root: str | None, steps: list[dict],
+                elapsed: float, tokens: int, cost: float,
+                guardrails: dict | None = None) -> dict:
+    return {
+        "trace_id": f"trace-{stop}-{len(steps)}",
+        "outcome": {
+            "stop_reason": stop, "root_cause": root, "steps": len(steps),
+            "elapsed_s": elapsed, "total_tokens": tokens, "cost_yuan": cost,
+        },
+        "steps": steps,
+        "guardrails": guardrails or {},
+    }
+
+
+def _eval_step(action: str = "", ok: bool = True, blocked: bool = False) -> dict:
+    return {"action": action, "ok": ok, "blocked": blocked}
+
+
+async def t_eval_real_manifest(tmp: str) -> None:
+    """真实 manifest：N=1，legacy trace 被排除，根因与成本聚合正确。"""
+    manifest = KERNEL_ROOT.parent / "evidence" / "cases.json"
+    summary = evaluate_manifest(manifest)
+    check("eval eligible N=1, loaded 1, legacy excluded",
+          summary["eligible_runs"] == 1 and summary["valid_loaded_runs"] == 1
+          and summary["failed_loaded_runs"] == 0
+          and len(summary["excluded_runs"]) == 1
+          and summary["excluded_runs"][0]["case_id"] == "legacy-pre-trace-fix",
+          str(summary["eligible_runs"]))
+    check("eval root cause Avg@1 matches carts-db",
+          summary["root_cause_accuracy_avg_at_1"] == 1.0
+          and summary["labeled_runs"] == 1,
+          str(summary["root_cause_accuracy_avg_at_1"]))
+    check("eval aggregates steps/tokens/cost",
+          summary["avg_steps"] == 10 and summary["avg_total_tokens"] == 26211
+          and abs(summary["avg_cost_yuan"] - 0.027694) < 1e-9,
+          f"{summary['avg_steps']}/{summary['avg_total_tokens']}/{summary['avg_cost_yuan']}")
+    check("eval stop_reason distribution",
+          summary["stop_reasons"] == {"finish": 1}, str(summary["stop_reasons"]))
+    check("eval tool failure rate zero and no guardrail blocks",
+          summary["tool_calls"] == 9 and summary["tool_failures"] == 0
+          and summary["tool_failure_rate"] == 0.0 and summary["guardrail_blocks"] == 0,
+          str(summary["tool_failure_rate"]))
+    check("eval states N=1 limitation and legacy exclusion",
+          any("N(eligible)=1" in item for item in summary["limits"])
+          and any("legacy-pre-trace-fix" in item for item in summary["limits"]),
+          str(summary["limits"]))
+
+
+async def t_eval_synthetic(tmp: str) -> None:
+    """自造 trace：成功率、准确率、失败率、护栏与排除样本的统计口径。"""
+    root = Path(tmp) / "eval-synthetic"
+    (root / "evidence" / "runs").mkdir(parents=True)
+    good = _eval_trace(
+        stop="finish", root="carts-db",
+        steps=[_eval_step("docker_ps"), _eval_step("read_logs", ok=False),
+               _eval_step("search_knowledge", ok=False, blocked=True),
+               _eval_step("read_logs", ok=False, blocked=True), _eval_step("")],
+        elapsed=2.0, tokens=100, cost=0.01,
+        guardrails={"approval_required": 1},
+    )
+    bad = _eval_trace(
+        stop="budget_exhausted", root="mysql",
+        steps=[_eval_step("docker_ps"), _eval_step("")],
+        elapsed=4.0, tokens=300, cost=0.03,
+    )
+    for name, trace in (("good.json", good), ("bad.json", bad)):
+        (root / "evidence" / "runs" / name).write_text(
+            json.dumps(trace, ensure_ascii=False), encoding="utf-8")
+    manifest = {
+        "cases": [
+            {"id": "good", "trace": "evidence/runs/good.json",
+             "expected_root_cause": "carts-db"},
+            {"id": "bad", "trace": "evidence/runs/bad.json",
+             "expected_root_cause": "carts-db"},
+            {"id": "legacy", "trace": "evidence/runs/missing.json", "excluded": True,
+             "exclude_reason": "字段不全"},
+        ]
+    }
+    manifest_path = root / "evidence" / "cases.json"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    summary = evaluate_manifest(manifest_path)
+
+    check("eval synthetic counts eligible, loaded and excluded",
+          summary["eligible_runs"] == 2 and summary["valid_loaded_runs"] == 2
+          and summary["failed_loaded_runs"] == 0
+          and len(summary["excluded_runs"]) == 1,
+          str(summary["eligible_runs"]))
+    check("eval synthetic success rate and Avg@1",
+          summary["success_rate"] == 0.5
+          and summary["root_cause_accuracy_avg_at_1"] == 0.5,
+          f"{summary['success_rate']}/{summary['root_cause_accuracy_avg_at_1']}")
+    check("eval synthetic averages",
+          summary["avg_steps"] == 3.5 and summary["avg_elapsed_s"] == 3.0
+          and summary["avg_total_tokens"] == 200
+          and abs(summary["avg_cost_yuan"] - 0.02) < 1e-9,
+          f"{summary['avg_steps']}/{summary['avg_total_tokens']}")
+    check("eval synthetic guardrails not double counted with blocked steps",
+          summary["guardrail_blocks"] == 1,
+          str(summary["guardrail_blocks"]))
+    check("eval synthetic tool failure rate",
+          summary["tool_calls"] == 5 and summary["tool_failures"] == 3
+          and summary["tool_failure_rate"] == 0.6,
+          f"{summary['tool_calls']}/{summary['tool_failures']}")
+    check("eval synthetic stop_reason distribution",
+          summary["stop_reasons"] == {"finish": 1, "budget_exhausted": 1},
+          str(summary["stop_reasons"]))
+    check("eval excluded trace is not loaded",
+          summary["excluded_runs"][0]["error"] == ""
+          and summary["failed_runs"] == [], str(summary["failed_runs"]))
+
+
+async def t_eval_errors(tmp: str) -> None:
+    """缺 manifest / 非法 JSON 直接报错；坏 trace 记为 failed 且不进统计。"""
+    root = Path(tmp) / "eval-errors"
+    root.mkdir()
+    try:
+        evaluate_manifest(root / "no-such.json")
+        missing_ok = False
+    except FileNotFoundError:
+        missing_ok = True
+    check("eval missing manifest raises", missing_ok)
+
+    bad_json = root / "bad.json"
+    bad_json.write_text("{not json", encoding="utf-8")
+    try:
+        evaluate_manifest(bad_json)
+        invalid_ok = False
+    except ValueError:
+        invalid_ok = True
+    check("eval invalid JSON raises", invalid_ok)
+
+    broken = root / "cases.json"
+    broken.write_text(json.dumps({"cases": [
+        {"id": "broken", "trace": "runs/gone.json", "expected_root_cause": "x"},
+        {"id": "no-id", "trace": "runs/x.json"},
+        {"trace": "runs/y.json"},
+    ]}), encoding="utf-8")
+    try:
+        evaluate_manifest(broken)
+        id_ok = False
+    except ValueError:
+        id_ok = True
+    check("eval manifest requires id and trace", id_ok)
+
+    failed_manifest = root / "failed.json"
+    failed_manifest.write_text(json.dumps({"cases": [
+        {"id": "broken", "trace": "runs/gone.json", "expected_root_cause": "x"},
+    ]}), encoding="utf-8")
+    summary = evaluate_manifest(failed_manifest)
+    check("eval load error stays in eligible success denominator",
+          summary["eligible_runs"] == 1 and summary["valid_loaded_runs"] == 0
+          and summary["failed_loaded_runs"] == 1
+          and len(summary["failed_runs"]) == 1
+          and summary["success_rate"] == 0.0,
+          f"{summary['success_rate']}/{summary['eligible_runs']}")
+    check("eval load error also counts as wrong in Avg@1",
+          summary["labeled_runs"] == 1
+          and summary["root_cause_accuracy_avg_at_1"] == 0.0,
+          str(summary["root_cause_accuracy_avg_at_1"]))
+
+
+async def t_eval_report_and_cli(tmp: str) -> None:
+    """Markdown/JSON 输出字段齐全；CLI 从任意 cwd 也能跑真实 manifest。"""
+    summary = evaluate_manifest(KERNEL_ROOT.parent / "evidence" / "cases.json")
+    markdown = render_markdown(summary)
+    check("eval markdown has N, metrics and exclusion",
+          "N=1" in markdown and "根因准确率 Avg@1" in markdown
+          and "legacy-pre-trace-fix" in markdown and "不能支撑统计显著性" in markdown,
+          markdown[:300])
+
+    out_dir = Path(tmp) / "eval-out"
+    md_path, json_path = write_report(
+        summary, markdown_path=out_dir / "report.md", json_path=out_dir / "report.json")
+    payload = json.loads(json_path.read_text(encoding="utf-8"))
+    check("eval JSON report is valid and complete",
+          md_path.exists() and payload["eligible_runs"] == 1
+          and payload["valid_loaded_runs"] == 1
+          and payload["failed_loaded_runs"] == 0
+          and payload["root_cause_accuracy_avg_at_1"] == 1.0
+          and "excluded_runs" in payload and "limits" in payload,
+          str(payload.get("eligible_runs")))
+
+    elsewhere = Path(tmp) / "eval-cwd"
+    elsewhere.mkdir()
+    cli_dir = Path(tmp) / "eval-cli"
+    proc = subprocess.run(
+        [sys.executable, str(KERNEL_ROOT / "eval_demo.py"),
+         "--manifest", str(KERNEL_ROOT.parent / "evidence" / "cases.json"),
+         "--out-md", str(cli_dir / "baseline.md"),
+         "--out-json", str(cli_dir / "baseline.json")],
+        cwd=elsewhere, capture_output=True, text=True, encoding="utf-8", timeout=120,
+    )
+    check("eval CLI runs from foreign cwd", proc.returncode == 0,
+          (proc.stderr or proc.stdout)[-300:])
+    check("eval CLI writes markdown and JSON reports",
+          (cli_dir / "baseline.md").exists() and (cli_dir / "baseline.json").exists(),
+          proc.stdout[-300:])
+    check("eval CLI warns about small N",
+          "N=1" in proc.stdout and "统计显著性" in proc.stdout, proc.stdout[:300])
+
+
 # ---------------- 运行 ----------------
 
 async def main() -> int:
@@ -1615,7 +1823,9 @@ async def main() -> int:
                    t_orchestrator_kernel_e2e,
                    t_rag_chunking, t_rag_bm25, t_rag_vector,
                    t_rag_rrf, t_rag_citations, t_rag_rerank_regression,
-                   t_search_knowledge_tool, t_rag_edges, t_rag_cli):
+                   t_search_knowledge_tool, t_rag_edges, t_rag_cli,
+                   t_eval_real_manifest, t_eval_synthetic, t_eval_errors,
+                   t_eval_report_and_cli):
             try:
                 await fn(tmp)
             except Exception as e:  # noqa: BLE001

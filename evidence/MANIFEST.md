@@ -44,7 +44,8 @@ raw_ref 非空的 step 数 = 0
 .\.venv\Scripts\python.exe kernel\tests\run_tests.py
 ```
 
-应输出 `45/45 passed` 且退出码为 0。前提是已安装 `kernel/requirements.txt`；
+初始归档时为 `45/45 passed`，当前完整测试数以执行记录为准；退出码应为 0。
+前提是已安装 `kernel/requirements.txt`；
 测试会起子进程并在 `127.0.0.1` 回环端口监听，使用临时目录存放中间产物。
 它验证的是内核与工具层的当前行为，**不校验本目录下任何 trace 文件的内容**。
 

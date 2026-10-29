@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "description": "离线评测 case manifest：每条 case 指向一份 kernel trace，expected_root_cause 用于 Avg@1 根因判定。excluded 的样本不进入统计。",
+  "cases": [
+    {
+      "id": "carts-db-20260930-233014",
+      "trace": "evidence/runs/20260930-233014-291020.json",
+      "expected_root_cause": "carts-db",
+      "excluded": false,
+      "note": "trace 字段完整，outcome.steps 与 steps 长度一致，可用于评测基线"
+    },
+    {
+      "id": "legacy-pre-trace-fix",
+      "trace": "evidence/runs/20260930-232848-3e34a1.json",
+      "excluded": true,
+      "exclude_reason": "trace 修复前生成：outcome.steps=4 但 steps 仅 3 条，step 缺 action/obs_digest/raw_ref，指标不可信"
+    }
+  ]
+}

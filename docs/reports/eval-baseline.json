@@ -1,0 +1,91 @@
+{
+  "schema_version": "1.1",
+  "generated_at": "2026-10-29T23:36:37.877084+08:00",
+  "manifest": "evidence/cases.json",
+  "eligible_runs": 1,
+  "valid_loaded_runs": 1,
+  "failed_loaded_runs": 0,
+  "excluded_runs": [
+    {
+      "case_id": "legacy-pre-trace-fix",
+      "trace_path": "evidence/runs/20260930-232848-3e34a1.json",
+      "excluded": true,
+      "exclude_reason": "trace 修复前生成：outcome.steps=4 但 steps 仅 3 条，step 缺 action/obs_digest/raw_ref，指标不可信",
+      "expected_root_cause": null,
+      "trace_id": "",
+      "stop_reason": "",
+      "root_cause": null,
+      "success": false,
+      "steps": 0,
+      "elapsed_s": 0.0,
+      "total_tokens": 0,
+      "cost_yuan": 0.0,
+      "tool_calls": 0,
+      "tool_failures": 0,
+      "guardrail_blocks": 0,
+      "error": ""
+    }
+  ],
+  "failed_runs": [],
+  "success_rate": 1.0,
+  "root_cause_accuracy_avg_at_1": 1.0,
+  "labeled_runs": 1,
+  "avg_steps": 10.0,
+  "avg_elapsed_s": 10.95,
+  "avg_total_tokens": 26211.0,
+  "avg_cost_yuan": 0.027694,
+  "avg_sample_runs": 1,
+  "tool_calls": 9,
+  "tool_failures": 0,
+  "tool_failure_rate": 0.0,
+  "guardrail_blocks": 0,
+  "stop_reasons": {
+    "finish": 1
+  },
+  "cases": [
+    {
+      "case_id": "carts-db-20260930-233014",
+      "trace_path": "evidence/runs/20260930-233014-291020.json",
+      "excluded": false,
+      "exclude_reason": "",
+      "expected_root_cause": "carts-db",
+      "trace_id": "20260930-233014-291020",
+      "stop_reason": "finish",
+      "root_cause": "carts-db",
+      "success": true,
+      "steps": 10,
+      "elapsed_s": 10.95,
+      "total_tokens": 26211,
+      "cost_yuan": 0.027694,
+      "tool_calls": 9,
+      "tool_failures": 0,
+      "guardrail_blocks": 0,
+      "error": ""
+    },
+    {
+      "case_id": "legacy-pre-trace-fix",
+      "trace_path": "evidence/runs/20260930-232848-3e34a1.json",
+      "excluded": true,
+      "exclude_reason": "trace 修复前生成：outcome.steps=4 但 steps 仅 3 条，step 缺 action/obs_digest/raw_ref，指标不可信",
+      "expected_root_cause": null,
+      "trace_id": "",
+      "stop_reason": "",
+      "root_cause": null,
+      "success": false,
+      "steps": 0,
+      "elapsed_s": 0.0,
+      "total_tokens": 0,
+      "cost_yuan": 0.0,
+      "tool_calls": 0,
+      "tool_failures": 0,
+      "guardrail_blocks": 0,
+      "error": ""
+    }
+  ],
+  "limits": [
+    "N(eligible)=1，样本量不足以支撑统计显著性。",
+    "成功率与 Avg@1 的分母为 eligible（含加载失败）；均值仅基于成功加载的 1 条 trace。",
+    "根因指标只报 Avg@1；trace 只记录单一结论，不伪造 top-k。",
+    "legacy-pre-trace-fix 的 trace 已排除，不进入任何统计。"
+  ]
+}
