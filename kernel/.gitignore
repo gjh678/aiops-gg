@@ -1,0 +1,11 @@
+# 密钥：绝不进库
+.env
+
+# 运行产物：trace 与原始数据（体积大、含日志正文）
+data/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/

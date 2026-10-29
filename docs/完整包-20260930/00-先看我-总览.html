@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>总览 · AIOps 毕设完整包</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:"PingFang SC","Microsoft YaHei",sans-serif; background:#f4f4f2; color:#1a1a1a; line-height:1.8; font-size:15px; padding:28px 14px 60px; }
+  .page { max-width:900px; margin:0 auto; background:#fff; padding:46px 54px; border:1px solid #e2e2de; }
+  .badge { display:inline-block; font-size:12px; letter-spacing:2px; color:#555; border:1px solid #c9c9c4; padding:3px 14px; margin-bottom:14px; }
+  h1 { font-size:22px; margin-bottom:6px; }
+  .sub { color:#666; font-size:13.5px; margin-bottom:20px; }
+  h2 { font-size:16.5px; margin:34px 0 10px; padding-left:12px; border-left:4px solid #1a4a8a; }
+  .lead { background:#f6f8fb; border:1px solid #d7e0ec; padding:14px 18px; margin:14px 0; font-size:14px; line-height:2.0; }
+  table { width:100%; border-collapse:collapse; margin:12px 0; font-size:13.5px; }
+  th, td { border:1px solid #d8d8d2; padding:7px 10px; text-align:left; vertical-align:top; }
+  th { background:#f0f2f5; font-weight:600; }
+  td code { background:#f0f2f5; padding:1px 5px; border-radius:3px; font-family:Consolas,monospace; font-size:12.5px; }
+  .ok { background:#f0f9f3; border:1px solid #bfe3cd; padding:10px 14px; margin:10px 0; font-size:13.5px; color:#14532d; }
+  .warn { background:#fdf7ec; border:1px solid #ecd9ae; padding:10px 14px; margin:10px 0; font-size:13.5px; color:#6b4e12; }
+  .danger { background:#fdf0f0; border:1px solid #ecc0c0; padding:10px 14px; margin:10px 0; font-size:13.5px; color:#7a2020; }
+  ul.plain, ol.plain { margin:6px 0 6px 1.6em; }
+  li { margin:4px 0; }
+  .step { display:flex; gap:12px; align-items:flex-start; margin:10px 0; }
+  .step .n { flex:0 0 26px; height:26px; border-radius:50%; background:#1a4a8a; color:#fff; font-size:13px; text-align:center; line-height:26px; }
+  .footer { margin-top:36px; font-size:12.5px; color:#888; border-top:1px solid #e2e2de; padding-top:12px; }
+  @media print { body { background:#fff; padding:0; } .page { border:none; padding:0; max-width:none; } table { page-break-inside:avoid; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="badge">完整包 · 先看这份</div>
+  <h1>AIOps 毕设完整包 · 总览</h1>
+  <div class="sub">打包时间 2026-09-30 16:50 · 共 8 项内容 · 换电脑 / 交底 / 答辩前回顾都用这份</div>
+
+  <div class="lead">
+    <b>这是什么：</b>截至 2026-09-30，本项目（毕业设计 + 求职作品）的全部文档、云环境状态、实验设计与下一步动作。<br>
+    <b>一句话项目：</b>一个「能自主诊断微服务故障、并且能证明自己诊断得对」的运维智能体平台 —— 自研 agent 内核 + MCP 工具层 + 运维知识 RAG + 可回放的评测体系。<br>
+    <b>当前阶段：</b>开题报告已定稿待填表（10 月交）；云上"战场 + 大脑"双机环境已跑通；项目代码尚未开工（下一步是 W1）。
+  </div>
+
+  <h2>包内有什么（按阅读顺序）</h2>
+  <table>
+    <tr><th style="width:38%">文件</th><th>是什么 / 什么时候看</th></tr>
+    <tr><td><code>00-先看我-总览.html</code></td><td><b>你正在看的这份</b>。索引 + 现状 + 恢复步骤</td></tr>
+    <tr><td><code>01-开题报告-多智能体微服务故障诊断与处置系统.html</code></td><td>毕业论文开题报告全文（33 KB）。含研究内容四层、关键问题、五维评价指标、<b>对导师建议的采纳与取舍</b>、双机实验环境设计、<b>三组主实验 + 一组配置对比</b>、创新点 5 条、进度表、参考文献。10 月交学校前需补学院/学号/导师并按模板调格式</td></tr>
+    <tr><td><code>02-项目蓝图-AIOps智能体平台.html</code></td><td><b>项目的技术总纲</b>（27 KB）。七层架构图、Python/TS 选型表、ReAct 内核骨架、上下文四策略、trace schema、12 周路线、<b>面试问答对照表 10 条</b>、开源项目清单、避坑七条。开工前必读</td></tr>
+    <tr><td><code>03-云环境交接单.html</code></td><td>两台云服务器的现状、访问方式、两机互联规则、B 机 OpenClaw 运维要点（含 systemd 模板）、架构决策记录、进度与待办。<b>每次换电脑先看这份</b></td></tr>
+    <tr><td><code>04-故障注入与告警库.html</code></td><td>五层 25 条真实企业告警 + 人为注入命令 + 告警链路搭建（Prometheus 规则 / Alertmanager / IM webhook）+ 演练记录六行法。<b>做实验时按需查</b></td></tr>
+    <tr><td><code>05-云服务器部署清单.html</code></td><td>从零部署环境的标准流程（10 步 + 补充 A/B/C/D）。<b>买正式机后照这份重走一遍</b></td></tr>
+    <tr><td><code>06-学习资料卡片.html</code></td><td>19 份外部资料（含访问密码），按项目相关度标注优先级。<b>注意：含密码，别上传公开仓库</b></td></tr>
+    <tr><td><code>07-上下文交接.md</code></td><td><b>给新电脑上的 AI 助手看的</b>。把这份内容发给它，它就能立刻接上上下文，不用你重新解释一遍</td></tr>
+    <tr><td><code>08-项目记忆/</code></td><td>项目长期档案 + 四份工作日志（MEMORY.md、2026-09-24/28/30.md）。用于完整还原决策过程</td></tr>
+  </table>
+
+  <h2>换电脑后：三步接上</h2>
+  <div class="step"><div class="n">1</div><div><b>把整个文件夹拷过去</b>（U 盘 / 微信文件传输 / 网盘都行）。新电脑只需要浏览器 + SSH 客户端，不用装 Docker、Python —— 服务端软件全在云服务器上。</div></div>
+  <div class="step"><div class="n">2</div><div><b>打开 <code>07-上下文交接.md</code>，把内容整段发给新电脑上的 AI 助手</b>，附一句「按这个状态继续」。它就能接上全部决策与进度。</div></div>
+  <div class="step"><div class="n">3</div><div><b>要动服务器时，先读 <code>03-云环境交接单.html</code></b> 第 2 节（五分钟恢复现场）：开隧道 → 检查容器 → 看 Grafana → 检查 B 机 OpenClaw。</div></div>
+
+  <h2>服务器现状（速查）</h2>
+  <table>
+    <tr><th style="width:26%">机器</th><th>角色与状态</th></tr>
+    <tr><td><b>A 机 · 101.34.27.38</b><br>腾讯云 CVM · 上海二区</td><td>战场：Sock Shop 13 微服务 + Prometheus/Grafana/Alertmanager，16 容器运行中。2核2G · 试用机</td></tr>
+    <tr><td><b>B 机 · 134.175.41.197</b><br>腾讯云轻量 · 广州</td><td>大脑：OpenClaw 2026.7.1-2（网关 30044）运行中。<b>试用期至 2026-10-28</b>，裸进程未配 systemd（回家第一件事）</td></tr>
+    <tr><td>待购机</td><td>4核4G / 109 元一年（腾讯云轻量，上海）→ 作为正式实验机；<b>镜像务必选 Ubuntu 22.04，不要用预装应用镜像</b></td></tr>
+  </table>
+
+  <h2>下一步（只有这三件）</h2>
+  <ol class="plain">
+    <li><b>开工 W1</b>：搭项目骨架（FastAPI 分层 + 配置 + 日志 + Dockerfile）。这是当前唯一的主线动作，蓝图第三节有 ReAct 内核骨架可参考。</li>
+    <li><b>补 systemd</b>（B 机，三分钟 + 一次重启验证）：交接单 3.6 节有完整模板。</li>
+    <li><b>链路一</b>：A 机装 Alertmanager + 飞书群机器人 webhook，让报警自动进群（故障注入与告警库第 0 节）。</li>
+  </ol>
+
+  <h2>三条红线</h2>
+  <div class="danger">
+    ① <b>安全组最小化</b>：A 机 9090 仅放行 B 机 IP，永远别写 0.0.0.0/0；Grafana 只走 SSH 隧道；<br>
+    ② <b>密码密钥不进文档、不进聊天</b>——文档里只写"去哪取"；<br>
+    ③ <b>本包含访问密码与服务器 IP，别上传公开仓库或发到群里</b>；故障注入命令只在自有实验机执行。
+  </div>
+
+  <div class="warn"><b>时间提醒：</b>开题报告是 10 月硬节点（需补表并交学校）；B 机 10-28 到期需决定续费或迁移；秋招网申持续到 12-31。</div>
+
+  <div class="footer">恺 · 2026-09-30 · 本包随进展重新打包 · 若内容与最新对话不一致，以最新对话为准</div>
+
+</div>
+</body>
+</html>

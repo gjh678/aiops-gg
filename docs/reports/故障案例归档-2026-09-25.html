@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-page-node-id="Ajv2CA8LzbX9iAVd7Es0SA">
+<head data-page-node-id="tXICBxcCIlGfh3yRtFx59U">
+<meta charset="UTF-8" data-page-node-id="rKRwBUkE9EnYtQFmY62yTP">
+<meta name="viewport" content="width=device-width, initial-scale=1.0" data-page-node-id="HCCJ6dsDmZm6Dzh0PVwVfb">
+<title>故障案例归档 · 2026-09-25 首次演练</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family:"PingFang SC","Microsoft YaHei",sans-serif;
+    background:#f4f4f2; color:#1a1a1a; line-height:1.8; font-size:15px;
+    padding:28px 14px 60px;
+  }
+  .page { max-width:880px; margin:0 auto; background:#fff; padding:44px 52px; border:1px solid #e2e2de; }
+  .badge { display:inline-block; font-size:12px; letter-spacing:2px; color:#555; border:1px solid #c9c9c4; padding:3px 14px; margin-bottom:14px; }
+  h1 { font-size:21px; margin-bottom:6px; }
+  .sub { color:#666; font-size:13.5px; margin-bottom:20px; }
+  .info { background:#f6f8fb; border:1px solid #d7e0ec; padding:14px 18px; margin:16px 0 8px; font-size:14px; line-height:2.0; }
+  .info b { font-weight:600; }
+  h2 { font-size:16.5px; margin:34px 0 10px; padding-left:12px; border-left:4px solid #1a4a8a; }
+  h2 .no { color:#1a4a8a; margin-right:8px; }
+  h3 { font-size:15px; margin:20px 0 8px; }
+  .ok { background:#f0f9f3; border:1px solid #bfe3cd; padding:10px 14px; margin:10px 0; font-size:13.5px; color:#14532d; }
+  .warn { background:#fdf7ec; border:1px solid #ecd9ae; padding:10px 14px; margin:10px 0; font-size:13.5px; color:#6b4e12; }
+  .danger { background:#fdf0f0; border:1px solid #ecc0c0; padding:10px 14px; margin:10px 0; font-size:13.5px; color:#7a2020; }
+  .ok b, .warn b, .danger b { font-weight:600; }
+  table { width:100%; border-collapse:collapse; margin:12px 0; font-size:13.5px; }
+  th, td { border:1px solid #d8d8d2; padding:7px 10px; text-align:left; vertical-align:top; }
+  th { background:#f0f2f5; font-weight:600; }
+  td.k { font-family:Consolas,monospace; font-size:12.5px; background:#fafaf7; }
+  code.k { background:#f0f2f5; padding:1px 5px; border-radius:3px; font-family:Consolas,monospace; font-size:12.5px; }
+  ul.plain { margin:6px 0 6px 1.4em; }
+  ul.plain li { margin:3px 0; }
+  .flow { border-left:3px solid #1a4a8a; padding:4px 0 4px 16px; margin:12px 0; }
+  .flow .step { position:relative; padding:6px 0 6px 24px; }
+  .flow .step::before { content:""; position:absolute; left:0; top:14px; width:8px; height:8px; border-radius:50%; background:#1a4a8a; }
+  .flow .step .l { display:block; font-size:12px; color:#888; }
+  .flow .step .c { font-size:13.5px; }
+  .foot { margin-top:36px; font-size:12.5px; color:#888; border-top:1px solid #e2e2de; padding-top:12px; }
+  @media print { body { background:#fff; padding:0; } .page { border:none; padding:0; max-width:none; } table { page-break-inside:avoid; } }
+</style>
+</head>
+<body data-page-node-id="F0xAYmGGua4KXxBi6osCIE">
+<div class="page" data-page-node-id="LxHxHqxISHIHrbac0TlQtr">
+
+  <div class="badge" data-page-node-id="1BObY5ghnbd36Qo5L3ZtQs">毕设实验 · 故障案例归档</div>
+  <h1 data-page-node-id="kUYJVE81TybJxon4CjUFBB">故障演练与真实故障处置 · 首次实验记录</h1>
+  <div class="sub" data-page-node-id="Yz5wt1iYdPxCeEkIjXUTYA">实验日期 2026-09-25 · 环境：腾讯云 CVM 练手机（101.34.27.38，2C2G）· Sock Shop + Prometheus/Grafana</div>
+
+  <div class="info" data-page-node-id="JELupsDmweNw3zruESGdzw">
+    <b data-page-node-id="hSsJdE29Kk3npzscPsHV3R">本次实验结论：</b>共完成 2 项人为故障注入（CPU 压测、杀 carts 服务）与 1 项真实故障定位（carts-db 被误停）。<b data-page-node-id="1lMBZqHDj0gzyqUlvfvHrn">最重要的成果不是演练本身，而是意外捕获并成功处置了一次「应用存活、数据库断裂」的跨层真实故障</b>——完整走通了「症状 → 应用 → 数据 → 日志 → 操作对账」的根因定位链，这是论文"故障诊断流程"章节的直接实证。
+  </div>
+
+  <h2 data-page-node-id="iKVKA8KUpsqPAQwtgm6EZl"><span class="no" data-page-node-id="uZk80Gs6JM7IKKcaryreE2">1</span>事件总览</h2>
+  <table data-page-node-id="q984cAiW7GCU2g3xvMOCcE">
+    <tr data-page-node-id="FaPZoND48ZtTmVxHwlBuTT"><th style="width:22%" data-page-node-id="KtDGExZBF4IiKIRLHaNGb2">事件</th><th style="width:20%" data-page-node-id="iXBwXFBKaeTOPeEs9K2LtX">类型</th><th style="width:30%" data-page-node-id="dbJVvTi5D7MEiPw5InCy9C">关键指标</th><th data-page-node-id="RejpD88sR21KFFDcIxsnEa">论文价值</th></tr>
+    <tr data-page-node-id="crmnM4N1SLW9XbgdHKI4KJ"><td data-page-node-id="2vfpC4YkEvDIHOGNiH7yBi">A · CPU 压测</td><td data-page-node-id="KJuQ4jEKj3DFj33gz2DZ9Q">注入型 / 指标观测</td><td data-page-node-id="BzQOcqcL2JblgibDfKwTYM">CPU Busy 峰值 ~100%，平台 ~90s</td><td data-page-node-id="Hrw8NlWaa86NssshQ8IgBN">验证「注入→指标尖峰→回落」闭环</td></tr>
+    <tr data-page-node-id="aclH8t9IyJijgAnVtp6Nwn"><td data-page-node-id="2NIhCphcKlKI0V9NRez9a4">B · carts-db 误停</td><td data-page-node-id="XWCFXUZ2HqNvZOzi00Rk2p"><b data-page-node-id="3vVqZt0qS0gj7P6vjhdjFP">真实型 / 跨层根因</b></td><td data-page-node-id="TyEbJhoqNBYvroHRgYiRyn">/cart 500 → health 定位 db err</td><td data-page-node-id="zUhSHGrMLD7Hm420v1Jevp"><b data-page-node-id="YJAlekMIeB9JeVKcKhoaow">根因分析岗的核心场景实证</b></td></tr>
+    <tr data-page-node-id="yLFNTBAIlSuaIpkKxbJ0EN"><td data-page-node-id="bPJvbYeXjcNA8DExSaARRz">C · 杀 carts 服务</td><td data-page-node-id="ndotwNjcD3rijjivS8Fxm9">注入型 / 服务层故障</td><td data-page-node-id="r2M9tLKNV9eYDETZSxE3om">200→500→200，MTTR ≈ 45s</td><td data-page-node-id="4b52A7E4oBjCFlHZZMGHjn">验证服务层故障与恢复耗时</td></tr>
+  </table>
+
+  <h2 data-page-node-id="0qpcI0UXQw1GwrmxRFtm8R"><span class="no" data-page-node-id="QA44uWt46dTx93dPFpKo2v">2</span>事件 A · CPU 压测（演练一）</h2>
+  <table data-page-node-id="XNoxg7WadhYFjf3X0u6cYa">
+    <tr data-page-node-id="OHwgZCHJk8OBTaWYRRt4UA"><th style="width:22%" data-page-node-id="F7q7CZqwbbMT1dICUhAhtA">记录项</th><th data-page-node-id="bC5Ku63RY49AjyHkCg5jYV">内容</th></tr>
+    <tr data-page-node-id="i036ZQs9R1OjBXJhp7p3nJ"><td data-page-node-id="m9GfYSxZZ9N6t9PQdrUXoa">① 注入时间</td><td data-page-node-id="u4J3M7FPOS0CAnRldPUKop">2026-09-25 16:08:15 前后</td></tr>
+    <tr data-page-node-id="p9Ace89Erz7O8qYZomVrM8"><td data-page-node-id="zqG51Z49PdpKUltA6leoeY">② 注入命令</td><td class="k" data-page-node-id="Tt4gRWw5w7QSqmGA4eetP1">stress-ng --cpu 2 --timeout 90s</td></tr>
+    <tr data-page-node-id="mBxRD86vDH1Pt29wnXsBob"><td data-page-node-id="w6KkjMWpHSGE8Zh9lvSZ6M">③ 观测现象</td><td data-page-node-id="EcO4pg2w1rAgqdoaCZUqRD">CPU Busy 峰值 <b data-page-node-id="aTKd3jYdsvYBDnVkqHH4YI">~100%</b>，平台持续 <b data-page-node-id="9Ppawx1RT07JRhSVphPAs6">~90 秒</b>；Sys Load 峰值 <b data-page-node-id="3stxTWBScBr3Yj4zKhFNKh">58.5%</b>；RAM 全程稳定 82.7%，未触发 OOM</td></tr>
+    <tr data-page-node-id="I0E3UCaDfAl3BJeEe8WFFz"><td data-page-node-id="cR2NfGvviHYRKcAjnjqOYW">④ 恢复耗时</td><td data-page-node-id="ZNVQB9fqydFKFU1UmLUAuw">应力自动停止后 <b data-page-node-id="UMI5qi42Iob4GPd94mksMA">15~30 秒</b>回落至基线，无需人工干预</td></tr>
+  </table>
+  <div class="ok" data-page-node-id="t7ORHpeMp546mS3drnaoRe"><b data-page-node-id="vuGrxZ9bBOC1GVMloTPt48">截图归档：</b><code class="k" data-page-node-id="w0KrTp1FUy7Qy18woxn5KE">00-基线-演练前.png</code> / <code class="k" data-page-node-id="kHc4FViEha1bm5KFBsgMB5">01-CPU尖峰.png</code>（波形呈标准「起峰—平台—回落」三段）</div>
+
+  <h2 data-page-node-id="RtxQTHywIjCGXrpHGnX9bD"><span class="no" data-page-node-id="y4jgEUtBWDnyAhD9lK4ZA6">3</span>事件 B · carts-db 被误停（真实故障，重点）</h2>
+  <h3 data-page-node-id="8v79plc1YHnMPNeWGMtUJh">3.1 跨层根因定位链</h3>
+  <div class="flow" data-page-node-id="KJr1mEAgy2WAq773wDKMhq">
+    <div class="step" data-page-node-id="umVExjhPYEMswjH9ngOOlD"><span class="l" data-page-node-id="5X3hD2vv73la8lymWFBoci">症状层</span><span class="c" data-page-node-id="NefCsFtqE1oHc3vD5YOayh">curl http://localhost/cart → <b data-page-node-id="AHs8u3hgkZcD922CAzAemp">500 Internal Server Error</b>（用户视角"购物车坏了"）</span></div>
+    <div class="step" data-page-node-id="jsHBy3sfIaYqYjQIFIdLGI"><span class="l" data-page-node-id="Oi2bPUaXNkbGOuuPETJQVJ">应用层</span><span class="c" data-page-node-id="SsYGr9b7WfqCbxvyZC2VpS">carts 服务健康检查 <code class="k" data-page-node-id="njyFA3Ramv32o064k3omnh">/health</code> → carts=<b data-page-node-id="zRQkWFcB9MvRCjOrXVfNXk">OK</b>，但 carts-db=<b data-page-node-id="eCyvyK22kWGBYDBNAXp5ay">err</b>（应用没死，依赖异常）</span></div>
+    <div class="step" data-page-node-id="QKxf9PasgTjnH71sHC2D7A"><span class="l" data-page-node-id="OkHtbgIKS9265wxrJSx4zk">数据层</span><span class="c" data-page-node-id="415lvJdSZga1rAVdV9I1Yz"><code class="k" data-page-node-id="HHbiX0xJlVsmHM1ohltYfq">docker ps -a</code> → carts-db 状态 <b data-page-node-id="5v8bv58OddxV5ooHNdqHio">Exited (0)</b>（数据库容器已退出）</span></div>
+    <div class="step" data-page-node-id="ep074fUL2IAKSPA1zAl4Bt"><span class="l" data-page-node-id="KoRPycpMuUNbTvBRNZT76V">日志层</span><span class="c" data-page-node-id="hapmSb81CDvC5QPVtsGYRl"><code class="k" data-page-node-id="7oTwUGwsoeDw0GWlaK61aP">docker logs</code> → 08:16:53(UTC) 收到 <b data-page-node-id="4WSadMaESslUJ1CdZLEVGX">signal 15 (Terminated)</b>，code:0 正常关闭</span></div>
+    <div class="step" data-page-node-id="fOme9nNM0MGGNNbbXgKYum"><span class="l" data-page-node-id="KwdoDAXLIJg9MlB8mPSlEZ">操作层</span><span class="c" data-page-node-id="QRJ6pvDEuJ8RjXs9sURFIS">时间对账：08:16:53(UTC) = 16:16:53(北京时间)，正是误跑 <code class="k" data-page-node-id="XBNHzymU4VLP9wUmBTEON1">docker compose -p sockshop up -d</code> 的时刻</span></div>
+  </div>
+  <h3 data-page-node-id="GV68khS8MoTlDJjHCzEGtM">3.2 根因与修复</h3>
+  <table data-page-node-id="tEsUGYCHIdvGry8DuGHRsk">
+    <tr data-page-node-id="rwx36bCS4yo97OuO7llvus"><th style="width:22%" data-page-node-id="7TV3hkJ9LPMsPUogayFpef">项目</th><th data-page-node-id="U3VBoZg06zWtkwdqsmLOcj">内容</th></tr>
+    <tr data-page-node-id="dDttmzmc4o1oolzGrSVl4H"><td data-page-node-id="2hpJuj50KPJcJBE7lOpVCc">根因</td><td data-page-node-id="RHdnNZMtumGbN8VrC6D2Ed">在 ~/monitoring 目录误执行 <code class="k" data-page-node-id="ElC7dW2khuB1hOJDfFnx0t">docker compose -p sockshop up -d</code>，carts-db 被 compose 判定为「孤儿容器」并 stop（发送 SIGTERM 正常关闭）；carts 应用存活但连不上数据库，抛 <code class="k" data-page-node-id="sBgV91RO1p5PIBNine9wOs">UnknownHostException: carts-db</code> + <code class="k" data-page-node-id="i71P81nkCkevQ1BhAyRGQW">MongoTimeoutException</code></td></tr>
+    <tr data-page-node-id="hgcUnCd3iuA6zaFz24MmSY"><td data-page-node-id="UT9c58AOT3pctFg7Q3jgZx">修复</td><td class="k" data-page-node-id="AJEqlOmHvBdTNmP7lBBzMn">docker start sockshop-carts-db-1 → 15s 后 health 恢复 OK → curl 回到 200</td></tr>
+    <tr data-page-node-id="55VXmrOqX1TRUXp4U3LH1d"><td data-page-node-id="yFBz59IyZSQZCX0SMgdoEd">教训</td><td data-page-node-id="MVPz7OxC61ngBvcR232GWF">① cd 失败会带崩后续命令（多行命令 cd 后须加 &amp;&amp;）；② compose 提示 orphan 时<b data-page-node-id="dGQBu4ttTxtF6e2F0mMEbs">绝不加 --remove-orphans</b>；③ 恢复时用 docker start 指定容器，比依赖 compose 目录更稳</td></tr>
+  </table>
+  <div class="warn" data-page-node-id="TFFdVNMxsRFVAFnvKNLIJN"><b data-page-node-id="Dzg7CuzPnAy9gpc6gWUGHb">论文引用建议：</b>此案例是「症状在 carts、根因在 carts-db」的典型<b data-page-node-id="XOuipIufrXNbrrY9hlEcG8">依赖断裂型故障</b>，可直接作为"根因分析岗"的功能演示用例——智能体需要从 500 告警出发，依次下钻健康检查、容器状态、日志时间线，最终定位到操作事故。跨层证据链完整，含每一步的命令输出。</div>
+
+  <h2 data-page-node-id="3vYGDhWYaaBQFO9KbHtyiN"><span class="no" data-page-node-id="uAgjIX5RL38W20Q428dUyb">4</span>事件 C · 杀 carts 服务（演练二，标准版）</h2>
+  <table data-page-node-id="FnS2FlrY7Tb0MNjuil5Ijn">
+    <tr data-page-node-id="aaaZD2CH6A7AHe58AhbWIc"><th style="width:22%" data-page-node-id="MVJPEVVzOHeYXF0SJzQCv2">记录项</th><th data-page-node-id="TqLUe5MwCQS8TWgZ4mbwr0">内容</th></tr>
+    <tr data-page-node-id="hYzldj6lfIThYdrUGAKXYz"><td data-page-node-id="bcow5o9O97cib20dVIYqyv">① 注入时间</td><td data-page-node-id="gcj3VwxpEazi6DmEv9CPqb">2026-09-25 16:43:13</td></tr>
+    <tr data-page-node-id="PXGqHIQkfzOpno3x05cMBG"><td data-page-node-id="hTf2TBx3AJ5sOxWd1VXGYf">② 注入命令</td><td class="k" data-page-node-id="BkOmJrR75WgRqDI80x657K">docker stop sockshop-carts-1</td></tr>
+    <tr data-page-node-id="EEHSuq2AqoGaAUQ4CwbU09"><td data-page-node-id="HBqdHMtiDuTeUp41FSE5Uj">③ 观测现象</td><td data-page-node-id="vWhijAF53ttQipAH9oUVan">/cart 状态码 <b data-page-node-id="tEKScFuAPo3zB4CvXhNMjW">200 → 500</b>（购物车服务不可用；carts-db 正常）</td></tr>
+    <tr data-page-node-id="dOJ0ooQPGBbg3LvuIYyW75"><td data-page-node-id="y5sAC3Qcu4xbDryLOkh13y">④ 恢复耗时</td><td data-page-node-id="yTLrJHhGwI0TUDHj4k7mjp">恢复命令 16:43:44，服务经预热后于 ~16:44 回到 200 → <b data-page-node-id="TNfdfhASuGh5ONp9FtEq7E">MTTR ≈ 45 秒</b>（含 ~15s 服务启动预热）</td></tr>
+  </table>
+  <div class="ok" data-page-node-id="IW1w6LLBY1A9EBo0ynzuYD"><b data-page-node-id="peCbNt39yLHtHQKFyj3U28">关键认知：</b><code class="k" data-page-node-id="wUiu56n9jTSwbvr1LzUhFW">docker start</code> 成功 ≠ 服务立即可用。容器 Up 到业务就绪之间存在「启动预热期」（Java/Spring 应用初始化 + 连接数据库约 15 秒），期间接口仍返回 500。<b data-page-node-id="WLcQZUm5eisVJtfX4j1jzX">MTTR 应记"服务真正恢复可用的时间"</b>，而非 start 命令敲下的时间。</div>
+
+  <h2 data-page-node-id="QROrYNcm1gevvH0ryTUScx"><span class="no" data-page-node-id="dv7F286srKhRrrZrfCc895">5</span>方法论沉淀：跨层根因定位四步法</h2>
+  <p data-page-node-id="HYL951Dtc8FzeEYIuC2OiB">从事件 B 提炼，可作为「根因分析岗」Agent 的标准取证流程：</p>
+  <ul class="plain" data-page-node-id="PX63KZNb8jfbzDkJJ7Q9Xh">
+    <li data-page-node-id="q7Y98WewaLYEMBs1Q0DRWO"><b data-page-node-id="4m1DVnFgF6Pjrns3g7WKfa">第一步 · 症状层</b>：curl 前端接口，拿状态码（500/404/超时），确认"什么功能坏了"；</li>
+    <li data-page-node-id="2XfOqPvcZOA9iEEKJ573Ai"><b data-page-node-id="OwwY0sUYsoeej9vE2kXRVB">第二步 · 应用层</b>：<code class="k" data-page-node-id="vzVNcHAxmmFKVe8H43uUQG">docker exec 容器 sh -c 'wget /health'</code>，区分"应用死了"还是"应用活着但依赖坏了"；</li>
+    <li data-page-node-id="b7eA6DFR682xXLaTHlt8F1"><b data-page-node-id="H69cHnRBUNn5JPRsS8N91D">第三步 · 数据层</b>：<code class="k" data-page-node-id="8NO8GITbHhuDwq9TEl7oAf">docker ps -a</code> 查依赖容器（db/queue）是否 Exited、OOMKilled；</li>
+    <li data-page-node-id="deZ0mgGOETVSokUVzMqqrg"><b data-page-node-id="G8DvcSFD3IZYDXHfaIGPdg">第四步 · 日志 + 操作对账</b>：<code class="k" data-page-node-id="AUlaNptDmUShrGA4sqEJx7">docker logs --tail</code> 看退出信号与时间戳，与操作时间线比对锁定根因。</li>
+  </ul>
+
+  <h2 data-page-node-id="PfhUcVj0cgEw7WwgPK96wO"><span class="no" data-page-node-id="nN0JaB0bCjFMaGFv2U7D3k">6</span>环境知识点备忘（正式轮直接复用）</h2>
+  <ul class="plain" data-page-node-id="9eiTkWDJfQxr2tmlelMG0B">
+    <li data-page-node-id="Vz1gPixcSIpluRyVf23yix"><b data-page-node-id="awF7dmM5xzyxo8WNDR5DOs">Sock Shop 前端</b>是静态多页结构（detail.html / basket.html 等），购物车数据接口为 <code class="k" data-page-node-id="v0Be14AD9d9aWRt6nDcDij">/carts/{session}/items</code>；carts 依赖 carts-db（MongoDB:27017）。</li>
+    <li data-page-node-id="js0EQzfZ5V4jtlBRbjllNX"><b data-page-node-id="d3ippVb2JnWwDZK5tdJiVu">user-sim</b> 是一次性任务型容器，跑完一轮 <code class="k" data-page-node-id="Fucnpfce96dJoMQV4b9Ixd">Exited (0)</code> 属正常，非 OOM；其日志的 Error report 记录了自然发生的 406/500，是"日志发现故障"的现成素材。</li>
+    <li data-page-node-id="feqx52rcJMbRGJkxqaW5Kc"><b data-page-node-id="yTuhI5TbaoUgYBXfWtA9az">node-exporter 的 eth0 流量</b>看不到 docker 网桥内部的服务间流量，Network Traffic 面板低流量属正常，服务层现象需靠日志/业务验证补充。</li>
+    <li data-page-node-id="eOGq7zKCTWmS1rbR6TbFV2"><b data-page-node-id="JeaZ6MKqkYfNMIFO02XbkZ">真实 compose 路径</b>：<code class="k" data-page-node-id="1DfUG098ptzBRaFahwcvlh">~/microservices-demo/deploy/docker-compose</code>（非文档旧写的 ~/sock-shop）。</li>
+  </ul>
+
+  <div class="foot" data-page-node-id="T1AS113kjlPHjf9qUWC9dc">2026-09-25 · 配套：《故障演练手册-01-首次演练.html》 · 本归档为 playbooks/ 目录第 001 号条目，截图补入后即可作为论文实验章节原始数据</div>
+
+</div>
+</body>
+</html>

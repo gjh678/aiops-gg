@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>故障注入与告警库 · AIOps 实验用</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:"PingFang SC","Microsoft YaHei",sans-serif; background:#f4f4f2; color:#1a1a1a; line-height:1.8; font-size:15px; padding:28px 14px 60px; }
+  .page { max-width:960px; margin:0 auto; background:#fff; padding:44px 52px; border:1px solid #e2e2de; }
+  .badge { display:inline-block; font-size:12px; letter-spacing:2px; color:#555; border:1px solid #c9c9c4; padding:3px 14px; margin-bottom:14px; }
+  h1 { font-size:21px; margin-bottom:6px; }
+  .sub { color:#666; font-size:13.5px; margin-bottom:20px; }
+  h2 { font-size:16.5px; margin:34px 0 10px; padding-left:12px; border-left:4px solid #1a4a8a; }
+  h2 .no { color:#1a4a8a; margin-right:8px; }
+  h3 { font-size:15px; margin:20px 0 8px; color:#1a4a8a; }
+  .goal { color:#333; margin:6px 0 10px; }
+  .codeblock { margin:12px 0; border:1px solid #2a3242; border-radius:6px; overflow:hidden; }
+  .codehead { display:flex; justify-content:space-between; align-items:center; background:#2a3242; padding:5px 12px; }
+  .codehead .t { color:#9fb2d8; font-size:12px; }
+  .copy-btn { background:#3b4763; color:#e8edf7; border:none; font-size:12px; padding:3px 14px; border-radius:4px; cursor:pointer; }
+  .copy-btn:hover { background:#4a5a7e; }
+  .copy-btn.copied { background:#1d9e75; color:#fff; }
+  pre { background:#1b2230; color:#dfe7f5; padding:14px 16px; overflow-x:auto; font-family:Consolas,"Courier New",monospace; font-size:12.5px; line-height:1.7; white-space:pre; }
+  pre .cm { color:#6b7a99; }
+  table { width:100%; border-collapse:collapse; margin:12px 0; font-size:13px; }
+  th, td { border:1px solid #d8d8d2; padding:6px 9px; text-align:left; vertical-align:top; }
+  th { background:#f0f2f5; font-weight:600; }
+  td code, p code, li code { background:#f0f2f5; padding:1px 5px; border-radius:3px; font-family:Consolas,monospace; font-size:12px; }
+  .ok { background:#f0f9f3; border:1px solid #bfe3cd; padding:10px 14px; margin:10px 0; font-size:13.5px; color:#14532d; }
+  .warn { background:#fdf7ec; border:1px solid #ecd9ae; padding:10px 14px; margin:10px 0; font-size:13.5px; color:#6b4e12; }
+  .danger { background:#fdf0f0; border:1px solid #ecc0c0; padding:10px 14px; margin:10px 0; font-size:13.5px; color:#7a2020; }
+  .lv { display:inline-block; font-size:11px; padding:0 6px; border-radius:3px; white-space:nowrap; }
+  .lv-l { background:#e8f2e8; color:#2f6b2f; border:1px solid #c3ddc3; }
+  .lv-m { background:#fdf6e3; color:#7a5b12; border:1px solid #e8d9a8; }
+  .lv-h { background:#fbeaea; color:#8a2222; border:1px solid #e5bcbc; }
+  ul.plain { margin:6px 0 6px 1.4em; }
+  ul.plain li { margin:3px 0; }
+  .footer { margin-top:36px; font-size:12.5px; color:#888; border-top:1px solid #e2e2de; padding-top:12px; }
+  @media print { body { background:#fff; padding:0; } .page { border:none; padding:0; max-width:none; } .copy-btn { display:none; } .codeblock, table { page-break-inside:avoid; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="badge">AIOps 实验素材 · 故障注入库</div>
+  <h1>真实企业告警清单 × 人为注入方法</h1>
+  <div class="sub">配套环境：Sock Shop + Prometheus / Grafana（练手机与正式机通用） · 覆盖主机 / 容器 / 中间件 / 网络 / 业务五层</div>
+
+  <div class="warn"><b>使用前必读：</b>本清单里的命令会真的把系统搞坏。<b>只在自己的实验机上执行</b>，不要在公司设备、不要在有他人使用的机器上跑。网络类注入（第 D 节）必须使用带自动恢复的写法，否则可能把自己关在 SSH 门外。</div>
+
+  <h2><span class="no">0</span>告警链路怎么搭（一次搭好，之后反复用）</h2>
+  <p class="goal">企业里的告警不是"图表变红"，而是：<b>指标 → Prometheus 规则判定 → Alertmanager 去重分组 → 推送到人</b>。三层都要有，缺一层就只是看板。</p>
+
+  <h3>0.1 写告警规则</h3>
+  <div class="codeblock">
+    <div class="codehead"><span class="t">服务器 · ~/monitoring/rules.yml</span><button class="copy-btn" onclick="copyPre(this)">复制</button></div>
+    <pre>groups:
+  - name: host-and-service
+    rules:
+      - alert: HighCpuLoad
+        expr: 100 - (avg(rate(node_cpu_seconds_total{mode="idle"}[1m])) * 100) &gt; 85
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "CPU 持续高于 85%（当前 {{ $value | printf \"%.1f\" }}%）"
+
+      - alert: MemoryAvailableLow
+        expr: (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 &lt; 10
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "可用内存低于 10%"
+
+      - alert: SwapUsageHigh
+        expr: (1 - node_memory_SwapFree_bytes / node_memory_SwapTotal_bytes) * 100 &gt; 50
+        for: 3m
+        labels: { severity: warning }
+        annotations:
+          summary: "Swap 使用率高于 50%（内存压力的前兆）"
+
+      - alert: DiskSpaceLow
+        expr: (node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"}) * 100 &lt; 15
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "磁盘可用空间低于 15%"
+
+      - alert: TargetDown
+        expr: up == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "抓取目标 {{ $labels.job }} 掉线"</pre>
+  </div>
+
+  <h3>0.2 让 Alertmanager 把告警推到 IM</h3>
+  <p class="goal">把 webhook 换成你自己的群机器人地址（飞书群 → 添加机器人 → 自定义机器人 → 复制 Webhook 地址；企业微信同理）。<b>别把地址写进任何会分享的文档。</b></p>
+  <div class="codeblock">
+    <div class="codehead"><span class="t">服务器 · ~/monitoring/alertmanager.yml</span><button class="copy-btn" onclick="copyPre(this)">复制</button></div>
+    <pre>global:
+  resolve_timeout: 5m
+route:
+  receiver: im-webhook
+  group_by: ['alertname']
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 1h
+receivers:
+  - name: im-webhook
+    webhook_configs:
+      - url: 'https://请替换成你的群机器人Webhook地址'
+        send_resolved: true</pre>
+  </div>
+
+  <h3>0.3 把 Alertmanager 与规则文件接进去</h3>
+  <div class="codeblock">
+    <div class="codehead"><span class="t">服务器 · 改完执行</span><button class="copy-btn" onclick="copyPre(this)">复制</button></div>
+    <pre>cd ~/monitoring
+<span class="cm"># 在 docker-compose.yml 的 prometheus 服务里加两行（规则与告警地址）</span>
+<span class="cm">#   command 里追加: - "--web.enable-lifecycle"</span>
+<span class="cm">#   volumes 里追加: - ./rules.yml:/etc/prometheus/rules.yml</span>
+<span class="cm">#   command 里追加: - "--config.file=/etc/prometheus/prometheus.yml"</span>
+<span class="cm"># 并在 prometheus.yml 末尾加：</span>
+<span class="cm"># rule_files:</span>
+<span class="cm">#   - /etc/prometheus/rules.yml</span>
+<span class="cm"># alerting:</span>
+<span class="cm">#   alertmanagers:</span>
+<span class="cm">#     - static_configs: [{targets: ["alertmanager:9093"]}]</span>
+<span class="cm"># 然后在 compose 里新增 alertmanager 服务：</span>
+<span class="cm">#   alertmanager:</span>
+<span class="cm">#     image: prom/alertmanager:v0.27.0</span>
+<span class="cm">#     ports: ["9093:9093"]</span>
+<span class="cm">#     volumes: ["./alertmanager.yml:/etc/alertmanager/alertmanager.yml"]</span>
+<span class="cm">#     networks: [socknet]</span>
+docker compose up -d
+<span class="cm"># 浏览器（走隧道）确认两条链路：</span>
+<span class="cm">#   http://localhost:9090/alerts   能看到规则状态</span>
+<span class="cm">#   http://localhost:9093          能看到 Alertmanager 界面</span></pre>
+  </div>
+  <div class="ok"><b>验收：</b>跑第 A 节的 CPU 压测 → 2 分钟后 <b>http://localhost:9090/alerts</b> 里 HighCpuLoad 变 <b>Firing</b> → 群里收到消息 → 压测结束后变 <b>Resolved</b>。这一整条走通，你就有了"企业级告警"的最小闭环。</div>
+
+  <h2><span class="no">A</span>主机层（企业值班量最大的一层）</h2>
+  <table>
+    <tr><th style="width:19%">告警名</th><th style="width:24%">企业里的真实成因</th><th style="width:30%">人为注入</th><th>危险度</th></tr>
+    <tr><td>HighCpuLoad</td><td>业务高峰、死循环、被挖矿</td><td><code>stress-ng --cpu 2 --timeout 120s</code></td><td><span class="lv lv-l">低</span></td></tr>
+    <tr><td>MemoryAvailableLow</td><td>内存泄漏、缓存膨胀、容器超限</td><td><code>stress-ng --vm 1 --vm-bytes 80% --timeout 60s</code></td><td><span class="lv lv-h">高（会触发 OOM）</span></td></tr>
+    <tr><td>SwapUsageHigh</td><td>内存长期吃紧，被换到磁盘</td><td>持续跑上面的内存压测 3–5 分钟</td><td><span class="lv lv-m">中</span></td></tr>
+    <tr><td>DiskSpaceLow</td><td>日志没轮转、临时文件堆积</td><td><code>fallocate -l 5G /tmp/fill.bin</code></td><td><span class="lv lv-m">中</span></td></tr>
+    <tr><td>DiskIoSaturated</td><td>大文件读写、数据库刷盘</td><td><code>stress-ng --hdd 2 --hdd-bytes 1G --timeout 60s</code></td><td><span class="lv lv-m">中</span></td></tr>
+    <tr><td>SystemLoadHigh</td><td>多进程争抢、IO 等待</td><td>同时跑 CPU 与磁盘压测</td><td><span class="lv lv-l">低</span></td></tr>
+    <tr><td>FileDescriptorExhausted</td><td>连接泄漏、句柄未释放</td><td><code>stress-ng --file 200 --timeout 60s</code></td><td><span class="lv lv-m">中</span></td></tr>
+  </table>
+  <div class="ok"><b>清理：</b><code>rm -f /tmp/fill.bin</code>；压测类命令都自带 <code>--timeout</code>，到点自动退出。</div>
+
+  <h2><span class="no">B</span>容器与微服务层（你的 Sock Shop 就能跑）</h2>
+  <table>
+    <tr><th style="width:19%">告警名</th><th style="width:24%">企业里的真实成因</th><th style="width:30%">人为注入</th><th>危险度</th></tr>
+    <tr><td>ContainerKilled</td><td>OOMKilled、进程崩溃</td><td><code>docker kill sockshop-carts-1</code></td><td><span class="lv lv-m">中</span></td></tr>
+    <tr><td>ServiceUnreachable</td><td>服务挂掉，上游返回 5xx / 502</td><td><code>docker stop sockshop-catalogue-1</code></td><td><span class="lv lv-m">中</span></td></tr>
+    <tr><td>DependencyDown</td><td>数据库 / 消息队列不可用</td><td><code>docker stop sockshop-rabbitmq-1</code></td><td><span class="lv lv-h">高</span></td></tr>
+    <tr><td>QueueBacklog</td><td>消费者掉线，消息堆积</td><td>先停 <code>sockshop-queue-master-1</code>，观察队列增长</td><td><span class="lv lv-h">高</span></td></tr>
+    <tr><td>ImagePullFailed</td><td>仓库不可达、tag 写错</td><td><code>docker pull weaveworksdemos/front-end:not-exist</code></td><td><span class="lv lv-l">低</span></td></tr>
+    <tr><td>PortConflict</td><td>同端口被占用，启动失败</td><td><code>docker run -d -p 80:80 nginx</code>（会报端口占用）</td><td><span class="lv lv-l">低</span></td></tr>
+  </table>
+  <div class="ok"><b>恢复：</b><code>cd ~/sock-shop/deploy/docker-compose &amp;&amp; docker compose -p sockshop up -d</code>（把停掉的容器重新拉起）。<b>观测接口：</b>容器层指标需要 cadvisor，正式轮再补；这轮先用 <code>docker stats</code> 与前端页面报错作为服务层现象。</div>
+
+  <h2><span class="no">C</span>中间件层（Sock Shop 自带 Mongo / RabbitMQ / MySQL，够真实）</h2>
+  <table>
+    <tr><th style="width:19%">告警名</th><th style="width:24%">企业里的真实成因</th><th style="width:30%">人为注入</th><th>危险度</th></tr>
+    <tr><td>MongoConnHigh</td><td>连接池泄漏、慢查询占住连接</td><td>停 <code>sockshop-carts-db-1</code>，让上游反复重连</td><td><span class="lv lv-m">中</span></td></tr>
+    <tr><td>RabbitMQBacklog</td><td>消费能力不足、消费者挂掉</td><td>停 <code>sockshop-queue-master-1</code></td><td><span class="lv lv-h">高</span></td></tr>
+    <tr><td>SlowQuery</td><td>缺索引、数据量增长</td><td>进阶：进容器对 catalogue-db 跑无索引扫描</td><td><span class="lv lv-m">中</span></td></tr>
+    <tr><td>SessionStoreFail</td><td>会话存储不可用，用户掉登录</td><td>停 <code>sockshop-user-db-1</code></td><td><span class="lv lv-m">中</span></td></tr>
+  </table>
+
+  <h2><span class="no">D</span>网络层（企业里最难查的一类）</h2>
+  <div class="danger"><b>红线：</b>网络注入会把你自己从 SSH 里踢出去。<b>必须用下面这种带自动恢复的写法</b>——把恢复动作放在后台先排好队，再注入。</div>
+  <div class="codeblock">
+    <div class="codehead"><span class="t">服务器 · 延迟注入（45 秒后自动恢复）</span><button class="copy-btn" onclick="copyPre(this)">复制</button></div>
+    <pre>(sleep 45; sudo tc qdisc del dev eth0 root) &amp;
+sudo tc qdisc add dev eth0 root netem delay 300ms
+<span class="cm"># 现象：SSH 明显变卡，但不断；Grafana 上接口响应时间拉长</span></pre>
+  </div>
+  <div class="codeblock">
+    <div class="codehead"><span class="t">服务器 · 丢包注入（45 秒后自动恢复）</span><button class="copy-btn" onclick="copyPre(this)">复制</button></div>
+    <pre>(sleep 45; sudo tc qdisc del dev eth0 root) &amp;
+sudo tc qdisc add dev eth0 root netem loss 30%
+<span class="cm"># 现象：请求超时、重传增加；服务间调用开始报错</span></pre>
+  </div>
+  <table>
+    <tr><th style="width:19%">告警名</th><th style="width:24%">企业里的真实成因</th><th style="width:30%">人为注入</th><th>危险度</th></tr>
+    <tr><td>LatencyHigh</td><td>跨区链路、带宽打满</td><td>上面的 tc netem delay</td><td><span class="lv lv-h">高</span></td></tr>
+    <tr><td>PacketLoss</td><td>链路质量差、硬件故障</td><td>上面的 tc netem loss</td><td><span class="lv lv-h">高</span></td></tr>
+    <tr><td>DNSFailure</td><td>DNS 服务故障、配置被改</td><td><code>(sleep 45; sudo cp /etc/resolv.conf.bak /etc/resolv.conf) &amp; sudo sed -i 's/^nameserver.*/nameserver 10.255.255.1/' /etc/resolv.conf</code></td><td><span class="lv lv-h">高</span></td></tr>
+    <tr><td>BandwidthSaturated</td><td>大流量业务、被攻击</td><td>从另一台机器 scp 大文件拉满带宽</td><td><span class="lv lv-m">中</span></td></tr>
+  </table>
+  <div class="warn"><b>做 DNS 注入前先备份：</b><code>sudo cp /etc/resolv.conf /etc/resolv.conf.bak</code>。</div>
+
+  <h2><span class="no">E</span>业务与应用层（SLO 层，答辩时最有说服力）</h2>
+  <table>
+    <tr><th style="width:19%">告警名</th><th style="width:24%">企业里的真实成因</th><th style="width:30%">人为注入</th><th>危险度</th></tr>
+    <tr><td>Http5xxRateHigh</td><td>上游依赖异常、代码缺陷</td><td>停掉任意一个后端服务，观察前端错误率</td><td><span class="lv lv-h">高</span></td></tr>
+    <tr><td>ResponseTimeP99High</td><td>慢依赖、线程池打满</td><td>网络延迟注入 + 并发请求</td><td><span class="lv lv-h">高</span></td></tr>
+    <tr><td>OrderVolumeDrop</td><td>支付 / 下单链路故障</td><td>停 <code>sockshop-payment-1</code>，观察下单失败</td><td><span class="lv lv-h">高</span></td></tr>
+    <tr><td>HealthCheckFailed</td><td>探针失败，实例被摘除</td><td>停服务或让其响应超时</td><td><span class="lv lv-m">中</span></td></tr>
+  </table>
+  <div class="ok"><b>制造真实流量再观测：</b><code>docker start sockshop-user-sim-1</code>（Sock Shop 自带的用户模拟器）。没有流量，业务层告警永远不会响。</div>
+
+  <h2><span class="no">F</span>每次演练固定记录（论文实验章节的原始数据）</h2>
+  <table>
+    <tr><th style="width:22%">字段</th><th>填什么</th></tr>
+    <tr><td>注入时间</td><td>精确到分钟（例：2026-10-08 21:14）</td></tr>
+    <tr><td>注入命令</td><td>原样粘贴</td></tr>
+    <tr><td>观测现象</td><td>哪个指标 / 峰值多少 / 多久触发 Firing / 影响哪些服务</td></tr>
+    <tr><td>告警是否触发</td><td>规则名 + 触发耗时（分钟）+ 是否收到 IM 推送</td></tr>
+    <tr><td>恢复耗时</td><td>从注入结束到指标回到基线的分钟数</td></tr>
+    <tr><td>对应岗位</td><td>值班调度 / 日志分析 / 根因分析 / 处置执行 / 复盘归档</td></tr>
+  </table>
+  <ul class="plain">
+    <li><b>为什么记六行而不是四行：</b>前三行是你的观测数据，第四行验证"告警链路有效"，第五行是 MTTR，第六行把故障挂到具体岗位——答辩时这三组数据直接变成实验图表。</li>
+    <li><b>高危险等级（红）的注入，先在 <code>tmux</code> 里跑</b>，脚本中途挂了也不会把你锁在门外。</li>
+    <li><b>每次只注入一个故障</b>，否则根因定位实验就没有标准答案了。</li>
+  </ul>
+
+  <div class="footer">恺 · 2026-09-28 · 配套《云服务器部署清单-练手机.html》《交接单-AIOps毕设云环境.html》 · 仅在自有实验环境使用</div>
+
+</div>
+
+<script>
+function copyPre(btn){
+  var box = btn.parentNode.parentNode;
+  var pre = box.querySelector('pre');
+  if(!pre){ pre = btn.parentNode.querySelector('pre'); }
+  var text = pre.innerText;
+  function done(){
+    btn.textContent = '已复制';
+    btn.classList.add('copied');
+    setTimeout(function(){ btn.textContent = '复制'; btn.classList.remove('copied'); }, 1500);
+  }
+  function legacy(){
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try{ document.execCommand('copy'); done(); }
+    catch(e){ btn.textContent = '复制失败'; }
+    document.body.removeChild(ta);
+  }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done, legacy);
+  } else {
+    legacy();
+  }
+}
+</script>
+</body>
+</html>

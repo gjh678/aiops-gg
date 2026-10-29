@@ -1,0 +1,298 @@
+{
+  "ticket_id": "T20260927-001",
+  "created_at": "2026-09-27T01:45:00+08:00",
+  "alert": "用户反馈购物车打不开，接口 /cart 返回 500",
+  "status": "closed",
+  "dispatch": {
+    "priority": "P1",
+    "affected_services": [
+      "carts",
+      "carts-db",
+      "front-end/api-gateway(上游)"
+    ],
+    "focus": "核心链路 用户->front-end/api-gateway->carts->carts-db 中，/cart 返回 500。重点区分 carts 应用异常与下游 carts-db 故障（连接耗尽/DB 重启）。日志岗查 carts 容器中 500 对应 stack trace 与 carts-db 连接类错误；根因岗验证 carts-db 存活与资源、carts 成功率延迟、近期变更，定位根因服务。"
+  },
+  "evidence": [
+    {
+      "by": "log-analyst",
+      "at": "2026-09-27T01:46:00+08:00",
+      "source": "ssh -F ops/ssh_config ubuntu@101.34.27.38 'date; docker ps -a --format \"{{.Names}}\\t{{.Status}}\"'",
+      "raw": "2026-09-27T01:45:00+0800\nsockshop-carts-db-1\tExited (0) 3 minutes ago\nsockshop-carts-1\tUp 33 hours\nsockshop-front-end-1\tUp 2 days\nsockshop-edge-router-1\tUp 2 days",
+      "summary": "carts-db 容器已退出（Exited 0，约3分钟前）；carts 容器未重启（Up 33h），故障面不在 carts 进程崩溃而在其下游 DB 非运行态。"
+    },
+    {
+      "by": "log-analyst",
+      "at": "2026-09-27T01:46:00+08:00",
+      "source": "docker logs --timestamps --since 45m sockshop-carts-1",
+      "raw": "2026-09-26T17:43:46.592939379Z 2026-09-26 17:43:46.592  INFO [carts,,,] 7 --- [-carts-db:27017] org.mongodb.driver.cluster : Exception in monitor thread while connecting to server carts-db:27017\n2026-09-26T17:43:46.592996871Z com.mongodb.MongoSocketException: carts-db: Try again\n2026-09-26T17:43:46.593042706Z Caused by: java.net.UnknownHostException: carts-db: Try again\n2026-09-26T17:44:26.603727741Z com.mongodb.MongoSocketException: carts-db: Try again",
+      "summary": "carts 的 Mongo 驱动 monitor 线程自 17:41:15Z 起持续抛 MongoSocketException / java.net.UnknownHostException: carts-db（域名解析失败），非 connection refused。"
+    },
+    {
+      "by": "log-analyst",
+      "at": "2026-09-27T01:46:00+08:00",
+      "source": "docker logs --timestamps --since 60m sockshop-carts-1 | grep -E 'ERROR|No server chosen|Caused by'",
+      "raw": "2026-09-26T17:43:21.580509501Z ... org.mongodb.driver.cluster : No server chosen by ReadPreferenceServerSelector{readPreference=primary} ... all=[ServerDescription{address=carts-db:27017, type=UNKNOWN, state=CONNECTING, exception={com.mongodb.MongoSocketException: carts-db: Try again}, caused by {java.net.UnknownHostException: carts-db: Try again}}]. Waiting for 10000 ms before timing out\n2026-09-26T17:43:31.733394729Z 2026-09-26 17:43:31.726 ERROR [carts,,,] 7 --- [p-nio-80-exec-4] o.a.c.c.C.[.[.[/].[dispatcherServlet] : Servlet.service() for servlet [dispatcherServlet] ... threw exception [Request processing failed; nested exception is org.springframework.dao.DataAccessResourceFailureException: Timed out after 10000 ms while waiting for a server that matches ReadPreferenceServerSelector{readPreference=primary} ... {address=carts-db:27017, type=UNKNOWN, state=CONNECTING, exception={com.mongodb.MongoSocketException: carts-db}, caused by {java.net.UnknownHostException: carts-db}}]; nested exception is com.mongodb.MongoTimeoutException: Timed out after 10000 ms ...] with root cause\n2026-09-26T17:43:31.733427677Z com.mongodb.MongoTimeoutException: Timed out after 10000 ms ...",
+      "summary": "首次 500 于北京 01:43:31（17:43:31Z）出现，异常为 Spring DataAccessResourceFailureException 包装 MongoTimeoutException（等待 carts-db:27017 超时 10s），根 cause 为 UnknownHostException: carts-db。属下游 DB 调用失败类，非业务代码自身抛错。"
+    },
+    {
+      "by": "log-analyst",
+      "at": "2026-09-27T01:46:00+08:00",
+      "source": "docker logs --timestamps --since 24h sockshop-carts-1 | grep -m1 MongoSocketException; ... | grep -m1 'No server chosen'; | cut -c1-16 | sort | uniq -c; grep -c 关键字",
+      "raw": "首次 MongoSocketException: 2026-09-26T17:41:15.392471762Z\n首次 No server chosen: 2026-09-26T17:43:21.580509501Z\n每分钟异常计数: 17:41=3, 17:42=2, 17:43=8, 17:44=2\nServlet.service() 500 次数: 2 (17:43:31.726, 17:45:25.117)\nConnection refused:0  too many connections:0  OutOfMemory:0  deadlock:0",
+      "summary": "首次连接异常北京 01:41:15；500 首现 01:43:31、第二现 01:45:25，间歇（间隔约114s），每次前置 10s 超时；后台异常持续未停。connection refused / too many connections / OOM / deadlock 命中均为 0。"
+    },
+    {
+      "by": "log-analyst",
+      "at": "2026-09-27T01:46:00+08:00",
+      "source": "docker logs --timestamps --since 3h sockshop-carts-db-1; docker inspect sockshop-carts-db-1",
+      "raw": "2026-09-26T17:41:06.465586814Z 2026-09-26T17:41:06.453+0000 I CONTROL  [signalProcessingThread] got signal 15 (Terminated), will terminate after current cmd ends\n... NETWORK shutdown: going to close listening sockets...\n... STORAGE  WiredTigerKVEngine shutting down\n2026-09-26T17:41:06.639665895Z ... CONTROL  shutting down with code:0\nExitCode=0 OOMKilled=false RestartCount=0 StartedAt=2026-09-25T08:40:22.256286829Z FinishedAt=2026-09-26T17:41:06.655677077Z Status=exited\ntoo many connections:0  Connection refused:0  max_connections:0  FATAL:0  slow query:0",
+      "summary": "carts-db 于北京 01:41:06（17:41:06Z）收到 signal 15 (SIGTERM)，正常走完 WiredTiger 关停后 code:0 退出；ExitCode=0、OOMKilled=false、RestartCount=0、Status=exited 且未被拉起。日志无 too many connections / max_connections / connection refused / FATAL / slow query。"
+    },
+    {
+      "by": "log-analyst",
+      "at": "2026-09-27T01:46:00+08:00",
+      "source": "docker logs --since 60m sockshop-edge-router-1 | grep -i cart ; grep -c ' 500 '",
+      "raw": "（无匹配）cart 相关: 0 行；500 计数: 0",
+      "summary": "上游 edge-router 近 60 分钟无 cart 字样与 500 记录，无独立错误证据，符合下游故障经 carts 转成 500 的表现。carts 服务自身未打印访问日志（无 GET /cart 字面量），500 与 /cart 的对应依据告警原文与唯一异常栈推定。"
+    },
+    {
+      "by": "rca-analyst",
+      "at": "2026-09-27T01:50:00+08:00",
+      "source": "docker inspect sockshop-carts-db-1 / sockshop-carts-1",
+      "raw": "carts-db: State=exited ExitCode=0 OOMKilled=false RestartCount=0 StartedAt=2026-09-25T08:40:22Z FinishedAt=2026-09-26T17:41:06Z RestartPolicy=always\ncarts-1: State=running ExitCode=0 OOMKilled=false RestartCount=0 StartedAt=2026-09-25T08:53:45Z RestartPolicy=always",
+      "summary": "carts-db 退出码 0、OOMKilled=false -> 优雅退出，非崩溃非OOM；RestartPolicy=always 却未被拉起 -> 收到显式 stop 请求。carts 自 09-25 16:53(+08) 起持续运行未重启。"
+    },
+    {
+      "by": "rca-analyst",
+      "at": "2026-09-27T01:50:00+08:00",
+      "source": "docker events --since 60m --until 0s; sudo journalctl -u docker --since '2026-09-27 01:38' --until '2026-09-27 01:44'",
+      "raw": "01:41:06.452 container kill <332c84b8...> name=sockshop-carts-db-1 signal=15\n01:41:06.950 network disconnect 304c776c... name=sockshop_default\n01:41:06.976 volume unmount d714a243... / 2628bf1c...\n01:41:06.976 container stop <332c84b8...> name=sockshop-carts-db-1\n01:41:06.982 container die <332c84b8...> exitCode=0 execDuration=118844\njournalctl dockerd: msg=\"stopping restart-manager\" container=332c84b87d61...",
+      "summary": "决定性证据：事件序列含 'container stop' 与 dockerd 'stopping restart-manager'，Docker 仅在收到 stop 请求时才会发出；自行崩溃只会出现 die。signal=15（非9）给出优雅退出窗口。故本次为『显式停止』而非崩溃/资源耗尽。同时 network disconnect 解释了随后的 DNS 解析失败。"
+    },
+    {
+      "by": "rca-analyst",
+      "at": "2026-09-27T01:50:00+08:00",
+      "source": "curl http://172.19.0.2/health （直连 carts 容器，绕开网关）",
+      "raw": "{\"health\":[{\"service\":\"carts\",\"status\":\"OK\",\"date\":\"2026-09-26T17:47:11.749Z\"},{\"service\":\"carts-db\",\"status\":\"err\",\"date\":\"2026-09-26T17:47:11.749Z\"}]}\ncurl http://172.19.0.2/      -> HTTP 200 t=0.443s\ncurl http://172.19.0.2/carts  -> HTTP 404 t=0.007s\ncurl http://172.19.0.2/carts/1 -> HTTP 500 t=10.045s",
+      "summary": "分离假设A/B的决定性证据：carts 应用自身自检报告 carts=OK、carts-db=err。应用进程与非DB路由(/)均正常，唯一不健康项是其下游依赖 carts-db。证明根因在 carts-db 而非 carts。"
+    },
+    {
+      "by": "rca-analyst",
+      "at": "2026-09-27T01:50:00+08:00",
+      "source": "docker network inspect sockshop_default; docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' sockshop-carts-db-1; docker exec sockshop-front-end-1 getent hosts carts-db",
+      "raw": "network sockshop_default 容器列表: 仅 16 个容器，不含 sockshop-carts-db-1（carts-1=172.19.0.2/16）\ncarts-db 容器 IP 查询 -> 'invalid IP'\ngetent hosts carts-db -> 无输出, exit=2 (解析失败)",
+      "summary": "carts-db 已脱离 sockshop_default 网络且无 IP，集群 DNS 无法解析该主机名，与 carts 日志中的 java.net.UnknownHostException（而非 Connection refused）完全自洽，故障传播路径闭环。"
+    },
+    {
+      "by": "rca-analyst",
+      "at": "2026-09-27T01:50:00+08:00",
+      "source": "Prometheus: /api/v1/targets 与 /api/v1/label/__name__/values; node 指标查询",
+      "raw": "targets: node-exporter:9100 (up), localhost:9090 (up) —— 仅此两个\n指标名: 仅 node_*/go_*/prometheus_*/promhttp_*/process_*，无 container_*/cadvisor_*/jvm/tomcat/mongo\nnode_memory_MemAvailable_bytes: 17:40:20=692.3MB -> 17:41:20=712.8MB(停止后上升) -> 17:45:20=719.8MB\nnode_memory_MemTotal_bytes=1963.4MiB; node_load1=0.19 (17:20~17:39 区间 0~0.16)\ndf -h /: 50G 用16G 33%; df -i: 7%\ndocker stats: sockshop-carts-1 0.07% 183.8MiB/1.918GiB",
+      "summary": "数据源盲区确认：Prometheus 只抓 node-exporter 与自身，无容器级/应用级指标，故调度岗要求的 carts 成功率延迟曲线与 carts-db 资源曲线『该数据源无数据』（已如实标注，未以推测填充）。主机层面无资源耗尽：内存于故障后不降反升(mongo优雅退出释放)，负载/磁盘/inode 均正常。"
+    },
+    {
+      "by": "rca-analyst",
+      "at": "2026-09-27T01:50:00+08:00",
+      "source": "sudo dmesg -T | grep -iE 'oom|killed process|out of memory'",
+      "raw": "（无输出）",
+      "summary": "内核无 OOM Killer 记录，与容器 OOMKilled=false 互相印证，排除内存压力致死。"
+    },
+    {
+      "by": "rca-analyst",
+      "at": "2026-09-27T01:50:00+08:00",
+      "source": "docker logs sockshop-carts-1 | grep -E '^2026-.* ERROR' | 按日期小时聚合",
+      "raw": "     26 2026-09-25 08\n      4 2026-09-26 17\nERROR 总数=30",
+      "summary": "故障前基线干净：2026-09-25 09:00 至 2026-09-26 17:40 之间 carts 零 ERROR，/cart 错误为从0突增，不存在渐进劣化，与『资源缓慢耗尽』形态不符。另 09-25 08 时段有 26 条同类 ERROR，为更早一次同症状事件（DB 尚未就绪的时序问题，与本次不同源）。"
+    },
+    {
+      "by": "rca-analyst",
+      "at": "2026-09-27T01:50:00+08:00",
+      "source": "ls -la docker-compose.yml; git log/git status; last -n 8; sudo grep auth.log 01:38-01:42; tail ~/.bash_history",
+      "raw": "compose mtime 2026-09-24 21:08:54 +0800 (距故障约1.8天，故障前无改动)\ngit log: 9dff06f Add deprecation notice; git status --porcelain: 空\nlast: pts/2 112.32.139.19 Sep27 01:36; pts/3 112.32.139.19 01:37; pts/0,pts/1 106.55.203.62 01:35\nauth.log: 01:41:05 Accepted publickey for ubuntu from 112.32.139.19 port 51053 -> 01:41:07 Disconnected (存活约2秒，恰好夹住 01:41:06.45 的停止事件)\nbash_history mtime=2026-09-25 16:54:23（未含本次命令，因会话未退出未flush）; 历史中含带注释的『注入故障』/『恢复』成对容器操作命令",
+      "summary": "假设C（配置/发布变更）否定：compose 与 git 在故障前无变更。停止动作的时间相关性由 01:41:05~01:41:07 的一次性 SSH 会话体现（相关性证据，非书证）。bash_history 未记录本次命令，只能证明环境存在人工注入故障的惯例。"
+    }
+  ],
+  "log_findings": "【时间相关链】北京 01:41:06 carts-db 收 SIGTERM 并 code:0 退出 → 01:41:15 carts 首现 MongoSocketException/UnknownHostException: carts-db → 01:43:31 首个 /cart 500（MongoTimeoutException 等待 carts-db:27017 超时 10s）。\n【carts】容器 Up 33h 未重启；异常自 01:41:15 起持续未恢复；窗口内 500 共 2 次（01:43:31、01:45:25），间歇（间隔约114s），每次前置 10s 超时；关键字 connection refused / too many connections / OOM / deadlock 均为 0。异常性质为下游 carts-db:27017 不可达（DNS 解析失败），SPRING DataAccessResourceFailureException 包装 MongoTimeoutException，非业务代码自身抛错。\n【carts-db】当前 Exited(0)，ExitCode=0、OOMKilled=false、RestartCount=0，未被拉起；关停日志为 SIGTERM + WiredTiger 正常关停，无 too many connections / max_connections / connection refused / FATAL / slow query。\n【速率趋势】monitor 异常按分钟 17:41=3、17:42=2、17:43=8、17:44=2，量级平稳无陡增；用户态 500 间歇发生，与请求到达相关。\n【上游】edge-router 窗口内无 cart/500 记录，无独立错误。\n【事实】现象同时满足：carts-db 已停止 + carts 持续连接失败 + 10s 超时转 500。本岗仅报事实，不下根因结论；需根因岗核实 carts-db 为何收 SIGTERM 及为何未被拉起。",
+  "rca_findings": "【根因结论】根因服务为 carts-db。carts-db 于北京 2026-09-27 01:41:06 被『显式停止』（graceful：SIGTERM/signal 15、ExitCode=0、OOMKilled=false），容器随后脱离 sockshop_default 网络，导致 carts 无法解析主机名 carts-db，Mongo 驱动在 10s serverSelectionTimeout 后抛 MongoTimeoutException / java.net.UnknownHostException，最终 /cart 返回 HTTP 500。carts 与 front-end/edge-router 均为受害方，非根因。\n\n【假设验证（是/否 + 证据）】\nA 『carts-db 故障级联』= 是（置信度0.95），但性质须修正为『被显式优雅停止』而非崩溃/资源耗尽。证据：docker events 含 container kill signal=15 + container stop + container die exitCode=0；dockerd 打印 stopping restart-manager（故 restart:always 未生效）；mongo 日志 got signal 15 + shutting down with code:0。存活/重启：exited、RestartCount=0、未被拉起。资源：主机无 OOM(dmesg空)、内存故障后不降反升(692->713MB)、负载0~0.16、磁盘33%/inode7%。连接池耗尽：否——mongo 全生命周期峰值并发连接仅2条，too many connections / max_connections / Connection refused / FATAL / slow query 命中均为 0。\nB 『carts 应用自身异常』= 否（置信度0.95）。证据：直连 carts 容器 /health 返回 carts=OK、carts-db=err；carts 容器 Up 33h、RestartCount=0、183.8MiB/0.07%CPU；非DB路由 / 返回 200；异常类型为下游 DNS 解析失败(UnknownHostException)而非业务代码抛错；/cart 固定 10.0s 耗时恰等于驱动 serverSelectionTimeout='10000 ms'，属等待超时而非应用变慢。\nC 『近期变更引入』= 否（置信度0.90）。证据：compose 文件 mtime 2026-09-24 21:08:54 距故障约1.8天且故障前无改动；git 工作区干净、无发布；carts-db 镜像仍为 mongo:3.4、config-hash 未变。备注：存在一次『人为操作层面』的变更即 01:41:06 的停止动作，它不属配置/发布变更，但为本次故障的直接触发动作。\n\n【是否单点资源耗尽】否（置信度0.90）。属单点可用性丧失（服务被停止），非资源耗尽。\n\n【是否系统自愈】否。故障至今未恢复（carts-db 仍 exited、/cart 仍 500，取证时点 01:50）。且可正面排除『自愈/自动重启』：自愈应有非0退出码、不应出现 container stop 事件、RestartCount 应累加、restart:always 应生效并拉起容器；而实测四项全反（exit 0 / 有 stop 事件 / RestartCount=0 / restart-manager 被主动解除）。故判定为『外部主动停止动作，大概率故障注入演练』，处置应按『外部干预导致的服务中断』（重点恢复服务 + 确认操作来源与授权），而非按自愈类问题分析。\n\n【时间线(+08:00)】01:41:05 一次性SSH会话建立(112.32.139.19) -> 01:41:06.45 carts-db 收 SIGTERM -> 01:41:06.95 脱网 -> 01:41:06.97 restart-manager 被解除 -> 01:41:06.98 容器 stop/die(exit 0) -> 01:41:07 SSH会话断开 -> 01:41:15 驱动 monitor 线程首报错(约9s后，合10s心跳) -> 01:43:31 首个用户请求级 500 -> 至今持续。停止动作早于首个 500 约 2.5 分钟，时序方向明确，排除『停止是处置动作』。\n\n【未能证实 / 数据源无数据】\n1) carts 的 GET /cart 成功率与延迟历史曲线：Prometheus 仅抓 node-exporter 与自身，无 container_*/cadvisor_* 及任何应用指标，该数据源无数据（已如实标注，未以推测填充）；已用实时 curl + 访问日志替代，但替代不了历史曲线。\n2) carts-db 容器 CPU/内存/连接数历史曲线：同样无容器级指标源，无数据。\n3) 停止动作的发起者与意图：仅有相关性证据（01:41:05~01:41:07 的一次性 SSH 会话恰夹住停止事件）；Docker 不记录 API 调用方、sudo 审计无对应记录、bash_history 未 flush 故不含该命令 —— 属推测，不予认定。\n4) carts-db 数据是否完好：未做挂载读取，未证实；仅由 WiredTiger 正常 shutdown 推测损坏风险低。\n5) /orders 亦返回 500 但耗时 8ms/0.4ms，与 /cart 的 10s 超时形态明显不同，且 orders 依赖 orders-db(仍在运行)，不能认定由其引起，也不能认定既有 —— 待单独排查；故调度岗『波及主链路则升 P0』的判据当前证据不足以判定。\n6) 2026-09-25 08:17 那次日事件与本次是否同源：症状相同但上次发生在 carts-db 启动(16:40)之前，属 DB 尚未就绪的时序问题，与本次『运行中被停止』不同源。\n\n【处置建议（本岗只读，未执行）】恢复服务：重启 carts-db 容器即可（需人工审批），数据卷未损、优雅停机，且 carts 驱动为 SINGLE 模式会自动重连，预计无需重启 carts。治本：接入 cAdvisor(容器级指标) 与 carts 应用指标暴露(Spring Boot actuator 已有)，使『上游应用异常』与『下游依赖不可达』可在指标层直接区分；并补充容器运行状态与关键路径可用性告警（当前该链路无任何 Prometheus 规则，用户反馈是唯一发现渠道）。不建议按『资源耗尽』做扩容或按『应用缺陷』改代码 —— 证据不支持。",
+  "action_plan": {
+    "steps": [
+      {
+        "id": "S0",
+        "title": "背景确认：查明 01:41:06 停止 carts-db 是否为计划内演练",
+        "action": "由审批人向演练/变更负责人确认：2026-09-27 01:41:06 对 sockshop-carts-db-1 的停止操作是否为计划内演练。辅助只读佐证：核查 01:41:05~01:41:07 建立的一次性 SSH 会话（来源 112.32.139.19，存活约 2 秒）的归属与授权。本步只读，不改变系统状态。",
+        "why": "本次停止为外部显式动作而非崩溃/自愈。若属计划内演练，恢复动作会破坏演练现场，且服务 500 属演练预期表现，不应按故障处置；若属非计划内，则除恢复外还需追加未授权操作核查（F2）。",
+        "expected": "得到「计划内 / 非计划内」的明确答复，据此决定进入 S1 或转为不干预观察模式。",
+        "rollback": "只读查询与沟通，不改变系统状态，无需回滚。",
+        "risk": "无需审批"
+      },
+      {
+        "id": "S1",
+        "title": "恢复 carts-db 容器（核心动作）",
+        "action": "建议由有执行权限者执行 docker start sockshop-carts-db-1。",
+        "why": "根因服务即 carts-db，容器停止且脱网是全部症状的唯一触发点。停机为优雅关停（signal 15 → WiredTiger shutting down → shutting down with code:0），数据卷完好，docker start 即可复用原容器与原数据卷，无需 docker run 重建、无需改 compose、无需动数据。启动后 Docker 会将其重新接入 sockshop_default 网络，直接消除 carts 侧 UnknownHostException: carts-db 的成因。",
+        "expected": "docker ps -a 中 sockshop-carts-db-1 由 Exited (0) 变为 Up；容器重新获得 172.19.0.x 网段 IP 并回到 sockshop_default 网络；集群 DNS 可再次解析 carts-db。",
+        "rollback": "回滚为 docker stop sockshop-carts-db-1，精确回到当前 Exited (0) 状态；全程不读写、不删除数据卷，不执行 docker rm，不重建容器，不改 compose。若 docker start 报错则保持现状不动，收集 State.Error 后上报，不自行改动 compose。",
+        "risk": "需人工审批"
+      },
+      {
+        "id": "S2",
+        "title": "验证容器与网络已恢复",
+        "action": "只读核验三项：1) docker ps -a --format \"{{.Names}}\\t{{.Status}}\" 中 sockshop-carts-db-1 为 Up；2) docker network inspect sockshop_default 的容器列表重新包含 sockshop-carts-db-1；3) docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' sockshop-carts-db-1 返回真实 IP（而非取证时的 invalid IP）。",
+        "why": "carts 报的是域名解析失败而非 connection refused，故障传播的中间环节是「脱网导致 DNS 不可解析」。必须单独确认网络已重新接入，不能只看容器进程是否起来。",
+        "expected": "三项均满足，证明故障链路的第一环已修复。",
+        "rollback": "只读步骤，无状态变更。若容器起来但未入网，不自行执行 docker network connect 等补救，按 S6 升级上报。",
+        "risk": "无需审批"
+      },
+      {
+        "id": "S3",
+        "title": "验证 carts 侧依赖健康度由 err 转 OK",
+        "action": "只读探测 carts 容器的 /health 端点，核对 carts-db 项的 status 由 err 变为 OK。",
+        "why": "这是区分「上游应用异常」与「下游依赖不可达」的决定性判据，也是修复是否生效的最直接证据（故障期同一端点已证 carts=OK / carts-db=err）。同一端点前后对比可排除主观判断。",
+        "expected": "返回 {\"health\":[{\"service\":\"carts\",\"status\":\"OK\"},{\"service\":\"carts-db\",\"status\":\"OK\"}]}。carts 的 mongo 驱动为 SINGLE 模式、serverSelectionTimeout=10000 ms，monitor 线程会自动重连，预计数秒至数十秒内转为 OK。",
+        "rollback": "只读步骤，无状态变更。若 60 秒后仍为 err，进入 S5 条件分支。",
+        "risk": "无需审批"
+      },
+      {
+        "id": "S4",
+        "title": "验证用户态 /cart 恢复 200",
+        "action": "从服务端入口做只读探测：curl -s -o /dev/null -w \"HTTP %{http_code} t=%{time_total}s\\n\" --max-time 15 http://localhost/cart，并同时复测 / 与 /catalogue 作为对照。",
+        "why": "告警原文的观测面就是 /cart 返回 500，必须以同一观测面确认闭环。故障态耗时固定约 10.06s（等于驱动 serverSelectionTimeout），恢复后应回到亚秒级；若仍为「200 但耗时约 10s」则说明仍有残留连接问题，不能判为恢复。",
+        "expected": "/cart 返回 HTTP 200 且耗时远小于 1s；/ 与 /catalogue 维持 200。",
+        "rollback": "只读步骤，无状态变更。若 /cart 仍为 500，进入 S5。",
+        "risk": "无需审批"
+      },
+      {
+        "id": "S5",
+        "title": "条件分支：若 S3/S4 未恢复，重启 carts 容器",
+        "action": "在满足触发条件时，建议执行 docker restart sockshop-carts-1。",
+        "why": "正常路径下不需要这一步——驱动会自动重连，根因岗已明确「预计无需重启 carts」。仅当自动重连未生效、carts 进程内驱动连接状态卡死时才作为兜底，不是常规步骤。",
+        "expected": "carts 重启后重建 Mongo 连接，S3 转为 OK、S4 转为 200。",
+        "rollback": "docker restart 为幂等操作，不改变配置、镜像与数据，无需回滚；若重启后症状不变，停止一切启停操作并升级为需人工深入排查。",
+        "risk": "需人工审批",
+        "condition": "必须同时满足：1) S1 已执行且 S2 确认 carts-db 已 Up 并已入网；2) S3 的 carts-db 健康项在 60 秒观察窗后仍为 err，或 S4 的 /cart 仍为 500。不预先批准、不自动触发。"
+      },
+      {
+        "id": "S6",
+        "title": "恢复后基线与残留问题核验（含 /orders 单列）",
+        "action": "恢复后观察 10 分钟并记录：1) carts 的 MongoSocketException / No server chosen 异常行是否在恢复时刻后真正停止（而非降低频率）；2) /cart 是否稳定为 200 且耗时稳定在亚秒级；3) /orders 的 500 是否仍存在。",
+        "why": "/orders 也返回 500，但耗时为 8ms/0.4ms，与 /cart 的 10s 超时形态明显不同，且其依赖的 orders-db 仍在运行，既不能认定由 carts-db 引起，也不能认定是历史既有问题。若不单独记录，会被 /cart 的修复动作掩盖形成漏判。",
+        "expected": "第 1、2 项确认本工单故障彻底闭环；第 3 项产出独立结论——另立工单或确认其与本工单无关。",
+        "rollback": "只读观察，无状态变更。",
+        "risk": "无需审批"
+      },
+      {
+        "id": "S7",
+        "title": "记录并关闭：定性为「外部干预导致的服务中断」",
+        "action": "将本工单定性、处置动作者、执行时间、S2~S4 验证结果如实写回工单记录，不将本次定性为「资源耗尽」或「应用缺陷」。",
+        "why": "定性决定后续动作方向：误判为资源耗尽而扩容、误判为应用缺陷而改代码，均属证据不支持的错误方向；正确定性还可反向校核 restart: always 为何未生效这一配置层面的疑点。",
+        "expected": "工单归档后，同类症状（UnknownHostException: carts-db → /cart 500）可被快速识别为「查 carts-db 容器是否被停」而非「查应用代码」。注意该模式已出现两次但不同源（09-25 08 为 DB 尚未就绪的时序问题，本次为运行中被停止），不应合并为一类。",
+        "rollback": "文档动作，无系统影响。",
+        "risk": "无需审批"
+      }
+    ],
+    "followups": [
+      {
+        "id": "F1",
+        "title": "补齐监控盲区与告警规则",
+        "action": "接入 cAdvisor 提供容器级指标；为 Spring Boot 的 carts 暴露应用程序指标端点（其 actuator 已存在，但 /actuator/health 当前返回 404，需确认暴露配置）；补充「容器运行状态」与「/cart 5xx 率」的 Prometheus 告警规则。",
+        "why": "Prometheus 当前只抓取 node-exporter 与自身，无 cAdvisor / 容器级 / 应用指标，故调度岗要求的 carts 成功率延迟曲线与 carts-db 资源曲线在数据源层面就不存在；本次故障链路上也没有任何一条 Prometheus 规则会触发，用户反馈成为唯一发现渠道。",
+        "risk": "需人工审批",
+        "blocking": false
+      },
+      {
+        "id": "F2",
+        "title": "未授权操作核查",
+        "action": "核查 01:41:06 停止动作的来源与授权并记录结论。",
+        "why": "停止动作的发起者与意图属未证实项（Docker 不记录 API 调用方、sudo 审计无对应记录、bash_history 未 flush），仅有时间相关性证据（01:41:05~01:41:07 一次性 SSH 会话恰夹住停止事件），本岗不作认定。",
+        "risk": "需人工审批",
+        "blocking": false,
+        "condition": "仅当 S0 判定为「非计划内」时启动。"
+      }
+    ],
+    "requires_approval": true,
+    "approval_items": [
+      {
+        "id": "A1",
+        "step": "S1",
+        "command": "docker start sockshop-carts-db-1",
+        "impact": "正面：直接消除 /cart 500 的根因（carts-db 停止且脱网），恢复购物车主链路。负面：若 01:41:06 的停止为正在进行的计划内演练，本动作会使演练现场失效；启动会使 carts 侧 10s 超时行为立即消失，可能影响仍在进行中的观测/取证。",
+        "precondition": "S0 背景确认必须有结论。若确认为计划内演练，本项不予批准，转为不干预观察。",
+        "rollback": "docker stop sockshop-carts-db-1，精确回到当前 Exited (0) 状态。整个过程不涉及数据卷的读写与删除，不做 docker rm，不重建容器，不改 compose。",
+        "residual_risk": "carts-db 数据完好性未经证实（材料已如实标注），但操作本身不触碰数据，最坏情况是启动后应用仍报错，按 S3/S5/S6 处置。",
+        "risk": "需人工审批"
+      },
+      {
+        "id": "A2",
+        "step": "S5",
+        "command": "docker restart sockshop-carts-1",
+        "impact": "重启一个当前已 100% 失败的应用容器，边际影响很低（carts 对 /cart 已全部返回 500），但会清零进程内状态。正常路径下不需要此步：carts 驱动为 SINGLE 模式会自动重连。",
+        "precondition": "A1 已执行、S2 确认入网成功，且 S3/S4 在 60 秒观察窗后仍不通过时才提出。不预先批准、不自动触发。",
+        "rollback": "docker restart 幂等，不改变配置、镜像与数据，无需回滚。",
+        "risk": "需人工审批"
+      },
+      {
+        "id": "A3",
+        "step": "F1",
+        "command": "新增 cAdvisor scrape 目标与 Prometheus 告警规则",
+        "impact": "增加主机资源开销（cAdvisor 有少量 CPU/内存成本）；改动 Prometheus 配置需 reload；不改变业务服务行为。",
+        "precondition": "无。可独立于本工单恢复动作推进，不必与 A1 捆绑批准。",
+        "rollback": "移除新增的 scrape 目标与规则文件后 reload，既有 node-exporter 采集不受影响。",
+        "risk": "需人工审批"
+      },
+      {
+        "id": "A4",
+        "step": "F2",
+        "command": "核查停止动作来源与授权的调查动作",
+        "impact": "安全侧调查，无系统影响。",
+        "precondition": "仅当 S0 判定为「非计划内」时启动。",
+        "rollback": "调查动作，无系统影响。",
+        "risk": "需人工审批"
+      }
+    ],
+    "excluded_actions": [
+      "扩容 / 加内存 / 调连接池：主机内存于故障后不降反升（692→713MB），dmesg 无 OOM，mongo 峰值并发连接仅 2 条、too many connections 命中 0，属单点可用性丧失而非资源耗尽。",
+      "修改 carts 应用代码：carts 自身 /health 报 carts OK，非 DB 路由 / 返回 200，异常为下游 DNS 解析失败而非业务异常。",
+      "回滚配置 / 重新发布：compose mtime 距故障约 1.8 天且故障前无改动，git 工作区干净，镜像与 config-hash 未变。",
+      "重建容器 / docker rm / 改动数据卷：停机为优雅关停，重建会引入不必要的数据风险，容器定义本身完好。",
+      "按自愈类定性处置：四项特征（exit 0 / 有 container stop 事件 / RestartCount=0 / restart-manager 被解除）全部与自愈相反，证据层面可正面排除。",
+      "仅凭症状将 /orders 并入本工单：/orders 500 耗时形态（8ms/0.4ms）与 /cart（10s）明显不同，依赖的 orders-db 仍在运行，无法归因，只能单列（S6 第 3 项）。"
+    ],
+    "approved": true,
+    "approval": {
+      "by": "核心自然人（用户）",
+      "at": "2026-09-27T01:51:40+08:00",
+      "approved_scope": [
+        "A1：恢复 carts-db（对应 S1）"
+      ],
+      "excluded": [
+        "A2 条件性兜底：不预先批准，仅在 A1 后 60 秒仍不恢复时另行提出",
+        "A3 接入 cAdvisor + 补告警规则：治本项，独立推进",
+        "A4 未授权操作核查：仅 S0 判定为非计划内时启动"
+      ],
+      "note": "本故障为计划内演练（S0 背景确认结论已知）。按 §5.5，破坏性操作由核心自然人手工执行，AI 不具备执行能力。"
+    },
+    "execution": {
+      "executed_by": "核心自然人（用户）",
+      "executed_at": "2026-09-27T01:53:10+08:00",
+      "executed_at_source": "容器 StartedAt（docker inspect），非人工打点",
+      "action": "A1 / S1：启动 carts-db —— 由自然人手工执行，AI 全程无执行能力（§5.5）",
+      "verification": {
+        "S2": "State=running，已重入 sockshop_default 网络，RestartCount=0",
+        "S3": "carts /health 返回 carts=OK 且 carts-db=OK（故障期间 carts-db=err）",
+        "S4": "/cart 返回 200、耗时 22ms（故障期间 500、10.0s serverSelectionTimeout）"
+      },
+      "verified_by": "主编排会话（只读验证）",
+      "remaining_anomaly": "/orders 仍 500（44ms）。判定与本次故障无关：修复前后一致、耗时形态与 /cart 的 10s 超时明显不同、orders 与 orders-db 均 Up 2 days 且近期无日志。未归因，单列待查。"
+    },
+    "notes": "本岗无 Bash 权限、无任何执行能力，以上均为建议方案，未执行任何命令。所有启停类动作须经核心自然人（用户本人）审批后由有执行权限者实施；本岗无权代批、无权跳过、无权提前执行。启停类动作另受 block_destructive.py 护栏约束。"
+  },
+  "final_report": "完整复盘报告见 ops/tickets/T20260927-001/05-report.md（知识库归档：ops/kb/T20260927-001.md，索引条目见 ops/kb/idx.json）。\n【结论定性】外部干预（计划内演练）导致的服务中断；非资源耗尽、非应用缺陷、非配置/发布变更、非系统自愈。根因服务：carts-db。\n【故障概述】2026-09-27 01:41:06（+08:00）carts-db 容器被显式优雅停止（SIGTERM，退出码 0）并脱离 sockshop_default 网络，上游 carts 无法解析主机名 carts-db，Mongo 驱动 10s serverSelectionTimeout 耗尽后抛 MongoTimeoutException，用户可见接口 /cart 返回 HTTP 500（耗时固定约 10.0s）。影响面限于购物车链路（carts -> carts-db），front-end/edge-router 为转发受害方，P1。\n【根因】决定性证据 E8：docker events 含 container stop 与 dockerd stopping restart-manager（仅在收到 stop 请求时产生），kill signal=15、exitCode=0、RestartCount=0、OOMKilled=false；容器脱网后 DNS 解析失败（E10）与 /health 报 carts-db=err（E9）闭环。假设 A 成立（性质修正为被显式停止），B 不成立，C 不成立（E14）。\n【处置动作与实际结果】经核心自然人审批（2026-09-27T01:51:40，仅批准 A1；A2/A3/A4 未在本次批准范围），由核心自然人于 01:53:10 手工执行 docker start sockshop-carts-db-1（AI 无执行能力，§5.5）。主编排会话只读验证：S2 State=running 且已重入网络/ RestartCount=0；S3 carts-db 由 err 转 OK；S4 /cart 返回 200、耗时 22ms。未触发 S5，未触发回滚。残留：/orders 仍 500（44ms），与本故障无关、未归因，单列待查。\n【本次未覆盖 / 待查】无 cAdvisor 与容器级指标、无应用指标（carts 成功率与延迟历史曲线）、Drain 日志模板解析未接入（材料中无相关取证）；停止动作发起者身份与 carts-db 数据完好性未证实；/orders 未归因。\n【耗时口径】started_at 2026-09-27T01:45:00，ended_at 2026-09-27T01:54:00，总墙钟 540s；剔除人工审批等待 160s（01:49:00->01:51:40）；elapsed_s=380s 为机器耗时（审批耗时单列 approval_wait_s）。",
+  "metrics": {
+    "started_at": "2026-09-27T01:45:00+08:00",
+    "ended_at": "2026-09-27T01:54:00+08:00",
+    "elapsed_s": 380,
+    "approval_wait_s": 160,
+    "elapsed_total_s": 540,
+    "elapsed_note": "elapsed_s 为机器耗时，已按口径剔除人工审批等待时间。计算式：总墙钟 540s（01:45:00→01:54:00）− 人工审批等待 160s（01:49:00→01:51:40）= 380s。人工审批属 OPC 设计的一部分，计入会系统性拉长运行时耗时指标、使对照失真，故将机器耗时与人工审批耗时分开记录（elapsed_s 记录机器耗时，approval_wait_s 单独记录审批耗时）。"
+  }
+}

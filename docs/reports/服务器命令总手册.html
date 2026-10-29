@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-page-node-id="3fr9yClwFfr6IfyAIv0s4k">
+<head data-page-node-id="gxOnHUJPfdTY2hQkCXQahB">
+<meta charset="UTF-8" data-page-node-id="ySbmcJEgUm5HDYvJxVZTJE">
+<meta name="viewport" content="width=device-width, initial-scale=1.0" data-page-node-id="Ge4B3h17NWjL2gSyLyVy1d">
+<title>服务器命令总手册 · AIOps 毕设环境全流程</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:"PingFang SC","Microsoft YaHei",sans-serif; background:#f4f4f2; color:#1a1a1a; line-height:1.8; font-size:15px; padding:28px 14px 60px; }
+  .page { max-width:920px; margin:0 auto; background:#fff; padding:44px 52px; border:1px solid #e2e2de; }
+  .badge { display:inline-block; font-size:12px; letter-spacing:2px; color:#555; border:1px solid #c9c9c4; padding:3px 14px; margin-bottom:14px; }
+  h1 { font-size:21px; margin-bottom:6px; }
+  .sub { color:#666; font-size:13.5px; margin-bottom:20px; }
+  .info { background:#f6f8fb; border:1px solid #d7e0ec; padding:14px 18px; margin:16px 0 8px; font-size:14px; line-height:2.0; }
+  .info b { font-weight:600; }
+  h2 { font-size:17px; margin:36px 0 12px; padding-left:12px; border-left:4px solid #1a4a8a; }
+  h2 .no { color:#1a4a8a; margin-right:8px; }
+  h3 { font-size:15px; margin:20px 0 8px; }
+  .codeblock { margin:12px 0; border:1px solid #2a3242; border-radius:6px; overflow:hidden; }
+  .codehead { display:flex; justify-content:space-between; align-items:center; background:#2a3242; padding:5px 12px; }
+  .codehead .t { color:#9fb2d8; font-size:12px; }
+  .copy-btn { background:#3b4763; color:#e8edf7; border:none; font-size:12px; padding:3px 14px; border-radius:4px; cursor:pointer; }
+  .copy-btn:hover { background:#4a5a7e; }
+  .copy-btn.copied { background:#1d9e75; color:#fff; }
+  pre { background:#1b2230; color:#dfe7f5; padding:14px 16px; overflow-x:auto; font-family:Consolas,"Courier New",monospace; font-size:13px; line-height:1.75; white-space:pre; }
+  pre .cm { color:#6b7a99; }
+  .ok { background:#f0f9f3; border:1px solid #bfe3cd; padding:10px 14px; margin:10px 0; font-size:13.5px; color:#14532d; }
+  .warn { background:#fdf7ec; border:1px solid #ecd9ae; padding:10px 14px; margin:10px 0; font-size:13.5px; color:#6b4e12; }
+  .danger { background:#fdf0f0; border:1px solid #ecc0c0; padding:10px 14px; margin:10px 0; font-size:13.5px; color:#7a2020; }
+  .ok b, .warn b, .danger b { font-weight:600; }
+  table { width:100%; border-collapse:collapse; margin:12px 0; font-size:13.5px; }
+  th, td { border:1px solid #d8d8d2; padding:7px 10px; text-align:left; vertical-align:top; }
+  th { background:#f0f2f5; font-weight:600; }
+  td.k { font-family:Consolas,monospace; font-size:12.5px; background:#fafaf7; }
+  code.k { background:#f0f2f5; padding:1px 5px; border-radius:3px; font-family:Consolas,monospace; font-size:12.5px; }
+  ul.plain { margin:6px 0 6px 1.4em; }
+  ul.plain li { margin:3px 0; }
+  .fix { display:inline-block; background:#1d9e75; color:#fff; font-size:11px; padding:1px 6px; border-radius:3px; margin-left:6px; }
+  .foot { margin-top:36px; font-size:12.5px; color:#888; border-top:1px solid #e2e2de; padding-top:12px; }
+  @media print { body { background:#fff; padding:0; } .page { border:none; padding:0; max-width:none; } .copy-btn { display:none; } .codeblock { page-break-inside:avoid; } }
+</style>
+</head>
+<body data-page-node-id="tDV8cTm437sNiuRbIDislx">
+<div class="page" data-page-node-id="FxWy5kR3DIbAChGcMxBSqi">
+
+  <div class="badge" data-page-node-id="4CR7nS4ttIwTWsdh2kSeBU">毕设实验 · 服务器命令总手册</div>
+  <h1 data-page-node-id="m9O1Df4af1ODEmbPv3BuoL">服务器命令总手册：从零搭建到多智能体诊断</h1>
+  <div class="sub" data-page-node-id="8F8e62oAEQuoFAj3l9ZXAc">整合自《云服务器部署清单》+ 2026-09-25 实测修正 · 适用腾讯云 CVM 练手机（101.34.27.38）</div>
+
+  <div class="info" data-page-node-id="L9H1LJa3RKe8F0D9vmNmGo">
+    <b data-page-node-id="Fe6pEgqluZYXp3NhbG8DsG">这份手册解决什么：</b>把散落在多份文档里的服务器命令，按「从零搭建 → 部署 → 观测 → 演练 → 诊断」顺序全部归拢，并<strong data-page-node-id="ZTESNDJ1XGavsTRq1MmLJN">把今天实测发现的错误路径、踩坑修正全部写进去</strong>。照着一行行敲就能复现整套环境。
+  </div>
+
+  <div class="danger" data-page-node-id="mt7QY5TeXZkbP3a0PKtAXR"><b data-page-node-id="BHlMgFxJNd1o23mzMBLsFq">先分清三台"机器"（最重要，错了会出大问题）：</b><br data-page-node-id="hXFZYSP28ywrO8TXZXLAlF">
+    ① <b data-page-node-id="yodjJ9CjVblhM7TMRyUo5h">本机</b> = 你的 Windows 电脑，提示符 <code class="k" data-page-node-id="rEKdltIhICisDGuXZfkF7E">PS C:\Users\...&gt;</code>；<br data-page-node-id="s4SZHSdphluqOFD4CIdRfg">
+    ② <b data-page-node-id="xdgjXUm6x7mM07LfXg8Ng9">服务器</b> = ssh 进去之后，提示符 <code class="k" data-page-node-id="gwKVRShP3ADmQ4r8rZb5SX">ubuntu@VM-0-14-ubuntu:~$</code>；<br data-page-node-id="JTO5aWTYYEc0HRkFg1DTI0">
+    ③ <b data-page-node-id="EQa8Bg29iLFIR5l2SefVB3">浏览器</b> = 访问 localhost:3000（Grafana）或 localhost:8080（前端）。<br data-page-node-id="DCnW6Q9wFH9TjC0gaElwU7">
+    <strong data-page-node-id="leZWCzpPRJ4tdmWTxhKzVQ">看到 ubuntu@ 开头，你已经在服务器里了，不要再敲 ssh。</strong></div>
+
+  <h2 data-page-node-id="RyPtTcFMC9Gr5HW187Hfl9"><span class="no" data-page-node-id="aqFmIcs169lKgDQBpejQSU">1</span>首次登录 + 系统初始化（服务器）</h2>
+  <div class="codeblock" data-page-node-id="nPr50HiOhIZA14IlEBxzX6">
+    <div class="codehead" data-page-node-id="DUZzXHjCFFv37yuwSRPDdu"><span class="t" data-page-node-id="JePTqvuvIh2tfLPn6nipsC">本机 → 登录服务器</span><button class="copy-btn" onclick="copyPre(this)" data-page-node-id="Z4HdSBPaeu8QfPE3eYWXgD">复制</button></div>
+    <pre data-page-node-id="CN8b2mwmK23noBppS7fKAG">ssh ubuntu@101.34.27.38</pre>
+  </div>
+  <div class="codeblock" data-page-node-id="eUbFaaPNMWKzCr5HLFT0Oq">
+    <div class="codehead" data-page-node-id="opjrHjQYCNZwRia4o15jeu"><span class="t" data-page-node-id="3D0UG7Ejrs3ago9oSDqtDA">服务器 → 时区/内网源/基础工具</span><button class="copy-btn" onclick="copyPre(this)" data-page-node-id="s8exgS9rj3E1aDL6vUHadi">复制</button></div>
+    <pre data-page-node-id="FFBQNPWfJYWFUTpae6HeYo">sudo timedatectl set-timezone Asia/Shanghai
+sudo sed -i 's|http://archive.ubuntu.com|http://mirrors.tencentyun.com|g; s|http://security.ubuntu.com|http://mirrors.tencentyun.com|g' /etc/apt/sources.list
+sudo apt update &amp;&amp; sudo apt -y upgrade
+sudo apt -y install curl git vim htop stress-ng ca-certificates tmux</pre>
+  </div>
+
+  <h2 data-page-node-id="pLDBdNH6vmMwn7CiMckPyQ"><span class="no" data-page-node-id="paAOQzjR5MKIFwDYrWMraD">2</span>加 2G swap + 装 Docker（服务器）</h2>
+  <div class="codeblock" data-page-node-id="i7vsXz0Dd44HXwh07xB778">
+    <div class="codehead" data-page-node-id="90XMxgy8CY1UmYsEmpMk7r"><span class="t" data-page-node-id="m1CRWALeDxZraczT1mdfpS">服务器 → swap（2G 内存保命）</span><button class="copy-btn" onclick="copyPre(this)" data-page-node-id="gSADLePSLaXYteqoawxM39">复制</button></div>
+    <pre data-page-node-id="RD2FZJEnMpbAtGls2F3tBH">sudo fallocate -l 2G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+free -h</pre>
+  </div>
+  <div class="warn" data-page-node-id="PexHeiu7C61bEv8gAR704K"><b data-page-node-id="HAlFr8QTQuB8Aw4nV7EZwS">内存不够再追加第二块：</b>13 个微服务跑起来后只剩 60Mi，可再加 2G（不要 swapoff 重建）。命令见部署清单「补充 A」。</div>
+  <div class="codeblock" data-page-node-id="9P9yFwgtEZc0X3GObWx7wd">
+    <div class="codehead" data-page-node-id="GNEBfhYnr1aq02ngHCBBCJ"><span class="t" data-page-node-id="b7eZgzhTaTm7DZLPZZNYRM">服务器 → 装 Docker + 镜像加速</span><button class="copy-btn" onclick="copyPre(this)" data-page-node-id="nUQFvp99RPZk4rqbyPGnrX">复制</button></div>
+    <pre data-page-node-id="98y8CGYIXdBH9XXRrDgH85">sudo apt -y install docker.io docker-compose-v2
+sudo usermod -aG docker ubuntu
+exit
+<span class="cm" data-page-node-id="h5R57pKawzWfkA2UJnXUq5"># 重新 ssh 登录一次让用户组生效，再回来：</span>
+ssh ubuntu@101.34.27.38
+docker version</pre>
+  </div>
+  <div class="codeblock" data-page-node-id="wpItU4DqPn5CX11u9wCHSc">
+    <div class="codehead" data-page-node-id="bfywjTY7cZIXTdtjBW3fzY"><span class="t" data-page-node-id="LDYqmi1rSegA1teEbAqeql">服务器 → 镜像加速（整段复制）</span><button class="copy-btn" onclick="copyPre(this)" data-page-node-id="iF36NX5qBjBLnHGujmcMD1">复制</button></div>
+    <pre data-page-node-id="BII4BV9DbKmpkzh3hPQkrX">sudo tee /etc/docker/daemon.json &lt;&lt;'EOF'
+{
+  "registry-mirrors": [
+    "https://mirror.ccs.tencentyun.com",
+    "https://docker.m.daocloud.io"
+  ],
+  "log-driver": "json-file",
+  "log-opts": { "max-size": "10m", "max-file": "3" }
+}
+EOF
+sudo systemctl restart docker</pre>
+  </div>
+
+  <h2 data-page-node-id="OHNgTiZKe7FH7X23ob6uyk"><span class="no" data-page-node-id="NFANKOFBTpA0db8ck4fRU5">3</span>部署 Sock Shop（13 个微服务）</h2>
+  <div class="warn" data-page-node-id="2bJPQ4JEW7pyubc4nweAmS"><b data-page-node-id="cH5o5KtHKWJwIQ0xQuerKP">⚠ 今天实测的路径更正（关键！）：</b>真正的 compose 路径是 <code class="k" data-page-node-id="GdR1Iv8YSFHVsY3B7hy9XV">~/microservices-demo/deploy/docker-compose</code>，<strong data-page-node-id="XzSwH1Gq0zfBGFHHBUlFfj">不是</strong>文档旧写的 <code class="k" data-page-node-id="ytdFp6Fqghnvx72j28zOWS">~/sock-shop</code>。<code class="k" data-page-node-id="UAXsgKfSlGqdWJ3WY6KvHo">~/microservices-demo</code> 是正在用的活部署，勿删。</div>
+  <div class="codeblock" data-page-node-id="0jqQSlmWspe7TThBCsJehF">
+    <div class="codehead" data-page-node-id="gOpPso3qXGPNVeo5jxiWAh"><span class="t" data-page-node-id="S0zYxDNArfyUDV4Sg0ZECB">服务器 → clone 仓库（放进 tmux 防断线）</span><button class="copy-btn" onclick="copyPre(this)" data-page-node-id="r8ij7UQ6iAaZBkDxCrR9Zv">复制</button></div>
+    <pre data-page-node-id="ELgfzbmKRFmw8MtyakaQzE">tmux new -s deploy
+<span class="cm" data-page-node-id="6if60D4bIiftokVbsZmBxo"># 长任务护身符：Ctrl+B 再按 D 脱离（任务继续跑），tmux a -t deploy 接回</span>
+cd ~
+git clone https://github.com/microservices-demo/microservices-demo.github.io.git microservices-demo
+<span class="cm" data-page-node-id="FLFO5TYGH0HBjJxfCeKmTA"># 拉不动就换代理镜像：git clone https://mirror.ghproxy.com/https://github.com/microservices-demo/microservices-demo.github.io.git microservices-demo</span></pre>
+  </div>
+  <div class="codeblock" data-page-node-id="6icU9Rogku3KaQayKVZuVZ">
+    <div class="codehead" data-page-node-id="KAUoJvchURDQ8f227bdqol"><span class="t" data-page-node-id="QfHY3IPx5ZDlW7WXisxVBp">服务器 → 启动微服务（注意 -p sockshop）</span><button class="copy-btn" onclick="copyPre(this)" data-page-node-id="Vb0s1GZG3q5A5LwF6Bxot6">复制</button></div>
+    <pre data-page-node-id="MoAB5oK758dLUxLqlNrW89">cd ~/microservices-demo/deploy/docker-compose
+grep -c "build:" docker-compose.yml        <span class="cm" data-page-node-id="Xykk4EC0Ytv9BBtwsYoqTk"># 期望输出 0（0 才是预构建镜像，否则 2G 机器卡死）</span>
+docker compose -p sockshop pull
+docker compose -p sockshop up -d
+docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"</pre>
+  </div>
+  <div class="ok" data-page-node-id="Ol1zU8qneWTJ8fgQmbyADB"><b data-page-node-id="5nfzpfrWOm4qVzmOaoq2Rk">成功标志：</b>看到 front-end、catalogue、carts、orders、payment、user、shipping 等十几个容器 Up；<code class="k" data-page-node-id="8NR9Q7uvGMAq0wzZtPIJur">curl -s -o /dev/null -w "%{http_code}" http://localhost/</code> 返回 200。</div>
+
+  <h2 data-page-node-id="GZFeaScRrwXyhM7HQQMvGw"><span class="no" data-page-node-id="gsSYFFWjjNHtwVLTUusqPn">4</span>起观测栈（Prometheus + Grafana + node-exporter）</h2>
+  <div class="codeblock" data-page-node-id="ohxpYw9kR0LTC2q2oQLtRT">
+    <div class="codehead" data-page-node-id="IprRxITVfAIQGQu1eXLNir"><span class="t" data-page-node-id="rh1AbNsCxxABwA8bHBvEZ1">服务器 → 监控栈（整段复制，2G 精简版）</span><button class="copy-btn" onclick="copyPre(this)" data-page-node-id="d15AnMZn0AniYRfaBL70Yf">复制</button></div>
+    <pre data-page-node-id="EDkFrwgYn3E91cmXOBjvuA">mkdir -p ~/monitoring &amp;&amp; cd ~/monitoring
+cat &gt; prometheus.yml &lt;&lt;'EOF'
+global:
+  scrape_interval: 30s
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+  - job_name: node
+    static_configs:
+      - targets: ["node-exporter:9100"]
+EOF
+cat &gt; docker-compose.yml &lt;&lt;'EOF'
+services:
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=6h"
+      - "--storage.tsdb.retention.size=1GB"
+    ports: ["9090:9090"]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+    networks: [socknet]
+    deploy:
+      resources:
+        limits: { memory: 400M }
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    ports: ["9100:9100"]
+    networks: [socknet]
+    deploy:
+      resources:
+        limits: { memory: 64M }
+  grafana:
+    image: grafana/grafana:11.1.0
+    ports: ["3000:3000"]
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=在这里填你自己设的密码
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+      - GF_USERS_ALLOW_SIGN_UP=false
+    networks: [socknet]
+    deploy:
+      resources:
+        limits: { memory: 400M }
+networks:
+  socknet:
+    external: true
+    name: sockshop_default
+EOF
+docker compose up -d
+docker compose ps
+free -h</pre>
+  </div>
+  <div class="warn" data-page-node-id="QVy90t5572bPtg0ZOyojag"><b data-page-node-id="4zS3fz4h5QcktFIFWgdwTw">卡住排查：</b>报 "network sockshop_default not found" → 先 <code class="k" data-page-node-id="o0Ir49cNIIPHGjbLA4urIG">docker network ls</code> 找到实际网络名，改 compose 里的 name。Grafana 登录用户名固定是 <code class="k" data-page-node-id="FGDsyn5ZHsDJGdNRiHCCDf">admin</code>（不是 root）。</div>
+
+  <h2 data-page-node-id="EIqS5tWceQZfAMHG8S26b8"><span class="no" data-page-node-id="UzebAWhn2oHvX9mtN5UMMO">5</span>本机隧道 + 浏览器访问</h2>
+  <div class="codeblock" data-page-node-id="FKmuDVCt71OQD5N1YQZIi6">
+    <div class="codehead" data-page-node-id="sgjOHk9RBfUjwhI01bFsJg"><span class="t" data-page-node-id="tHiMV5X1hqLOHEjXl9xliC">本机 → 隧道①（Grafana + Prometheus，窗口别关）</span><button class="copy-btn" onclick="copyPre(this)" data-page-node-id="GziVAizngpPU8hSGyMhD0f">复制</button></div>
+    <pre data-page-node-id="DlsLJ23sHCakaoVDyrfAKG">ssh -L 3000:127.0.0.1:3000 -L 9090:127.0.0.1:9090 ubuntu@101.34.27.38</pre>
+  </div>
+  <div class="codeblock" data-page-node-id="x6p38NNEOq5uat4JwB2EgM">
+    <div class="codehead" data-page-node-id="YGcl0UFITIYWTerYIirFNG"><span class="t" data-page-node-id="AOYat6PT04oAEX0rTKlpk7">本机 → 隧道②（Sock Shop 前端 80 端口，另开窗口）</span><button class="copy-btn" onclick="copyPre(this)" data-page-node-id="cNgM8kB4ZpaCStaM3hDkDi">复制</button></div>
+    <pre data-page-node-id="cIrIIv2NY2YCeOEYz9AlLs">ssh -L 8080:127.0.0.1:80 ubuntu@101.34.27.38</pre>
+  </div>
+  <ul class="plain" data-page-node-id="dBzp7IWHUIt5FCxw8yYl1o">
+    <li data-page-node-id="9979d2WZfTLiLU6RGpx6u7">浏览器开 <b data-page-node-id="fcnEDwmpmmGALVFkqDXIgl">http://localhost:3000</b> → admin / 你的密码 → 导入面板 <b data-page-node-id="RmFWypcqjZIefTCMZxk5hi">1860</b>（Node Exporter Full）。</li>
+    <li data-page-node-id="0CTBcpJfLCjF4mbS0PVL7B">浏览器开 <b data-page-node-id="4pK8QdNEFMOsztHfrOemkp">http://localhost:8080</b> → Sock Shop 前端（登录加购）。</li>
+    <li data-page-node-id="H4uAYzov6RCaJt50Txy15O">数据源 Prometheus 填 <b data-page-node-id="gq9RpGTO8I5ypbhCu9JCBP">http://prometheus:9090</b>，设 default。</li>
+  </ul>
+  <div class="ok" data-page-node-id="byhIMNoFc64Llu1Zt6EcNG"><b data-page-node-id="MVb4qUWG9tnHFG5LmTWcpY">提醒：</b>1860 面板默认 Last 24 hours，要改成 <b data-page-node-id="ZO8XzjwFfa3A0twuWKRhBJ">Last 15 minutes</b> 才看得清演练波形；Root FS 显示 N/A 正常。</div>
+
+  <h2 data-page-node-id="MjnNCSDFHlgQsyjc9LxKWg"><span class="no" data-page-node-id="QV2NXOQEu1vodWHtUix5jN">6</span>故障演练（论文实验原始数据）</h2>
+  <h3 data-page-node-id="KUGnmkvgnn8uJpnmhG2dLe">演练一：CPU 压测</h3>
+  <div class="codeblock" data-page-node-id="qSDjALYUZiZJractzTH5oa">
+    <div class="codehead" data-page-node-id="GX1S4ulHV9r8UyghnZWa7B"><span class="t" data-page-node-id="uojUH4rP49kR05wIGqCVnY">服务器 → 压测 90 秒（敲完立刻盯 Grafana）</span><button class="copy-btn" onclick="copyPre(this)" data-page-node-id="5RoshMOSHYTNs2cgUj1EQF">复制</button></div>
+    <pre data-page-node-id="UIlFHcSLFvFdiUNDkplUPb">date '+%F %T'
+stress-ng --cpu 2 --timeout 90s
+date '+%F %T'</pre>
+  </div>
+  <h3 data-page-node-id="bF6uLtp4rFu2B3Ondqq1bC">演练二：杀 carts 服务（今天实测标准版）</h3>
+  <div class="codeblock" data-page-node-id="5MZDCKD9yjGP3dR3OScw6G">
+    <div class="codehead" data-page-node-id="DC107dYXp8UJHxAiKpe3Zo"><span class="t" data-page-node-id="hgn3hFupwAX7YqIxblcoSt">服务器 → 逐条执行，看每一条输出</span><button class="copy-btn" onclick="copyPre(this)" data-page-node-id="hogEHeILk9EkLwKpm4ngE5">复制</button></div>
+    <pre data-page-node-id="CMKmY8F4uvecQYjDAFPA6q">curl -s -o /dev/null -w "%{http_code}\n" http://localhost/cart   <span class="cm" data-page-node-id="sVvWIkoHujoeUiQkYp7PDP"># 基线，期望 200</span>
+date '+%F %T'
+docker stop sockshop-carts-1                                     <span class="cm" data-page-node-id="cvWtBhzp9TjBoq0em6KMWr"># 注入故障</span>
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost/cart   <span class="cm" data-page-node-id="BrzQoSqIvt1iJRbfYSc7za"># 期望 500</span>
+docker start sockshop-carts-1                                    <span class="cm" data-page-node-id="Pfjh3tq6vjM2QFBGuJ9BNG"># 恢复</span>
+date '+%F %T'
+sleep 10                                                          <span class="cm" data-page-node-id="rarSqWdyljrEfMmBN0hw1G"># 等服务预热（docker start 成功≠立即可用）</span>
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost/cart   <span class="cm" data-page-node-id="EkZ2hchXAzkUAz0zRYjcmC"># 期望回到 200</span></pre>
+  </div>
+  <div class="ok" data-page-node-id="XKFZPBlgXIEx1ouO2Bi0bj"><b data-page-node-id="WYBWopowRscWGY2IsfAWpz">四行记录模板（每次演练必填）：</b>① 注入时间　② 注入命令　③ 观测现象（哪个指标/峰值/持续多久）　④ 恢复耗时（从 stop 到真正恢复 200）。</div>
+
+  <h2 data-page-node-id="DnouKAf3cBNrBJTc0onWVv"><span class="no" data-page-node-id="rRBhqcyLpzzyb2DDmUiLjD">7</span>故障诊断命令（跨层根因定位四步法）</h2>
+  <table data-page-node-id="kkumBvxW04cEcsuNZcseFS">
+    <tr data-page-node-id="4LmigKb5OEigcUbTuna4ru"><th style="width:20%" data-page-node-id="zURSYkkj9NQGqIcxnqO8uV">步骤</th><th style="width:52%" data-page-node-id="dhZTSPFa4SxoWIA4EqEfeP">命令</th><th data-page-node-id="mAnFbcos79ApGoAGII0Rep">作用</th></tr>
+    <tr data-page-node-id="yRz0W00XsqvuDVTMxWeqjP"><td data-page-node-id="Ty55ynw2k3yS0MgdbA1OgD">① 症状层</td><td class="k" data-page-node-id="3AcwJP2dkgR9rSTF9KrSec">curl -s -o /dev/null -w "%{http_code}\n" http://localhost/cart</td><td data-page-node-id="lSRMnddKH8rHqS8XEJA3dH">确认什么功能坏了（500/404/超时）</td></tr>
+    <tr data-page-node-id="ukDvH8zQ6NGFwkPEtmLo1z"><td data-page-node-id="c3hGLjPqP9F4G4uWRcmSOJ">② 应用层</td><td class="k" data-page-node-id="Ha9Y2B4Ura6SYfk9hBWeue">docker exec sockshop-carts-1 sh -c 'wget -q -O- http://localhost:80/health'</td><td data-page-node-id="QXS8WSZL75i0HWlbXNqt7j">区分"应用死了"还是"依赖坏了"</td></tr>
+    <tr data-page-node-id="tJLzNNxYbRWDStyinnC86S"><td data-page-node-id="BUC5py4R2QBt7ycfx9wJLc">③ 数据层</td><td class="k" data-page-node-id="qR8mkkRcGAh03wm3DAZ5ad">docker ps -a --format "{{.Names}}\t{{.Status}}"</td><td data-page-node-id="DDBCKJqceRRMITqR4RmekW">查依赖容器（db/queue）是否 Exited</td></tr>
+    <tr data-page-node-id="JDSiA0RbwbM2EjsCo7FsX6"><td data-page-node-id="kuEVmpxIpZqttEIdg3kQ05">④ 日志层</td><td class="k" data-page-node-id="ydWVjmpribJsn78gaKsaUi">docker logs --tail 30 sockshop-carts-db-1</td><td data-page-node-id="iHt7C2HGiyR90DJtOumQng">看退出信号(SIGTERM)与时间戳</td></tr>
+    <tr data-page-node-id="cDta3cqqIthMW0qSohHGMd"><td data-page-node-id="UwIHZwpQWMYuLCix5pQ6o8">旁证</td><td class="k" data-page-node-id="31EID5HAFMtdkF01KepJJI">docker inspect sockshop-carts-db-1 --format '{{.State.OOMKilled}}'</td><td data-page-node-id="2AekzBSBrG0tjE8pBqiO9x">判断是否 OOM 被杀（true/false）</td></tr>
+  </table>
+
+  <h2 data-page-node-id="XpLr2wPvLDPA9LgVPw8bzO"><span class="no" data-page-node-id="VTajm7pq26CAYTeXUWXG0V">8</span>常用运维命令速查</h2>
+  <table data-page-node-id="xXQDsAYLl8mhEGS5Jgrs15">
+    <tr data-page-node-id="8TKPQn22Ho40ggyPQS8ZAR"><th style="width:52%" data-page-node-id="h09C5aiAmeJRKNHH7gdHQp">命令</th><th data-page-node-id="JGpESNtKD8Ou8v0mbTHwTb">作用</th></tr>
+    <tr data-page-node-id="pULEXVMT3asMIIvBDCoBQQ"><td class="k" data-page-node-id="cEaYCdu1qcq2a5OF9XQcfG">docker ps --format "{{.Names}}\t{{.Status}}"</td><td data-page-node-id="R9yKJp1DIdmyVaY1Afql1E">看所有容器状态</td></tr>
+    <tr data-page-node-id="YgodXwXQwljrIk8jf3i3pH"><td class="k" data-page-node-id="DTNqa3L7P9y5UoZwGIk1zQ">docker ps -a --format "{{.Names}}\t{{.Status}}" | grep -E "db-1|queue"</td><td data-page-node-id="EoLRmmawc7saTGodpd7LnH">查数据库/队列容器（含已退出的）</td></tr>
+    <tr data-page-node-id="HO8ScOws1kzicVarHjj9S5"><td class="k" data-page-node-id="FU43CLTKYjYTLR0GwaXMN8">docker logs --tail 30 容器名</td><td data-page-node-id="6PukYOzFyi6KVm5xDpDMtZ">看容器日志</td></tr>
+    <tr data-page-node-id="oJmLFqmkWA46y9fCot2U4O"><td class="k" data-page-node-id="najCVglc3moA1OhH45xRCF">docker start / docker stop 容器名</td><td data-page-node-id="CgqqFFb7P1kwhtH6L6r7To">启停单个容器（比 compose 更稳）</td></tr>
+    <tr data-page-node-id="RYnQcfjPM017Jq0HsjQGm7"><td class="k" data-page-node-id="2AONKFdcSRmOaRUOHkWXAf">docker stats --no-stream</td><td data-page-node-id="YnrM1NLKnsbkwXNyyD9oHa">容器视角 CPU/内存（旁证）</td></tr>
+    <tr data-page-node-id="oLkLwdBGDKF2IFnjYoevuA"><td class="k" data-page-node-id="kGnLvKpq5jVqOSyPmaSHfF">docker inspect 容器名 --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}'</td><td data-page-node-id="2qm4TAz2Q9cuE0lZuR9mr5">查某容器的真实 compose 路径</td></tr>
+    <tr data-page-node-id="r0RR5ug7S5SfYOWgmOKOXp"><td class="k" data-page-node-id="1GHc2npboB18sqD5OtxGLv">free -h</td><td data-page-node-id="UDaMKSfMQqy77S7ESMFgJi">看内存/swap 占用</td></tr>
+    <tr data-page-node-id="QPfkCA0m2iE1KFDnFy9GGk"><td class="k" data-page-node-id="3iQRGog6LjD03Y5F0zSGBk">docker start sockshop-user-sim-1</td><td data-page-node-id="JTZmab4marU2Gqp3ky5C3f">拉起流量发生器（一次性，跑完 Exited(0) 正常）</td></tr>
+  </table>
+
+  <h2 data-page-node-id="wx2ecVwzncJvCNEdAuHCdW"><span class="no" data-page-node-id="32vlrgTnbVI1xGiCOjTNpZ">9</span>本机跑 Agent（多智能体诊断）</h2>
+  <div class="codeblock" data-page-node-id="8yfBx7IFGcMf2MOqArcT2S">
+    <div class="codehead" data-page-node-id="nDUJZMMr21hJIG8yci9KPG"><span class="t" data-page-node-id="qEAD8M2NrpIQhTSc7nHuMk">本机 → 单 Agent 版（零依赖）</span><button class="copy-btn" onclick="copyPre(this)" data-page-node-id="ya0IqWOT7z7AlxU7Cyzgi5">复制</button></div>
+    <pre data-page-node-id="rGD3BtCiFoJ2KG9WvRPNWL">python aiops_agent.py</pre>
+  </div>
+  <div class="codeblock" data-page-node-id="qvAu4PdN9qEhtN4oA0UFJD">
+    <div class="codehead" data-page-node-id="NCQfHF155CdxbQziYuhc0a"><span class="t" data-page-node-id="SyKety2sENJGPlPQiGYFfq">本机 → 五岗位多 Agent 版（LangGraph）</span><button class="copy-btn" onclick="copyPre(this)" data-page-node-id="GAqRJM7Unon2tfljWgcV8c">复制</button></div>
+    <pre data-page-node-id="g4Qp6keHMhQkaLJpGP2D5Q">.\.venv\Scripts\python.exe aiops_multiagent.py</pre>
+  </div>
+  <div class="ok" data-page-node-id="iDVx6ZU9BSV2B3OvMpDMIF"><b data-page-node-id="my6dMRwhgFyck0HlVHwYZE">前置：</b>① 文件顶部填 DEEPSEEK_API_KEY；② SSH 免密已配好（否则工具调 SSH 会报 Permission denied）；③ 隧道①窗口保持开着。</div>
+
+  <h2 data-page-node-id="bWSJKCWV0B9pu8T2whPS0b"><span class="no" data-page-node-id="5oBw3lXWJXxeovcBl0KC2V">10</span>今天踩过的坑（务必记住）</h2>
+  <ul class="plain" data-page-node-id="nShPxDxO9DAy2GejY0HWea">
+    <li data-page-node-id="RbdrAEMgqrtjGIxmfMpFdH"><b data-page-node-id="luxPYYTi1jXXtMQQELWOOk">cd 失败会带崩后续命令</b> → 多行命令里 <code class="k" data-page-node-id="lJ9EbQD8z9MGOflaDIpIcn">cd</code> 后面一律加 <code class="k" data-page-node-id="SM3uj9bWeStZsKECDRC1XM">&amp;&amp;</code> 串联。<span class="fix" data-page-node-id="j2q4fBkyIyYsGqUOW2vtyr">今天实测</span></li>
+    <li data-page-node-id="I4GXHP3ivToWRtiLfWZRFI"><b data-page-node-id="vcobItmFJBooC9N9yiBKUA">compose 提示 "orphan containers" 绝不加 --remove-orphans</b> → 那会把真服务全删掉。<span class="fix" data-page-node-id="a4hFWDTJ7lia5PYbgPGqkW">今天实测</span></li>
+    <li data-page-node-id="nHChOmcryn2d7Cm1xGHEhn"><b data-page-node-id="WkO3koKqndE2Gdgm99J0tE">在错误目录跑 compose 会误起/误停别的容器</b> → 今天在 ~/monitoring 误跑，把 carts-db 停了。<span class="fix" data-page-node-id="JrRyhbKU9qkkqDo45cEw2W">今天实测</span></li>
+    <li data-page-node-id="deXlf5yNTBSCgjiANpoKDY"><b data-page-node-id="bNuOzynGBtIZeusPoCAJkC">docker start 成功 ≠ 服务立即可用</b> → 有启动预热期，MTTR 要记"真正恢复 200"的时间。<span class="fix" data-page-node-id="eiszgGCl9Sg6tS6G9lT4AS">今天实测</span></li>
+    <li data-page-node-id="mQXlysFIf1kCHDvvP4GaEd"><b data-page-node-id="396JrLPmLMkVj3BIx9c4e0">长任务进 tmux</b>：Ctrl+B 再 D 脱离，tmux a -t deploy 接回。</li>
+    <li data-page-node-id="Y9RHJ5XhxoxedmhcDCQAR0"><b data-page-node-id="iAYIZNMN0qbYAnyRbOBKYB">云主机重启用 sudo reboot</b>，别用控制台"关机"。</li>
+    <li data-page-node-id="lBi8H9KijSCPouFBUpUxYT"><b data-page-node-id="KezsP2sJ8T6mADhErAglS9">Grafana 用户名是 admin</b>，不是 root。</li>
+  </ul>
+
+  <div class="danger" data-page-node-id="a25RtlFf9hfWNjrlO8eLlz"><b data-page-node-id="p3qD6Cu5pRxccRC0AvAKnX">三条红线（全程）：</b>① 安全组只开 TCP 22，Grafana/Prometheus 靠 SSH 隧道访问，永不暴露公网；② 故障注入前打快照；③ 密码/密钥不进文档、不进聊天记录。</div>
+
+  <div class="foot" data-page-node-id="ldMdmr96xnj7AuwCBrJogv">整合完成 2026-09-25 · 数据源：《云服务器部署清单-练手机》《交接单》+ 今日实测修正 · 试用机到期会释放，脚本和本手册务必同步回本机</div>
+
+</div>
+
+<script>
+function copyPre(btn){
+  var box = btn.parentNode.parentNode;
+  var pre = box.querySelector('pre');
+  if(!pre){ pre = btn.parentNode.querySelector('pre'); }
+  var text = pre.innerText;
+  function done(){
+    btn.textContent = '已复制';
+    btn.classList.add('copied');
+    setTimeout(function(){ btn.textContent = '复制'; btn.classList.remove('copied'); }, 1500);
+  }
+  function legacy(){
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try{ document.execCommand('copy'); done(); }
+    catch(e){ btn.textContent = '复制失败'; }
+    document.body.removeChild(ta);
+  }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done, legacy);
+  } else {
+    legacy();
+  }
+}
+</script>
+</body>
+</html>

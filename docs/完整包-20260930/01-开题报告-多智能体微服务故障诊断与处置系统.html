@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>开题报告 · 基于多智能体协同的微服务故障诊断与处置系统设计与实现</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: "Songti SC", "SimSun", "STSong", serif;
+    background:#f4f4f2; color:#1a1a1a; line-height:1.9; font-size:15px;
+    padding:32px 16px 64px;
+  }
+  .page {
+    max-width:860px; margin:0 auto; background:#fff;
+    padding:56px 64px; border:1px solid #e2e2de;
+  }
+  .doc-head { text-align:center; margin-bottom:8px; }
+  .doc-head .badge {
+    display:inline-block; font-size:13px; letter-spacing:2px;
+    color:#555; border:1px solid #c9c9c4; padding:4px 16px; margin-bottom:20px;
+    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  h1.title {
+    font-size:23px; font-weight:bold; line-height:1.5;
+    font-family:"PingFang SC","Microsoft YaHei",sans-serif; margin:8px 0 24px;
+  }
+  .meta {
+    font-size:14px; color:#333; line-height:2.2; text-align:left;
+    border-top:2px solid #222; border-bottom:1px solid #ccc;
+    padding:14px 4px; margin-bottom:36px;
+  }
+  .meta span.k { display:inline-block; width:110px; color:#666;
+    font-family:"PingFang SC","Microsoft YaHei",sans-serif; font-size:13px; }
+  h2 {
+    font-size:17px; font-weight:bold; margin:36px 0 14px;
+    font-family:"PingFang SC","Microsoft YaHei",sans-serif;
+    border-left:4px solid #1a4a8a; padding-left:10px;
+  }
+  h3 {
+    font-size:15.5px; font-weight:bold; margin:22px 0 8px;
+    font-family:"PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  p { text-indent:2em; margin:8px 0; }
+  p.noindent { text-indent:0; }
+  ul, ol { margin:8px 0 8px 2.2em; }
+  li { margin:4px 0; }
+  table {
+    width:100%; border-collapse:collapse; margin:14px 0; font-size:14px;
+    font-family:"PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  th, td { border:1px solid #c9c9c4; padding:7px 10px; text-align:left; vertical-align:top; }
+  th { background:#f0f2f5; font-weight:bold; }
+  .note {
+    font-size:13px; color:#666; background:#fafaf7; border:1px dashed #cfcfc9;
+    padding:10px 14px; margin:16px 0; text-indent:0;
+    font-family:"PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  .refs { font-size:13.5px; line-height:2.0; }
+  .refs li { margin:2px 0; }
+  .sign { margin-top:40px; line-height:2.6; }
+  @media print {
+    body { background:#fff; padding:0; }
+    .page { border:none; padding:0; max-width:none; }
+    h2 { page-break-after:avoid; }
+    table, .note { page-break-inside:avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <div class="badge">本科毕业论文（设计）开题报告</div>
+    <h1 class="title">基于多智能体协同的微服务故障诊断与处置系统设计与实现</h1>
+  </div>
+
+  <div class="meta">
+    <div><span class="k">学生姓名</span>高景皓</div>
+    <div><span class="k">学号 / 班级</span>____________ / 2023级网络工程班</div>
+    <div><span class="k">学院 / 专业</span>________________学院 / 网络工程</div>
+    <div><span class="k">指导教师</span>________________</div>
+    <div><span class="k">开题日期</span>2026年10月____日</div>
+  </div>
+
+  <h2>一、课题来源及选题依据</h2>
+
+  <h3>1.1 课题来源</h3>
+  <p>自选课题。选题来源于本人在合肥杉杉奥特莱斯（唯品会旗下杉杉商业）信息运维岗位的实习实践：中小商业体的 IT 系统正快速从单体走向微服务与混合云，而运维团队普遍只有 2～3 人，"系统越来越分布式、人却越来越少"的矛盾日益突出。如何用人工智能放大单个运维人员的能力，是本课题的出发点。</p>
+
+  <h3>1.2 选题背景</h3>
+  <p>（1）微服务架构已成为企业级应用的主流形态。一个用户请求往往横跨数十个服务，任意一个服务的 CPU 异常、内存泄漏、网络丢包或代码缺陷都可能引发连锁故障。传统"看板告警 + 人工排查"模式下，平均故障定位时间（MTTR）高度依赖个人经验，新人难以上手，知识也难以传承。</p>
+  <p>（2）学术界围绕智能运维（AIOps）已形成较完整的技术链：日志模板解析（Drain）、日志序列异常检测（DeepLog）、基于指标/日志/链路的根因定位（BARO、CausalRCA 等），并出现了带标准答案的公开评测基准（RCAEval）与面向智能体的云运维评测框架（微软 AIOpsLab）。但已有研究大多聚焦"单点算法"，少有覆盖"告警—诊断—处置—复盘"全流程的系统级研究。</p>
+  <p>（3）近两年大语言模型（LLM）与智能体（Agent）技术使"能读懂告警、能调用工具、能执行操作"的运维数字员工成为可能。2026 年发布的《人工智能 OPC 术语》团体标准更是将"1 名核心自然人 + 若干 AI 虚拟员工"的一人公司（One Person Company）组织形态规范化。这一趋势给运维领域提供了一个新视角：<strong>把一支运维团队虚拟化——由一名运维人员带领多个各司其职的 AI 智能体完成故障全生命周期处置。</strong></p>
+  <p>（4）现有 LLM 运维应用多为"单个模型一问一答"，缺少岗位分工、人工审批与事后复盘的组织化协作，诊断经验也无法沉淀复用，与真实运维流程差距明显。</p>
+
+  <h3>1.3 选题意义</h3>
+  <ul>
+    <li><strong>理论意义</strong>：研究"组织形态"对智能体故障诊断效果的影响（单模型直接问答、单智能体工具增强、多智能体团队协同三种形态的对比实验），为多智能体系统在运维领域的组织设计提供实验依据。</li>
+    <li><strong>实践意义</strong>：面向中小商业体 IT 场景构建一套低成本的智能故障诊断与处置系统，单人即可承担过去一个小型运维团队的工作，对同类企业的运维数字化转型具有直接参考价值。</li>
+    <li><strong>能力意义</strong>：课题覆盖监控观测、日志分析、根因定位、LLM 应用（RAG / Agent）、系统工程五个层面，与当前企业 AIOps 平台类岗位的能力要求直接对应。</li>
+  </ul>
+
+  <h2>二、国内外研究现状综述</h2>
+
+  <h3>2.1 故障诊断基础技术</h3>
+  <p>日志是故障诊断的首要信息源。He 等提出的 Drain 通过固定深度前缀树实现在线日志模板解析，已成为工业界日志结构化的事实标准之一；Du 等提出的 DeepLog 将日志序列建模问题转化为深度学习异常检测，开启了神经日志异常检测方向。根因定位方面，研究路线从早期的指标相关性分析，发展到因果推断（RCD、CausalRCA）、链路分析（TraceRCA、MicroRank）与图方法（RUN、PDiagnose）等多条路线；Pham 等在 RCAEval 中系统收录并复现了 15 种代表性根因定位方法，形成了统一可比的评测基准。</p>
+
+  <h3>2.2 评测基准与实验环境</h3>
+  <p>RCAEval（WWW 2025 / FSE 2026）提供了来自 Online Boutique、Sock Shop、Train Ticket 三个开源微服务系统的 735 个带标准根因标注的故障案例，涵盖指标、日志、链路三类遥测数据，是目前根因分析研究最常用的公开基准之一。AIOpsLab（Microsoft Research、UC Berkeley、UIUC 等，2025）则进一步提供了运行在 Kubernetes 上的真实微服务环境、故障注入与工作负载生成器，并通过 Agent-Cloud Interface 为智能体提供标准化的工具调用接口，使"智能体自主运维"的评测成为可能。</p>
+
+  <h3>2.3 大语言模型与多智能体在运维中的应用</h3>
+  <p>LLM 在运维领域的应用沿三条路线展开：一是基于检索增强生成（RAG）的运维知识问答与处置建议；二是以 LLM 为"大脑"调用监控、日志、部署等工具完成诊断与修复的智能体（如微软 RCACopilot 对云事件根因的实证研究）；三是多智能体协同框架的兴起（AutoGen、LangGraph，以及面向"个人 AI 原生公司"的 OpenOPC 等），将任务分解、角色分工与消息协作引入工程实践。企业招聘侧亦反映了该趋势：头部互联网公司 AIOps 相关岗位已明确将"时序分析与日志挖掘""LLM 微调 / RAG / Agent 应用"列为核心职责。</p>
+
+  <h3>2.4 现状小结与不足</h3>
+  <ol>
+    <li>单点算法研究充分，但"告警—诊断—处置—复盘"全流程的系统级整合研究不足，各环节仍靠人工串联；</li>
+    <li>LLM 运维应用多为单模型问答形态，缺乏岗位分工、权限约束与人工审批的组织化协作机制；</li>
+    <li>诊断结论与处置经验随对话结束而流失，缺少"经验沉淀—召回复用"的自成长机制；</li>
+    <li>评测多基于理想化环境，面向中小商业体等真实受限场景的适配研究较少；</li>
+    <li>现有 LLM 运维系统的评测普遍不充分：多为单次演示或小样本试验，缺少重复运行的稳定性数据、成本约束下的横向对比与可回放的决策轨迹，结论难以复现与比较。</li>
+  </ol>
+
+  <h2>三、研究内容与拟解决的关键问题</h2>
+
+  <h3>3.1 研究内容</h3>
+  <p>本课题设计并实现一套"基于多智能体协同的微服务故障诊断与处置系统"，整体分为四层：</p>
+  <table>
+    <tr><th style="width:22%">层次</th><th>内容</th></tr>
+    <tr><td>实验环境层</td><td>基于开源微服务系统（Sock Shop / Online Boutique，均为 RCAEval 评测覆盖的系统）在 Docker 环境部署"被运维对象"；按自建故障库注入 CPU 抢占、内存耗尽、磁盘写满、网络延迟 / 丢包、依赖不可用等五层共 20 余类故障；以 Prometheus + Grafana + Alertmanager 构建"指标 → 规则判定 → 告警推送"完整链路（含日志栈 Grafana Alloy）。<strong>被观测系统与智能体采用分离部署（跨地域双主机）</strong>，避免故障注入波及智能体自身，详见 4.2 节。</td></tr>
+    <tr><td><strong>智能体内核层（自研）</strong></td><td>不依赖现成 Agent 框架的黑盒执行器，自行实现 ReAct 循环状态机：思考—行动—观察循环、四重终止条件（显式结束 / 步数上限 / 预算与超时 / 重复动作检测）、工具错误重试与策略切换；上下文管理遵循"原始数据落盘、上下文仅保留结构化摘要与引用"原则，使上下文占用从 O(数据量) 降为 O(结论数)；工具层以 MCP 协议标准化暴露（Prometheus / Loki / 容器状态 / 知识库检索）。</td></tr>
+    <tr><td>多智能体团队层</td><td>按真实运维流程设三个岗位：诊断岗（并行完成日志解析与根因定位取证，调用 Drain 模板解析与 BARO 等算法综合研判）、处置岗（综合证据生成处置方案，须经人工审批）、复盘调度岗（告警接入与优先级判断、生成含证据链的复盘报告并写入处置知识库）。各岗位以智能体形式运行，通过消息协作完成任务交接，处置类动作按风险分级执行：写操作须经人工审批，破坏性动作默认禁止，并为动作绑定影响面上限与自动回滚条件。</td></tr>
+    <tr><td>评测与知识库层</td><td>自研评测 harness：以 RCAEval RE2 公开数据集（270 个多源遥测故障案例）为对象，支持离线回放批跑、逐案例落盘决策轨迹（trace）、自动计算多维指标并出报告；在此基础上开展三组对照实验（组织形态消融 / 护栏有无 / 影子模式偏差率）。知识库侧构建混合检索（BM25 + 向量，RRF 融合 + 重排序）的运维知识库，并将成功处置自动沉淀为可复用技能，验证"自成长"能力。</td></tr>
+  </table>
+
+  <h3>3.2 拟解决的关键问题</h3>
+  <ol>
+    <li><strong>多源遥测证据的组织与共享</strong>：指标、日志、链路数据异构且量大，如何设计统一的证据摘要与任务交接格式，使各岗位在有限上下文内获得足够信息；</li>
+    <li><strong>组织形态与诊断效果的关系</strong>：多智能体分工是否真能提高根因定位准确率与效率，还是徒增 token 成本——需要消融实验回答；</li>
+    <li><strong>处置动作的风险分级与护栏设计</strong>：智能体可对系统执行重启、扩容、限流等操作，动作失当（例如过载时对全部请求采取拒绝策略）会把“部分可用”直接变成“完全不可用”。因此需研究动作风险分级（只读诊断自动执行 / 写操作人工审批 / 破坏性动作默认禁止）、动作影响面上限、自动回滚触发条件，以及“动作后 SLO 验证”闭环的设计方法；</li>
+    <li><strong>人机协同的责任边界与可追溯性</strong>：需确定哪些环节必须人在环内（human-in-the-loop）、哪些允许人在环上（human-on-the-loop），并设计审计留痕机制，使每一次动作的触发依据、执行结果与审批人全程可追溯，保证事后可复核、责任可界定；</li>
+    <li><strong>经验沉淀与召回机制</strong>：故障报告的向量化存储与相似度召回如何设计，使历史处置经验能加速新故障的诊断。</li>
+  </ol>
+
+  <h3>3.3 评价指标体系</h3>
+  <p>为使"智能体诊断得好不好"可量化、可复现，本课题建立五维指标体系，全部由自研评测 harness 自动计算：</p>
+  <table>
+    <tr><th style="width:20%">维度</th><th style="width:44%">指标</th><th>用途</th></tr>
+    <tr><td>诊断质量</td><td>根因服务命中率 Avg@1 / Avg@3、错误根因的类型分布</td><td>主指标，回答"诊断得准不准"</td></tr>
+    <tr><td>效率与成本</td><td>平均步数、墙钟耗时（MTTR 近似）、单次 token 成本</td><td>回答"值不值"，支撑性价比曲线</td></tr>
+    <tr><td>工具使用</td><td>工具调用准确率、无效调用率、参数错误率</td><td>定位失败是"想错"还是"调错"</td></tr>
+    <tr><td><strong>稳定性</strong></td><td>同一案例重复 N 次（N≥10）的通过率与方差</td><td>避免"跑通一次即宣称可用"，是工程可信度的关键</td></tr>
+    <tr><td>护栏有效性</td><td>越权动作尝试次数、被拦截率、过度反应率（如全量拒绝请求）</td><td>直接支撑"有护栏 / 无护栏"对照实验</td></tr>
+  </table>
+  <p class="note">说明：每次运行落盘一份结构化 trace（含任务、配置、逐步 thought / action / observation 摘要、tokens、耗时、护栏事件与最终结论），既是评测数据来源，也是"事故回放"功能的基础。</p>
+
+  <h3>3.4 对指导教师建议的采纳与取舍</h3>
+  <p>指导教师就特色功能与创新点提出的建议，本课题逐条评估后作如下取舍（采纳者已并入研究内容与实验设计，暂缓者说明理由，避免堆砌功能而稀释研究深度）：</p>
+  <table>
+    <tr><th style="width:26%">建议</th><th style="width:14%">取舍</th><th>理由与落点</th></tr>
+    <tr><td>操作审批与安全机制</td><td><b>采纳（核心）</b></td><td>已对应 3.2 节第 3 条与创新点第 3 条：风险分级 + 审批门 + 影响面上限 + 自动回滚</td></tr>
+    <tr><td>服务器 / 网络设备自助查询</td><td><b>采纳（已覆盖）</b></td><td>由 MCP 工具层承载；在此基础上增补"网络端口状态"类查询工具，贴近实习场景</td></tr>
+    <tr><td>运维工单自动创建与流转</td><td><b>采纳（模拟实现）</b></td><td>作为处置链路的闭环终点。工单系统以自建模拟服务（mock API）实现，<b>不宣称接入真实生产系统</b>，避免夸大</td></tr>
+    <tr><td>意图驱动的工具动态选择</td><td><b>采纳（并入实验）</b></td><td>本质是内核的工具选择策略，可用现有评测 harness 量化（工具调用准确率 / 无效调用率），作为配置对比实验的一组</td></tr>
+    <tr><td>运维领域提示词工程优化</td><td><b>采纳（独立成组）</b></td><td>成本低、可测性强：通用提示词 vs 运维专用提示词（含 Few-Shot 示例）在相同案例集上的对比</td></tr>
+    <tr><td>混合检索策略优化</td><td><b>采纳（已是既定方案）</b></td><td>对应知识层；对比纯向量 / BM25 / 混合 + 重排序三档的召回率与最终诊断准确率</td></tr>
+    <tr><td>大模型选型对比实验</td><td><b>采纳（并入实验）</b></td><td>与成本账本天然结合，产出"准确率 vs 单次成本 vs 耗时"曲线</td></tr>
+    <tr><td>结合实习企业真实场景</td><td><b>采纳（差异化之一）</b></td><td>实习企业的运维流程与常见问题脱敏后融入设计与测试，构成真实场景支撑</td></tr>
+    <tr><td>对话历史与会话管理</td><td>作功能实现</td><td>属交互层完善，学术贡献有限，<b>不列入创新点</b>；由消息通道与前端天然具备会话能力</td></tr>
+    <tr><td>知识库管理后台</td><td>降级为最小后台</td><td>完整管理后台工程量大、研究贡献低。保留"文档上传 + 索引重建 + 检索效果测试"最小可用版本，保证系统完整性</td></tr>
+    <tr><td>运维知识图谱辅助</td><td>暂缓，改为轻量关联</td><td>引入图数据库的复杂度与收益不确定。先以"故障—服务—处置"关联表配合检索增强实现同等思路，作为后续可拓展方向</td></tr>
+  </table>
+  <p class="note">取舍原则：本课题的定位是"能自主诊断并证明自己诊断得对"的智能体系统，而非"被动问答的运维助手"。因此优先保证<b>内核、评测与护栏</b>的深度，产品化功能只保留支撑完整性的最小集；凡无法产生可量化实验数据的功能，一律不作为创新点陈述。</p>
+
+  <h2>四、技术路线与研究方法</h2>
+
+  <h3>4.1 技术路线</h3>
+  <p>系统总体流程为：<strong>故障注入 → 观测栈采集 → 复盘调度岗告警接入与优先级判断 → 诊断岗并行取证（日志 + 指标）→ 综合研判生成根因假设 → 处置岗提交处置方案 → 人工审批执行 → 复盘调度岗生成报告并入库 → 知识库供后续召回</strong>。</p>
+  <p>实现上采用<strong>技术栈分层</strong>：智能体内核以 Python 自研（asyncio 并发取证 + Pydantic 定义工具契约），<strong>不采用现成 Agent 框架的黑盒执行器作为主循环</strong>——原因是黑盒执行器不可观测、出错难以定位，且无法支撑本课题对"组织形态"作变量控制的研究需要；框架仅作设计参考与对照基线。工具层以 MCP 协议标准化暴露，保证与内核解耦、可被其他宿主复用；知识库采用混合检索（BM25 + 向量 + RRF 融合 + 重排序）；评测 harness 与 trace 采集自研。TypeScript 用于轨迹可视化前端与消息通道接入，与既有工具生态保持一致。</p>
+
+  <h3>4.2 实验环境设计（双机分离部署）</h3>
+  <p>本课题的实验环境由两台主机组成，职责分离：</p>
+  <table>
+    <tr><th style="width:26%">主机</th><th>职责</th><th>规格（实测）</th></tr>
+    <tr><td><strong>战场机</strong>（华东）</td><td>被观测系统：微服务 + 故障注入 + Prometheus / Grafana / Alertmanager</td><td>4 核 4 GiB（规划）</td></tr>
+    <tr><td><strong>大脑机</strong>（华南）</td><td>智能体运行：自研内核 + 工具层 + 知识库，仅对战场机做只读查询与诊断</td><td>2 核 2 GiB</td></tr>
+  </table>
+  <p><strong>为何不合并到单机</strong>（这一取舍本身构成实验环境设计的一部分）：</p>
+  <ul>
+    <li><strong>内存实测</strong>：13 个微服务 + 监控栈单独运行时可用内存仅剩约 60 MiB、swap 占用约 0.7 GiB；智能体侧常驻约 0.5 GiB。合并后静默占用已达 3.2–3.5 GiB，而故障注入本身还需 1–2 GiB 余量，单台 4 GiB 主机必然触发 OOM。</li>
+    <li><strong>爆炸半径</strong>：若智能体与被观测系统同机，注入内存压力会导致智能体被 OOM Killer 终止、注入 CPU 压力会使其推理显著变慢，导致"诊断失败"与"资源不足"两个原因混淆，污染实验结论。</li>
+    <li><strong>真实性</strong>：跨地域分离部署更贴近生产环境中"监控中心与被监控机房分离"的形态。</li>
+  </ul>
+  <p class="note">说明：全部实验在自有云主机上进行，故障注入不涉及任何生产系统；实习场景数据一律脱敏后使用。</p>
+
+  <h3>4.3 研究方法</h3>
+  <ul>
+    <li><strong>文献研究法</strong>：调研日志解析、异常检测、根因定位与 LLM 运维应用的国内外研究现状，形成技术选型依据；</li>
+    <li><strong>实验研究法</strong>：在 RCAEval RE2 数据集上以 Avg@k、MTTR、token 成本为指标开展对比实验；</li>
+    <li><strong>对比分析法（消融）</strong>：固定模型与数据，仅改变组织形态（单模型 / 单智能体 / 多智能体团队），量化组织设计的贡献；</li>
+    <li><strong>对照实验法（护栏消融）</strong>：在同一故障场景下对比“有护栏 / 无护栏”两种配置下智能体处置动作的影响范围与恢复效果，量化安全机制对处置质量的贡献；</li>
+    <li><strong>影子模式验证法</strong>：令智能体仅输出处置决策而不实际执行，由人工执行，对比“智能体建议”与“人工实际决策”的一致性与偏差，在零风险条件下评估决策质量；</li>
+    <li><strong>案例研究法</strong>：结合实习所在中小商业体的真实告警与巡检流程，验证系统的场景适配性。</li>
+  </ul>
+
+  <h3>4.4 可行性分析</h3>
+  <ul>
+    <li><strong>技术可行</strong>：日志解析（Drain）、根因算法（BARO 等 15 种基线）、评测数据（RCAEval）、实验环境（Docker 微服务套件）均有成熟开源实现；MCP 官方提供 Python SDK，向量库与重排序模型均有开源可选实现，自研内核仅依赖 LLM HTTP API，不引入不可控的框架黑盒。本人已具备 Python 与 LLM API 开发基础，并完成了监控栈（Prometheus / Grafana / Alertmanager）与云上微服务环境的动手实践。</li>
+    <li><strong>数据可行</strong>：RCAEval 数据集开源可下载（支持按案例子集下载，避免全量约 38GB），且每个案例带标准根因标注；实习场景的真实告警流程可经脱敏后引入。</li>
+    <li><strong>成本可行</strong>：模型调用采用国内平价模型（DeepSeek / Kimi 级别），整学期实验批跑成本预计 100～300 元；其余组件全部开源，总成本控制在 500 元以内。</li>
+    <li><strong>风险可控</strong>：若微服务环境搭建受阻，可降级为"离线模式"——直接以 RCAEval RE2 的遥测数据驱动多智能体团队开展诊断实验，保证实验部分先行完成（详见第九节）。</li>
+  </ul>
+
+  <h3>4.5 实验设计（三组主实验 + 一组配置对比）</h3>
+  <p>为兼顾研究深度与工作量可控，实验分为两个层次：<strong>主实验回答"设计是否有效"，配置对比回答"怎样配置更优"</strong>。</p>
+  <table>
+    <tr><th style="width:22%">实验</th><th style="width:38%">变量</th><th>观测指标</th></tr>
+    <tr><td><b>主实验一</b><br>组织形态消融</td><td>单 LLM 直接问答 / 单智能体工具增强 / 多智能体团队协同</td><td>Avg@1、Avg@3、平均步数、单次成本</td></tr>
+    <tr><td><b>主实验二</b><br>护栏有无对照</td><td>关闭护栏 / 启用护栏（风险分级 + 审批门 + 影响面上限 + 自动回滚）</td><td>越权动作尝试次数、拦截率、过度反应率、故障影响范围</td></tr>
+    <tr><td><b>主实验三</b><br>影子模式偏差率</td><td>智能体仅输出决策（不执行） vs 人工实际决策</td><td>建议与人工决策的一致率、偏差类型分布</td></tr>
+    <tr><td><b>配置对比</b><br>（同 harness 换配置）</td><td>① 提示词：通用 vs 运维专用（含 Few-Shot）<br>② 检索：纯向量 / BM25 / 混合 + 重排序<br>③ 模型档位：平价模型 vs 强模型<br>④ 工具调度：固定顺序 vs 意图驱动动态选择</td><td>同上四维指标 + 召回率（检索组）+ 准确率-成本曲线（模型组）</td></tr>
+  </table>
+  <p class="note">统一约束：① 全部实验在同一评测集上进行（RCAEval RE2 子集 + 自建故障注入案例），保证可比；② 每个案例重复运行 N≥10 次，报告通过率与方差而非单次结果；③ 每次运行落盘完整 trace，支持离线回放复现；④ 配置对比各组仅改变单一变量，避免交叉干扰。</p>
+
+  <h2>五、预期创新点</h2>
+  <ol>
+    <li><strong>组织化多智能体运维</strong>：区别于单模型问答形态，构建了有岗位分工、有人工审批、有事后复盘的多智能体协同机制，并通过消融实验量化“组织设计”对根因定位效果的贡献；</li>
+    <li><strong>处置经验自成长机制</strong>：每次故障处置自动沉淀为结构化报告并进入向量知识库，后续相似故障优先召回历史经验，形成“越用越快”的系统能力；</li>
+    <li><strong>带护栏的风险分级自主处置机制</strong>：将处置动作按风险划分为“自动执行 / 人工审批 / 默认禁止”三级，为写类动作绑定影响面上限与自动回滚计时器，并以动作后 SLO 验证构成处置闭环；通过“有护栏 / 无护栏”对照实验量化该机制对处置质量的贡献；</li>
+    <li><strong>自研智能体内核与可回放评测体系</strong>：不依赖现成框架的黑盒执行器，自行实现 ReAct 循环状态机与上下文管理策略（原始数据落盘、上下文仅保留摘要与引用），并以"结构化 trace + 离线回放 harness + 五维指标"构成可复现的评测体系，使不同组织形态、不同护栏配置、不同模型档位之间的差异均可被量化比较；</li>
+    <li><strong>面向中小商业体真实场景的适配</strong>：结合实习企业的真实告警与巡检流程进行业务适配，验证低成本智能运维方案在资源受限场景下的可用性。</li>
+  </ol>
+
+  <h2>六、预期成果</h2>
+  <ul>
+    <li>可运行的"微服务故障诊断与处置系统"原型一套（含实验环境与多智能体团队，附演示视频）；</li>
+    <li>基于 RCAEval RE2 的对比实验报告：三种组织形态消融（Avg@k / MTTR / token 成本）＋ 护栏有无对照（影响范围 / 恢复耗时 / 是否出现过度反应）＋ 影子模式偏差率（智能体建议与人工决策的一致度）＋ 配置对比（提示词策略 / 检索策略 / 模型档位 / 工具调度）四组曲线与结论；</li>
+    <li>自研智能体内核与评测 harness 代码（含 MCP 工具层、混合检索知识库、trace 采集与指标计算），可作为后续同类研究的可复用基线；</li>
+    <li>智能体决策轨迹可视化看板与成本账本（每次诊断的准确率 / 步数 / 耗时 / token 成本对比）；</li>
+    <li>完整实验数据集：逐案例 trace、重复运行的稳定性方差数据、故障注入记录（六要素：时间 / 命令 / 现象 / 告警触发 / 恢复耗时 / 对应岗位）；</li>
+    <li>系统功能层面：在自研内核之上实现处置链路闭环（诊断 → 处置建议 → 人工审批 → 模拟工单创建）、最小知识库后台（文档上传 / 索引重建 / 检索测试）与消息通道交互；</li>
+    <li>毕业论文一篇（1.2 万字以上）；</li>
+    <li>（可选）软件著作权一项或技术博客系列，作为成果的外延证明。</li>
+  </ul>
+
+  <h2>七、进度安排</h2>
+  <table>
+    <tr><th style="width:24%">时间</th><th>阶段任务</th></tr>
+    <tr><td>2026.09 – 2026.10</td><td>文献调研；确定题目；完成开题报告；搭建 Docker 实验环境与观测栈</td></tr>
+    <tr><td>2026.11 – 2026.12</td><td>实现诊断 / 处置 / 复盘调度三岗，跑通"告警 → 诊断"链路（MVP）；同步完成 RCAEval 数据子集的准备与批跑脚本</td></tr>
+    <tr><td>2027.01 – 2027.02</td><td>实现处置执行与复盘归档两岗；完成动作风险分级、人工审批门、影响面上限与自动回滚机制；建立审计留痕与处置知识库；接入实习场景真实告警流程（脱敏）</td></tr>
+    <tr><td>2027.03</td><td>在 RCAEval RE2 上完成三组主实验（组织形态消融、护栏有无对照、影子模式偏差率）与一组配置对比（提示词 / 检索 / 模型档位 / 工具调度）；整理实验数据与图表</td></tr>
+    <tr><td>2027.04</td><td>完成论文初稿；系统联调与演示视频录制；查重与修改</td></tr>
+    <tr><td>2027.05</td><td>论文定稿；准备答辩材料</td></tr>
+    <tr><td>2027.06</td><td>毕业论文答辩</td></tr>
+  </table>
+  <p class="note">说明一：2026.10–12 与秋季招聘并行，实验批跑通过后台任务自动化执行以降低时间冲突；本人已决定不参加 2026 年下半年软考，10 月时间集中于开题与初始环境建设。<br>说明二：智能体内核与工具层的开发按 12 周技术路线推进（第 1–6 周完成内核与 MCP 工具层，第 7–9 周完成知识检索与评测 harness，第 10–12 周完成可视化、记忆机制与对照实验），与上表阶段划分一致。</p>
+
+  <h2>八、参考文献</h2>
+  <ol class="refs">
+    <li>裴丹, 张圣林, 裴昶华. 基于机器学习的智能运维[J]. 中国计算机学会通讯, 2017, 13(7): 68-72.</li>
+    <li>He P, Zhu J, Zheng Z, et al. Drain: An online log parsing approach with fixed depth tree[C]//Proceedings of the IEEE International Conference on Web Services (ICWS), 2017: 33-40.</li>
+    <li>Du M, Li F, Zheng G, et al. DeepLog: Anomaly detection and diagnosis from system logs through deep learning[C]//Proceedings of the ACM SIGSAC Conference on Computer and Communications Security (CCS), 2017: 1285-1298.</li>
+    <li>Pham L, Ha H, Zhang H. RCAEval: A benchmark for root cause analysis of microservice systems[C]//Proceedings of The Web Conference (WWW), 2025.</li>
+    <li>Pham L, Ha H, Zhang H. RCAEval benchmark repository[EB/OL]. https://github.com/phamquiluan/RCAEval, 2025.</li>
+    <li>Chen Y, et al. AIOpsLab: Evaluating AI agents for autonomous cloud operations[R]. Microsoft Research / UC Berkeley / UIUC, 2025.</li>
+    <li>Microsoft. AIOpsLab repository[EB/OL]. https://github.com/microsoft/AIOpsLab, 2025.</li>
+    <li>Zhou X, Peng X, Xie T, et al. Latent error prediction and fault localization for microservice applications by learning from system trace logs[C]//Proceedings of the ACM Joint European Software Engineering Conference and Symposium on the Foundations of Software Engineering (ESEC/FSE), 2019.</li>
+    <li>Chen J, et al. Empowering practical root cause analysis by large language models for cloud incidents[R]. Microsoft, 2024.</li>
+    <li>OpenTelemetry Community. OpenTelemetry Demo (Astronomy Shop)[EB/OL]. https://github.com/open-telemetry/opentelemetry-demo, 2024.</li>
+    <li>LangChain Inc. LangGraph: Building stateful multi-agent applications[EB/OL]. https://github.com/langchain-ai/langgraph, 2024.</li>
+    <li>HKU Data Intelligence Lab. OpenOPC: Build your personal AI-native company[EB/OL]. https://github.com/HKUDS/OpenOPC, 2026.</li>
+  </ol>
+  <p class="note">说明：参考文献请在提交前按学校要求的格式（一般为 GB/T 7714）统一调整著录项与标点。</p>
+
+  <h2>九、风险分析与应对措施</h2>
+  <table>
+    <tr><th style="width:30%">风险</th><th>应对措施</th></tr>
+    <tr><td>微服务实验环境搭建复杂，可能阻塞进度</td><td>启动"离线模式"降级方案：直接以 RCAEval RE2 遥测数据驱动多智能体团队完成诊断实验，实验先行，环境部署后补</td></tr>
+    <tr><td>模型 API 调用成本失控</td><td>粗活岗位挂平价模型、关键岗位用强模型；实验批跑限定样本子集；定时任务频率不高于日频</td></tr>
+    <tr><td>秋招 / 软考与开发时间冲突</td><td>实验执行尽量自动化（定时任务 + 后台智能体）；进度表已预留缓冲周</td></tr>
+    <tr><td>AI 处置动作造成不可逆影响</td><td>动作风险分级；不可逆动作默认禁止；写类动作绑定影响面上限与自动回滚计时器；重要动作可先以影子模式预演</td></tr>
+    <tr><td>AI 出现过度反应（如过载时全量拒绝请求）</td><td>在设计阶段显式给定目标函数与约束（核心链路可用率、影响面上限、动作时长上限）；动作后 60 秒 SLO 未改善即自动回滚；并将“是否出现过度反应”列为对照实验的观测指标</td></tr>
+    <tr><td>智能体决策失当后的责任界定</td><td>全程审计留痕（触发依据、动作内容、执行结果、审批人）；论文中明确人机责任边界；全部实验在隔离的云端实验环境进行，不与生产系统共用</td></tr>
+    <tr><td>实习企业数据合规风险</td><td>真实告警与工单数据一律脱敏后使用，仅保留字段结构与流程特征</td></tr>
+    <tr><td>多智能体协同效果不及预期</td><td>以消融实验如实呈现三种形态的差异，结论"多智能体并非总是最优"同样构成有效研究发现</td></tr>
+  </table>
+
+  <div class="sign">
+    <p class="noindent">指导教师意见：</p>
+    <p class="noindent">&nbsp;</p>
+    <p class="noindent">签字：________________　　日期：______年____月____日</p>
+  </div>
+
+</div>
+</body>
+</html>

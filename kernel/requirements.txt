@@ -1,0 +1,5 @@
+# 自研内核最小依赖。刻意不引入 Agent 框架——主循环自己写。
+httpx>=0.27        # 异步 HTTP，调 LLM
+pydantic>=2.7      # 工具契约与输出校验
+anyio>=4.4         # 异步原语（超时/任务组）
+mcp>=1.30,<2       # 官方 MCP SDK：stdio / Streamable HTTP 工具服务

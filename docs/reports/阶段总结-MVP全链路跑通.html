@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-page-node-id="m2L1AXjlXlRyKgm0jwRgRL">
+<head data-page-node-id="ZSANMPY2AoU8lwI7GlyCd5">
+<meta charset="UTF-8" data-page-node-id="LM2BN60Ae8J4zKblJZ2UQT">
+<meta name="viewport" content="width=device-width, initial-scale=1.0" data-page-node-id="KoJV93FVWiYbXUK3oFI8rr">
+<title>阶段总结 · AIOps 毕设 MVP 全链路跑通</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:"PingFang SC","Microsoft YaHei",sans-serif; background:#f4f4f2; color:#1a1a1a; line-height:1.8; font-size:15px; padding:28px 14px 60px; }
+  .page { max-width:880px; margin:0 auto; background:#fff; padding:44px 52px; border:1px solid #e2e2de; }
+  .badge { display:inline-block; font-size:12px; letter-spacing:2px; color:#555; border:1px solid #c9c9c4; padding:3px 14px; margin-bottom:14px; }
+  h1 { font-size:21px; margin-bottom:6px; }
+  .sub { color:#666; font-size:13.5px; margin-bottom:20px; }
+  .info { background:#f6f8fb; border:1px solid #d7e0ec; padding:14px 18px; margin:16px 0 8px; font-size:14px; line-height:2.0; }
+  .info b { font-weight:600; }
+  h2 { font-size:16.5px; margin:34px 0 10px; padding-left:12px; border-left:4px solid #1a4a8a; }
+  h2 .no { color:#1a4a8a; margin-right:8px; }
+  .ok { background:#f0f9f3; border:1px solid #bfe3cd; padding:10px 14px; margin:10px 0; font-size:13.5px; color:#14532d; }
+  .warn { background:#fdf7ec; border:1px solid #ecd9ae; padding:10px 14px; margin:10px 0; font-size:13.5px; color:#6b4e12; }
+  .danger { background:#fdf0f0; border:1px solid #ecc0c0; padding:10px 14px; margin:10px 0; font-size:13.5px; color:#7a2020; }
+  .ok b, .warn b, .danger b { font-weight:600; }
+  table { width:100%; border-collapse:collapse; margin:12px 0; font-size:13.5px; }
+  th, td { border:1px solid #d8d8d2; padding:7px 10px; text-align:left; vertical-align:top; }
+  th { background:#f0f2f5; font-weight:600; }
+  code.k { background:#f0f2f5; padding:1px 5px; border-radius:3px; font-family:Consolas,monospace; font-size:12.5px; }
+  ul.plain { margin:6px 0 6px 1.4em; }
+  ul.plain li { margin:3px 0; }
+  .timeline { border-left:3px solid #1a4a8a; margin:12px 0; padding-left:20px; }
+  .timeline .it { position:relative; padding:6px 0 6px 4px; }
+  .timeline .it::before { content:""; position:absolute; left:-27px; top:14px; width:10px; height:10px; border-radius:50%; background:#1a4a8a; }
+  .timeline .t { font-size:12px; color:#888; display:block; }
+  .foot { margin-top:36px; font-size:12.5px; color:#888; border-top:1px solid #e2e2de; padding-top:12px; }
+  @media print { body { background:#fff; padding:0; } .page { border:none; padding:0; max-width:none; } table { page-break-inside:avoid; } }
+</style>
+</head>
+<body data-page-node-id="isAx5mNlwY72UAlhYlFsdE">
+<div class="page" data-page-node-id="HulopbNR8Grm24vakgpjgc">
+
+  <div class="badge" data-page-node-id="ytKS9WmphFaX3jLpGPJIZn">毕设阶段总结</div>
+  <h1 data-page-node-id="L38ZH2doKTraE8NzcdYgu9">AIOps 毕设 · MVP 全链路跑通（第一阶段收官）</h1>
+  <div class="sub" data-page-node-id="6cf5LTp0d6lYjBCxufvZDw">2026-09-25 · 从「环境搭建」到「多智能体团队诊断」· 一条线打通</div>
+
+  <div class="info" data-page-node-id="A6koyfSPKqfty33d2VssRh">
+    <b data-page-node-id="EWV09KnKVYiZjcN71Fvija">一句话总结：</b>今天把毕设的完整 MVP 主线从头到尾跑通了——环境观测 → 故障演练 → 真实故障定位 → 单 Agent 诊断 → 五岗位多智能体协作诊断，全部产出可复用、可进论文的证据。
+  </div>
+
+  <h2 data-page-node-id="Y3d25L2ppAjwaq62UZ4FzU"><span class="no" data-page-node-id="lSkDzXiIQdBhEAhT5ypgRF">1</span>今日完整时间线</h2>
+  <div class="timeline" data-page-node-id="S1SDqyEZvg6VEF9A9tDkrE">
+    <div class="it" data-page-node-id="Zu8FsCS1sZgHjZpxZSIGUZ"><span class="t" data-page-node-id="fEzmIoYrtoK8Kolv3GwaUt">15:54</span>分析三份报告，确认环境状态（Sock Shop + 监控栈已跑通）</div>
+    <div class="it" data-page-node-id="vyFv5duEoBA8skqBkXa0rE"><span class="t" data-page-node-id="i0HjUg40oGdHjm41Npx0Pt">15:57</span>生成《故障演练手册-01》，规划首次演练</div>
+    <div class="it" data-page-node-id="W6pyP5iPgRDIbitAOMfOZw"><span class="t" data-page-node-id="P8mNw4FPDaGLGs6LIA9kip">16:03</span>拉起 user-sim 流量发生器，RAM 升至 83%（紧平衡）</div>
+    <div class="it" data-page-node-id="3AqmQqFmetjQcl6GyORry7"><span class="t" data-page-node-id="uEnUA1DCKSMpUPzfVXecFr">16:08</span>演练一：CPU 压测，峰值 100% 平台 90s，波形标准</div>
+    <div class="it" data-page-node-id="OJxsQEswGMxHCQvjh79qII"><span class="t" data-page-node-id="mrKxlQyernJmKplt1Y1LYZ">16:16</span>误操作 compose，意外触发真实故障（carts-db 被停）</div>
+    <div class="it" data-page-node-id="NIOQWtbElSmRXY7vLfaGuy"><span class="t" data-page-node-id="hir4S8VLs705EcopbhaGWI">16:20-16:38</span>跨层根因定位：症状→应用→数据→日志→操作对账，锁定 SIGTERM 来源</div>
+    <div class="it" data-page-node-id="JSvhE4JLKdJccQzJ1DLXEd"><span class="t" data-page-node-id="ApLYGzE6UHU6xCv8VqkMeH">16:40</span>修复 carts-db，环境恢复健康</div>
+    <div class="it" data-page-node-id="1RPp9yIDwv33v9v0klMF1l"><span class="t" data-page-node-id="bmQwLlafnBm3yCH0r4QNj6">16:43</span>演练二：标准杀 carts 服务，MTTR ≈ 45s</div>
+    <div class="it" data-page-node-id="IQpXQdo8uq1CwGn2sUhu8c"><span class="t" data-page-node-id="zeXLimfPmdlNAiyk1d2U8E">16:46</span>归档《故障案例归档-2026-09-25》</div>
+    <div class="it" data-page-node-id="PJxulNT8PrYCl1XaEVAWPw"><span class="t" data-page-node-id="dRHYWvalTq5zCGGonprrEX">16:53-17:13</span>封装工具层 + 单 Agent MVP，跑通「告警→自动诊断」，成功复现根因</div>
+    <div class="it" data-page-node-id="Cf8M70ERad8PXV78wb7mBc"><span class="t" data-page-node-id="uCx4tefcC0q71iTSJ8Ynvg">17:13-17:16</span>配置 SSH 免密，修复认证问题</div>
+    <div class="it" data-page-node-id="MI4qD90T9g7OeGSWJRWh1A"><span class="t" data-page-node-id="YA5aaAus8X7Du6ND1E7R0B">17:16-17:25</span>升级五岗位多智能体（LangGraph），产出高质量复盘报告</div>
+  </div>
+
+  <h2 data-page-node-id="f2Bo12YgLRFmUKwr1ND8f8"><span class="no" data-page-node-id="seUIA1oXGCqg7kGuBQvSta">2</span>已交付的文件清单</h2>
+  <table data-page-node-id="NC5RkxFEzuRkfl8B4botE1">
+    <tr data-page-node-id="lNaQB4zHy8dvkAnDNC63o1"><th style="width:34%" data-page-node-id="AMPPekaorTGN2hOFO9cA5M">文件</th><th data-page-node-id="bqMDtoMkstBpBOeiqUq0CR">内容 / 用途</th></tr>
+    <tr data-page-node-id="NkzXz2JNB683Ez7SQhTt9b"><td data-page-node-id="oiSZF0ZQxhk0CWON9uvY6E"><code class="k" data-page-node-id="5mAx1alQOOM4w61WuUiKjh">故障演练手册-01-首次演练.html</code></td><td data-page-node-id="oaWaLWxr5tyHTqRwp7pcvh">首次演练 SOP（含四行记录模板）</td></tr>
+    <tr data-page-node-id="SE1zpDbHPrrFJEW1qe6OLL"><td data-page-node-id="wwrs0GCREAk2iTerd6fmwK"><code class="k" data-page-node-id="xjmPqnQe8Dxd37OZEof5NV">故障案例归档-2026-09-25.html</code></td><td data-page-node-id="drziYGwPqrOLJDefHfUCSL">三事件（CPU压测/真实故障/杀服务）+ 跨层定位四步法</td></tr>
+    <tr data-page-node-id="HC0YIpPkLOmfV4nP7NlLT2"><td data-page-node-id="uDJbaDe0SEQzEZAP4W4C3C"><code class="k" data-page-node-id="GBDzfIbLkF1VFOtIWIdapK">aiops_agent.py</code></td><td data-page-node-id="yBgSYRUqemeeQTmum8R9aN">单 Agent MVP（值班调度岗，零依赖）</td></tr>
+    <tr data-page-node-id="F8ybTGZrUYNuE7gFQaL9Un"><td data-page-node-id="KOMcbufgGwwKQGWG2lbQIY"><code class="k" data-page-node-id="NztynrMqXixHc0FCiBQWAb">aiops_multiagent.py</code></td><td data-page-node-id="dV9r2HOIJrG17AHy0xcDi9">五岗位多智能体（LangGraph 编排）</td></tr>
+    <tr data-page-node-id="Kb9iHmtHGEPRfqS9l4W3iB"><td data-page-node-id="U3xSDeDWl7bx2BWzB0D1GV"><code class="k" data-page-node-id="VRSPHGROkFxalYuSsA6DTR">交接单-AIOps毕设云环境(1).html</code></td><td data-page-node-id="xIShRI4EX8GHcxRLTbym4B">已更正 microservices-demo 真实路径（原只读）</td></tr>
+    <tr data-page-node-id="Wbcfvjc183M2McmlkpOQ5J"><td data-page-node-id="UfyvHBhfyqdjaKlzkb2CnU"><code class="k" data-page-node-id="ZOJETZjAmpmNlSpht7b5tD">.venv/</code></td><td data-page-node-id="iSKKeM6cuGLSb0FxKiT1nX">隔离 Python 环境（含 langgraph）</td></tr>
+  </table>
+
+  <h2 data-page-node-id="yrQSPTvz1V1fOSi8ltFLhq"><span class="no" data-page-node-id="84aMpsYNqfnL38b32uXGXk">3</span>核心成果：三种诊断方式的对照</h2>
+  <p data-page-node-id="TODnWsS5QUbpQzopdVNoYN">同一个故障（carts-db 被 SIGTERM 停导致 /cart 500），产生了三份可对照的诊断记录，这正是开题报告「消融实验」的第一批真实样本：</p>
+  <table data-page-node-id="lAw2yI8aYdrxHHkMA79Tye">
+    <tr data-page-node-id="m4krdHRNRa3Gpnu5LiC9Kx"><th style="width:22%" data-page-node-id="i1JMzsFTFvVRvXN6vRAjZq">诊断方式</th><th data-page-node-id="qNx1vOEmPBintByJlMm0n4">根因判定</th><th data-page-node-id="1blmqK6890P60UXrfnTGZj">特点</th></tr>
+    <tr data-page-node-id="1DsuZpmPzVkubO0Uf0AC8F"><td data-page-node-id="CS3Kx6JC4vAMqmEt5ISqEe">人工诊断（你）</td><td data-page-node-id="BNKhph90a26Nsl9SFf19w5">✅ 正确</td><td data-page-node-id="FsTRnzlPjfWM71EP7zoXHL">四步下钻，耗时约 20 分钟，靠经验</td></tr>
+    <tr data-page-node-id="OuolMlPPGDVBCNFYReEqkt"><td data-page-node-id="UEeLaRcUaFC3cHP3UJHYY3">单 Agent（值班调度岗）</td><td data-page-node-id="wGcGoYkFFxKctocOmvdfAu">✅ 正确</td><td data-page-node-id="jNsrSPnkCkzCPJw1iTFM0U">自主调工具，2 步锁定，拒绝无证据猜测</td></tr>
+    <tr data-page-node-id="4ku1brA8VsiWOmQ3P1J3oE"><td data-page-node-id="D0M9ajiRKEj04AgB40JFzb">五岗位团队</td><td data-page-node-id="yFcFLhGj77GzrqS0Wcarw3">✅ 正确 + 更深</td><td data-page-node-id="bhavl1866iaWzdmgD2Yi7q">并行取证 + 秒级时间线 + 知识库标签 + 分级建议</td></tr>
+  </table>
+
+  <h2 data-page-node-id="zJcPAnqkKSCOb7NrBAdRAC"><span class="no" data-page-node-id="g9heDOjvuoICvq3payejBj">4</span>沉淀的方法论（论文可引用）</h2>
+  <ul class="plain" data-page-node-id="AqiMuEjgq2SC2hHlw11DuH">
+    <li data-page-node-id="A50oN4S6hajzCZHgmoRPoe"><b data-page-node-id="62PclTUoCrqGmDD2jv1lI4">跨层根因定位四步法</b>：症状层（curl 状态码）→ 应用层（/health）→ 数据层（docker ps -a）→ 日志+操作对账（logs + 时间线）。</li>
+    <li data-page-node-id="w7TFblZFn2GPVM6hevqcEu"><b data-page-node-id="pLLFFbhGnRd0X0IGIDJj9E">多源遥测盲区</b>：node-exporter 看不到 docker 网桥内部流量；服务层故障需靠日志/业务验证补充。</li>
+    <li data-page-node-id="aadjdvSuXEHVJ91fqB4mzj"><b data-page-node-id="RaQcT19FKtBH0CJrFDeqeJ">Agent 安全边界</b>：处置类操作（restart）白名单 + 人工审批，Agent 只出方案不执行。</li>
+    <li data-page-node-id="8n9I1h1zga5aMD1Bm7gWKQ"><b data-page-node-id="Z6TZo5OSOjtj2R2WbjX7Ea">Agent 局限性发现</b>：多智能体对「外部人工干预」无感知，会把人工恢复动作误判为系统自愈——这是真实的研究发现。</li>
+  </ul>
+
+  <h2 data-page-node-id="TMTuBDGWfCzpNppDKtc0qp"><span class="no" data-page-node-id="S4Pr1LoQxeLgpmDdZ7hdUj">5</span>待解决的技术债务</h2>
+  <table data-page-node-id="r6v58cjA6kHWOO9EwgXFN2">
+    <tr data-page-node-id="xRQ6iOjTBfvIgwdRmYBfUK"><th style="width:34%" data-page-node-id="FO286A7NygXaWKkAqMY42x">事项</th><th data-page-node-id="bGoSfzaGTFcNQNKsAuDcJj">说明</th></tr>
+    <tr data-page-node-id="esUVg5EW8DE7v8Ph93GI5L"><td data-page-node-id="QN0tYmGHccA04PbpfaYiHM">Prometheus 未采集微服务指标</td><td data-page-node-id="HYemoF8sfuiLTyvElatimG">只采集 node/prometheus，缺 cAdvisor + 应用 exporter（正式轮补）</td></tr>
+    <tr data-page-node-id="1EDA8Hx450d3JWYgAL4VX8"><td data-page-node-id="oglP4UkSxcp6nFQoahfgJU">Agent 英文思考泄漏</td><td data-page-node-id="rfjjGYxqZlB76fZWQryT1W">system prompt 需加「全程中文、思考不外泄」约束</td></tr>
+    <tr data-page-node-id="B2ZiINQDSoexP204lENtpy"><td data-page-node-id="1IRmsYzpE8Ot3k33JduzQB">日志岗缺 Drain 解析</td><td data-page-node-id="IyETt7N9E0xCLJbmYuBa3C">MVP 让 LLM 直接读原始日志，正式轮接入 Drain 模板化</td></tr>
+    <tr data-page-node-id="zArgIf6bq1GFJAlsxyXy0f"><td data-page-node-id="sSof8s8RgwLjcp7j6XooNM">试用机资源紧张</td><td data-page-node-id="ucCyfcce9CVcY7RpqdE7e8">2C2G 已到上限，正式实验等 38 元 4核4G 秒杀</td></tr>
+  </table>
+
+  <h2 data-page-node-id="YSYdeafENlGSHWhpkU1cv7"><span class="no" data-page-node-id="iRAX3MTM42me2YW3FMsDou">6</span>下一步规划（三条主线）</h2>
+  <table data-page-node-id="rJeiYDxuhde2tludLOxOyQ">
+    <tr data-page-node-id="AP3PSxqC9FabebDfvoDqjW"><th style="width:16%" data-page-node-id="TP36ufsQsaYMDqCrgAS8ri">方向</th><th style="width:44%" data-page-node-id="smPXFGac8v12cysVkw8gjR">要做什么</th><th data-page-node-id="BajFal0kgMBNNExOJGoFpK">优先级</th></tr>
+    <tr data-page-node-id="nsITAxmWikGaROTiXNjzfJ"><td data-page-node-id="YLCkNSjmFJ00HuBHrabHFR">评测数据</td><td data-page-node-id="AzEa9f1o6VMZl3EebAlCY5">下载 RCAEval RE2 子集，跑三种形态（单LLM/单Agent/多Agent）的 Avg@k、MTTR、token 成本消融实验</td><td data-page-node-id="VHpBu4M757WXf26pA2xTO0">★ 高（实验核心）</td></tr>
+    <tr data-page-node-id="sTHQQAljH3cHDVjTjQWq7P"><td data-page-node-id="QGeK1WwxKFpb8eIig6oXdp">日志分析</td><td data-page-node-id="fIAqMULu0CWfJyoLUPx6iL">日志岗接入 Drain 模板解析 + DeepLog 异常检测，替换"LLM 直读原始日志"</td><td data-page-node-id="vCU6DWWGWoD6jaiI3DhGRH">中</td></tr>
+    <tr data-page-node-id="xeMBxGXutrUD1Y5qglTuX8"><td data-page-node-id="ypZnY5vHZKZzR3Kejg7F1G">知识库</td><td data-page-node-id="vxvtewiwwf5chSg1IzVj8M">复盘岗报告接入向量库，实现相似故障召回（"自成长"能力验证）</td><td data-page-node-id="sbqEGGC5dpHL0k3rYsbLV2">中</td></tr>
+    <tr data-page-node-id="UXB8ZQDqVAjA50MQBKYrt8"><td data-page-node-id="whLw0S6u1elTwxjIVFHtAC">正式环境</td><td data-page-node-id="2AyaV0XELFYZ6Ey2BJ4ZHv">抢 38 元 4核4G，换 Online Boutique + Loki/Alloy 日志栈</td><td data-page-node-id="IHmomZjiOzosQdEoEtqAgB">中（依赖秒杀）</td></tr>
+  </table>
+
+  <div class="ok" data-page-node-id="gmmQSeTncgIVPINTK75fDy"><b data-page-node-id="CgrexdqQp4Ew3XdfLLksTj">给导师汇报的一句话：</b>已完成实验环境搭建与监控观测栈部署，跑通「故障注入→观测→根因定位→恢复」全流程，并实现单智能体与五岗位多智能体两种诊断形态的 MVP，成功复现跨层根因定位，初步验证多智能体协同的诊断深度优于单智能体。</div>
+
+  <div class="foot" data-page-node-id="i7HESlfzSgjz6bvVLh5iEB">2026-09-25 · 第一阶段收官 · 配套文档见项目文件夹</div>
+
+</div>
+</body>
+</html>
