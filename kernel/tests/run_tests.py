@@ -27,13 +27,20 @@ from aiops.config import Settings                      # noqa: E402
 from aiops.context import digest                       # noqa: E402
 from aiops.llm.base import LLMResponse, ToolCall, Usage  # noqa: E402
 from aiops.fixture_runner import FixtureRoleRunner     # noqa: E402
+from aiops.kernel_runner import (                      # noqa: E402
+    KernelRoleRunner,
+    build_kernel_role_kernels,
+    parse_payload,
+)
 from aiops.loop import Kernel                          # noqa: E402
+from aiops.role_prompts import role_system_prompt      # noqa: E402
 from aiops.orchestrator import (                       # noqa: E402
     Orchestrator,
     RoleRequest,
     TeamStatus,
 )
 from aiops.roles import (                              # noqa: E402
+    READ_ONLY_TOOLS,
     Handoff,
     Organization,
     Role,
@@ -1121,6 +1128,255 @@ async def t_demo_cli_paths(tmp: str) -> None:
           f"{bad.returncode}/{bad.stdout[:200]}")
 
 
+# ---------------- P3-local：KernelRoleRunner ----------------
+
+KERNEL_ROLE_KEYS = (
+    (Role.REVIEW_DISPATCH, RolePhase.INTAKE),
+    (Role.DIAGNOSIS, None),
+    (Role.REMEDIATION, None),
+    (Role.REVIEW_DISPATCH, RolePhase.CLOSURE),
+)
+
+READ_ONLY_NAMES = tuple(READ_ONLY_TOOLS)
+
+
+def readonly_tools() -> list[Tool]:
+    """四项只读工具齐全的测试工具集。"""
+    return [
+        tool(name, Risk.READONLY, lambda x="v", n=name: f"{n} ok")
+        for name in READ_ONLY_NAMES
+    ]
+
+KERNEL_PAYLOADS = {
+    (Role.REVIEW_DISPATCH, RolePhase.INTAKE): {
+        "priority": "P1", "affected_services": ["carts", "carts-db"],
+        "summary": "购物车接口 500，数据库依赖疑似故障",
+    },
+    (Role.DIAGNOSIS, None): {
+        "root_cause": "carts-db", "confidence": 0.95,
+        "summary": "carts-db 容器退出导致上游连接被拒",
+        "findings": [{"id": "F1", "claim": "carts-db 已退出",
+                      "support_evidence_refs": ["E1"], "confidence": 0.95}],
+        "evidence": [{"id": "E1", "tool": "docker_ps",
+                      "summary": "carts-db Exited", "raw_ref": "raw://E1"}],
+        "unverified": ["磁盘写满的具体文件待确认"],
+    },
+    (Role.REMEDIATION, None): {
+        "steps": [{"id": "S1", "title": "重建 carts-db 容器", "action": "restart",
+                   "command": "docker restart sockshop-carts-db-1",
+                   "why": "容器已退出", "expected": "容器 Running",
+                   "rollback": "保留原容器", "risk": "低"}],
+        "approval_items": [{"id": "A1", "step_ref": "S1",
+                            "command": "docker restart sockshop-carts-db-1",
+                            "impact": "短时不可用", "residual_risk": "磁盘仍可能写满"}],
+        "followups": ["观察 /cart 错误率"], "excluded_actions": ["删除 /data/db"],
+        "requires_approval": True,
+    },
+    (Role.REVIEW_DISPATCH, RolePhase.CLOSURE): {
+        "report": "carts-db 已恢复，处置经人工审批并验证通过",
+        "knowledge_candidate": {"title": "carts-db 退出导致 /cart 500",
+                                "root_cause": "carts-db", "evidence_refs": ["E1"]},
+    },
+}
+
+
+def finish_json(payload: dict, *, root_cause: str = "n/a") -> LLMResponse:
+    return resp_tools(call("finish", {
+        "root_cause": root_cause,
+        "answer": json.dumps(payload, ensure_ascii=False),
+        "confidence": 0.9,
+    }))
+
+
+def role_request(role: Role, phase: RolePhase | None, run_id: str) -> RoleRequest:
+    return RoleRequest(
+        role=role, phase=phase, run_id=run_id, parent_run_id=None,
+        instruction="测试岗位任务", alert="/cart 返回 500",
+        inputs={"alert": "/cart 返回 500"},
+    )
+
+
+async def t_kernel_runner_payloads(tmp: str) -> None:
+    """四个岗位都能从 finish.answer 解析 JSON，并把角色元数据写进 trace。"""
+    pool = readonly_tools()
+    script = [finish_json(KERNEL_PAYLOADS[key]) for key in KERNEL_ROLE_KEYS]
+    llm = FakeLLM(script)
+    kernels = build_kernel_role_kernels(
+        make_settings(data_dir=f"{tmp}/kr"), llm, pool,
+    )
+    runner = KernelRoleRunner(kernels)
+
+    for idx, (role, phase) in enumerate(KERNEL_ROLE_KEYS):
+        result = await runner.run(role_request(role, phase, f"C-kr/{idx}"))
+        label = f"{role.value}/{phase.value if phase else 'main'}"
+        check(f"P3 kernel {label} parses payload",
+              result.ok and result.payload == KERNEL_PAYLOADS[(role, phase)],
+              f"{result.ok}/{result.stop_reason}")
+        check(f"P3 kernel {label} echoes phase", result.phase is phase, str(result.phase))
+        check(f"P3 kernel {label} returns trace path",
+              bool(result.trace_path) and Path(result.trace_path).is_file(),
+              result.trace_path)
+
+        tr = json.loads(Path(result.trace_path).read_text(encoding="utf-8"))
+        check(f"P3 kernel {label} trace role metadata",
+              tr["role"] == role.value
+              and tr["role_phase"] == (phase.value if phase else None)
+              and tr["run_id"] == f"C-kr/{idx}"
+              and tr["organization"] == "multi_agent"
+              and tr["prompt_version"] == default_spec(role, phase).prompt_version,
+              f"{tr.get('role')}/{tr.get('run_id')}/{tr.get('organization')}")
+        expected_tools = (list(READ_ONLY_NAMES) if role is Role.DIAGNOSIS else [])
+        check(f"P3 kernel {label} trace toolset",
+              sorted(tr["config"]["tools"]) == sorted(expected_tools),
+              str(tr["config"]["tools"]))
+
+
+async def t_kernel_runner_fenced(tmp: str) -> None:
+    """fenced JSON 也能解析；解析器本身覆盖纯 JSON / fenced / 非法三种输入。"""
+    payload = KERNEL_PAYLOADS[(Role.DIAGNOSIS, None)]
+    fenced = "```json\n" + json.dumps(payload, ensure_ascii=False) + "\n```"
+    llm = FakeLLM([resp_tools(call("finish", {
+        "root_cause": "carts-db", "answer": fenced,
+    }))])
+    kernels = build_kernel_role_kernels(
+        make_settings(data_dir=f"{tmp}/kf"), llm, readonly_tools())
+    result = await KernelRoleRunner(kernels).run(
+        role_request(Role.DIAGNOSIS, None, "C-kf/0"))
+    check("P3 kernel fenced JSON parsed",
+          result.ok and result.payload.get("root_cause") == "carts-db",
+          f"{result.ok}/{result.stop_reason}")
+    check("P3 parse_payload accepts pure JSON",
+          parse_payload('{"a": 1}') == {"a": 1}, "pure json")
+    check("P3 parse_payload rejects prose",
+          parse_payload("根因是 carts-db") is None, "prose")
+
+
+async def t_kernel_runner_invalid(tmp: str) -> None:
+    """answer 不是 JSON 时返回 ok=False + invalid_payload，不吞错。"""
+    llm = FakeLLM([resp_tools(call("finish", {
+        "root_cause": "carts-db", "answer": "我认为根因在 carts-db",
+    }))])
+    kernels = build_kernel_role_kernels(
+        make_settings(data_dir=f"{tmp}/ki"), llm, readonly_tools())
+    result = await KernelRoleRunner(kernels).run(
+        role_request(Role.DIAGNOSIS, None, "C-ki/0"))
+    check("P3 kernel invalid JSON fails",
+          not result.ok and result.stop_reason == "invalid_payload",
+          f"{result.ok}/{result.stop_reason}")
+    check("P3 kernel invalid JSON keeps payload empty", result.payload == {},
+          str(result.payload))
+    check("P3 kernel invalid JSON still keeps trace",
+          bool(result.trace_path) and Path(result.trace_path).is_file(),
+          result.trace_path)
+
+
+async def t_kernel_runner_tool_permissions(tmp: str) -> None:
+    """诊断岗只拿只读白名单；其他岗位没有工具；审批/禁止工具一律进不来。"""
+    pool = readonly_tools() + [
+        tool("write_file", Risk.APPROVAL, lambda x="v": "approved?"),
+        tool("shutdown_all", Risk.FORBIDDEN, lambda x="v": "never"),
+    ]
+    kernels = build_kernel_role_kernels(make_settings(data_dir=f"{tmp}/kp"), FakeLLM([]), pool)
+    check("P3 diagnosis kernel gets only read-only tools",
+          sorted(kernels[(Role.DIAGNOSIS, None)].registry.names())
+          == sorted(READ_ONLY_NAMES),
+          str(kernels[(Role.DIAGNOSIS, None)].registry.names()))
+    others = [(role, phase) for role, phase in KERNEL_ROLE_KEYS
+              if (role, phase) != (Role.DIAGNOSIS, None)]
+    check("P3 non-diagnosis kernels have empty toolset",
+          all(not kernels[key].registry.names() for key in others),
+          str({f"{r.value}/{p.value if p else 'main'}": kernels[(r, p)].registry.names()
+               for r, p in others}))
+    check("P3 approval/forbidden tools never registered",
+          all("write_file" not in kernels[k].registry.names()
+              and "shutdown_all" not in kernels[k].registry.names()
+              for k in KERNEL_ROLE_KEYS), "leaked tool")
+    check("P3 role prompts demand JSON answer",
+          all("JSON" in role_system_prompt(role, phase) for role, phase in KERNEL_ROLE_KEYS),
+          "prompt missing JSON contract")
+
+
+async def t_kernel_runner_requires_tools(tmp: str) -> None:
+    """诊断岗缺任一白名单工具时工厂直接失败，不静默降级。"""
+    partial = [tool("docker_ps", Risk.READONLY, lambda x="v": "ok")]
+    try:
+        build_kernel_role_kernels(
+            make_settings(data_dir=f"{tmp}/kmt"), FakeLLM([]), partial)
+    except ValueError as e:
+        message = str(e)
+        check("P3 factory rejects missing read-only tools",
+              "缺少只读工具" in message and "query_prometheus" in message,
+              message)
+        check("P3 factory names every missing tool",
+              all(n in message for n in READ_ONLY_NAMES if n != "docker_ps"),
+              message)
+    else:
+        check("P3 factory rejects missing read-only tools", False, "no ValueError")
+
+
+class CapturingLLM(FakeLLM):
+    """记录每次到底发给模型什么消息。"""
+
+    def __init__(self, script: list[LLMResponse]) -> None:
+        super().__init__(script)
+        self.seen: list[list[dict]] = []
+
+    async def chat(self, messages, tools=None) -> LLMResponse:
+        self.seen.append([dict(m) for m in messages])
+        return await super().chat(messages, tools)
+
+
+async def t_kernel_render_task_normalized(tmp: str) -> None:
+    """发给内核的任务文本不重复「告警：」标签。"""
+    llm = CapturingLLM([finish_json(
+        KERNEL_PAYLOADS[(Role.DIAGNOSIS, None)], root_cause="carts-db")])
+    kernels = build_kernel_role_kernels(
+        make_settings(data_dir=f"{tmp}/krt"), llm, readonly_tools())
+    request = RoleRequest(
+        role=Role.DIAGNOSIS, phase=None, run_id="C-krt/0", parent_run_id=None,
+        instruction="定位根因：/cart 500", alert=" /cart 500 ",
+        inputs={"priority": "P1"},
+    )
+    result = await KernelRoleRunner(kernels).run(request)
+    user = llm.seen[0][1]["content"]
+    check("P3 task text avoids duplicate alarm label",
+          "告警：告警：" not in user and user.count("岗位任务：") == 1, user[:200])
+    check("P3 task text keeps instruction and alert",
+          "定位根因：/cart 500" in user and "告警原文：/cart 500" in user, user[:200])
+    check("P3 normalized task still runs", result.ok, result.stop_reason)
+
+
+async def t_orchestrator_kernel_e2e(tmp: str) -> None:
+    """Orchestrator 直接驱动 KernelRoleRunner：四岗顺序跑通并关单。"""
+    script = [finish_json(KERNEL_PAYLOADS[key]) for key in KERNEL_ROLE_KEYS]
+    llm = FakeLLM(script)
+    kernels = build_kernel_role_kernels(
+        make_settings(data_dir=f"{tmp}/ke"), llm, readonly_tools(),
+    )
+    org = Orchestrator(KernelRoleRunner(kernels))
+
+    case = await org.start("/cart 返回 500", case_id="C-kernel")
+    check("P3 e2e pauses at awaiting approval",
+          case.status is TeamStatus.AWAITING_APPROVAL, case.stop_reason)
+    check("P3 e2e attaches kernel payloads",
+          case.diagnosis.get("root_cause") == "carts-db"
+          and bool(case.remediation.get("steps"))
+          and case.priority == "P1", str(case.diagnosis.get("root_cause")))
+    check("P3 e2e keeps a trace per role run",
+          len(case.role_runs) == 3 and all(Path(r.trace_path).is_file()
+                                           for r in case.role_runs),
+          str([r.trace_path for r in case.role_runs]))
+
+    closed = await org.approve(
+        case, approved_by="值班员",
+        verification={"checks": [{"id": "V1", "passed": True}]},
+    )
+    check("P3 e2e closes through kernel closure",
+          closed.status is TeamStatus.CLOSED
+          and bool(closed.closure.get("report")), closed.stop_reason)
+    check("P3 e2e runner uses role prompts", llm.calls == 4, str(llm.calls))
+
+
 # ---------------- 运行 ----------------
 
 async def main() -> int:
@@ -1136,7 +1392,11 @@ async def main() -> int:
                    t_team_missing_payload, t_team_handoff_order,
                    t_fixture_runner, t_demo_default,
                    t_demo_approve, t_demo_html_escaping,
-                   t_demo_cli_paths):
+                   t_demo_cli_paths,
+                   t_kernel_runner_payloads, t_kernel_runner_fenced,
+                   t_kernel_runner_invalid, t_kernel_runner_tool_permissions,
+                   t_kernel_runner_requires_tools, t_kernel_render_task_normalized,
+                   t_orchestrator_kernel_e2e):
             try:
                 await fn(tmp)
             except Exception as e:  # noqa: BLE001

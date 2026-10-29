@@ -198,6 +198,7 @@ class RoleResult:
     handoffs: list[Handoff] = field(default_factory=list)
     payload: dict = field(default_factory=dict)
     phase: RolePhase | None = None
+    trace_path: str = ""
 
     def to_dict(self) -> dict:
         return {
@@ -210,6 +211,7 @@ class RoleResult:
             "output_refs": list(self.output_refs),
             "handoffs": [h.to_dict() for h in self.handoffs],
             "payload": dict(self.payload),
+            "trace_path": self.trace_path,
         }
 
 

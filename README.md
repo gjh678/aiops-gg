@@ -15,11 +15,13 @@
 | 工具风险闸门、并发、重试、MCP | 已实现并通过测试 |
 | 单 Agent 真实诊断 | 已对同一个 `carts-db` 案例跑通两次 |
 | 三岗协同（P0/P1/P2/P2.5） | 契约、编排、离线 fixture 演示、单文件 HTML 复盘页均已完成 |
+| Kernel 岗位执行（P3-local） | 三岗可改由自研 ReAct 内核执行，含岗位提示词与工具白名单；真实服务器工具仍未接入 |
 | Alloy/Loki、cAdvisor、Alertmanager | 尚未完成 |
 | RAG、评测 harness、影子模式 | 尚未完成 |
 
 > 当前三岗演示使用 `kernel/fixtures/carts-db-500/` 的**离线 fixture**，
-> 不代表真实线上诊断；真实 Prometheus/Docker/日志/SSH 接入仍属 P3/P4。
+> 不代表真实线上诊断；`KernelRoleRunner` 已能在 FakeLLM 下驱动三岗，
+> 但真实 Prometheus/Docker/日志/SSH 工具接入仍属 P3 剩余部分与 P4。
 
 当前最权威的项目文字基线见 [文档导航](docs/README.md)。
 最近一次阶段验收见 [验收报告 v0](docs/reports/验收报告-v0.md)。
