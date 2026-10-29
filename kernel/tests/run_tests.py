@@ -27,6 +27,15 @@ from aiops.config import Settings                      # noqa: E402
 from aiops.context import digest                       # noqa: E402
 from aiops.llm.base import LLMResponse, ToolCall, Usage  # noqa: E402
 from aiops.loop import Kernel                          # noqa: E402
+from aiops.roles import (                              # noqa: E402
+    Handoff,
+    Organization,
+    Role,
+    RolePhase,
+    RoleResult,
+    RoleRunContext,
+    default_spec,
+)
 from aiops.termination import StopReason               # noqa: E402
 from aiops.tools import (                              # noqa: E402
     RetryableToolError,
@@ -489,6 +498,178 @@ async def t_mcp_streamable_http(tmp: str) -> None:
         prom_thread.join(timeout=2)
 
 
+# ---------------- P0：三岗契约与岗位级 trace ----------------
+
+async def t_role_contract(tmp: str) -> None:
+    """三岗枚举、复盘岗两阶段、岗位契约可 JSON 序列化。"""
+    check("P0 role enum covers three posts",
+          {r.value for r in Role} == {"diagnosis", "remediation", "review_dispatch"},
+          str([r.value for r in Role]))
+    check("P0 review-dispatch has intake and closure",
+          {p.value for p in RolePhase} == {"intake", "closure"},
+          str([p.value for p in RolePhase]))
+
+    diag = default_spec(Role.DIAGNOSIS)
+    check("P0 diagnosis spec is read-only",
+          set(diag.tools) == {"query_prometheus", "docker_ps", "read_logs", "curl_endpoint"}
+          and "docker_restart" not in diag.tools, str(diag.tools))
+    check("P0 remediation spec holds no tools", default_spec(Role.REMEDIATION).tools == (),
+          str(default_spec(Role.REMEDIATION).tools))
+    intake = default_spec(Role.REVIEW_DISPATCH, RolePhase.INTAKE)
+    closure = default_spec(Role.REVIEW_DISPATCH, RolePhase.CLOSURE)
+    check("P0 dispatch phases are distinct specs",
+          intake.phase is RolePhase.INTAKE and closure.phase is RolePhase.CLOSURE
+          and intake.prompt_version != closure.prompt_version,
+          f"{intake.prompt_version}/{closure.prompt_version}")
+    remote_tools = {"query_prometheus", "docker_ps", "read_logs", "curl_endpoint"}
+    check("P0 dispatch specs hold no remote tools",
+          intake.tools == () and closure.tools == ()
+          and intake.toolset_version == "none" and closure.toolset_version == "none",
+          f"{intake.tools}/{closure.tools}")
+    check("P0 dispatch specs expose no read-only tools",
+          not (remote_tools & set(intake.tools)) and not (remote_tools & set(closure.tools)),
+          f"{sorted(remote_tools & set(intake.tools))}/{sorted(remote_tools & set(closure.tools))}")
+    check("P0 role spec serializes", json.loads(json.dumps(diag.to_dict()))["role"] == "diagnosis",
+          str(diag.to_dict()))
+
+    def rejects(fn) -> bool:
+        try:
+            fn()
+        except ValueError:
+            return True
+        return False
+
+    check("P0 review-dispatch without phase is rejected",
+          rejects(lambda: default_spec(Role.REVIEW_DISPATCH)))
+    check("P0 diagnosis with phase is rejected",
+          rejects(lambda: default_spec(Role.DIAGNOSIS, RolePhase.INTAKE)))
+    check("P0 remediation with phase is rejected",
+          rejects(lambda: default_spec(Role.REMEDIATION, RolePhase.CLOSURE)))
+
+    ctx = RoleRunContext(
+        role=Role.DIAGNOSIS, run_id="R-d-1", parent_run_id="R-0",
+        input_refs=["H1"], output_refs=["03-rca.md"],
+        prompt_version="diagnosis-v1", toolset_version="ops-v2",
+    )
+    d = json.loads(json.dumps(ctx.to_dict(), ensure_ascii=False))
+    check("P0 role context serializes",
+          d["role"] == "diagnosis" and d["organization"] == "multi_agent"
+          and d["phase"] is None and d["input_refs"] == ["H1"], str(d))
+    back = RoleRunContext.from_dict(d)
+    check("P0 role context round-trips",
+          back.role is Role.DIAGNOSIS and back.parent_run_id == "R-0"
+          and back.output_refs == ["03-rca.md"], str(back.to_dict()))
+
+    staged = RoleRunContext(
+        role=Role.REVIEW_DISPATCH, run_id="R-s-1", phase=RolePhase.INTAKE,
+    )
+    check("P0 role context carries phase",
+          staged.to_dict()["phase"] == "intake" and staged.trace_fields()["role_phase"] == "intake",
+          str(staged.to_dict()))
+
+    res = RoleResult(role=Role.DIAGNOSIS, run_id="R-d-1", ok=True, stop_reason="finish",
+                     summary="carts-db 被停止", output_refs=["03-rca.md"],
+                     payload={"root_cause": "carts-db", "confidence": 0.9})
+    rd = json.loads(json.dumps(res.to_dict(), ensure_ascii=False))
+    check("P0 role result serializes",
+          rd["stop_reason"] == "finish" and rd["payload"]["root_cause"] == "carts-db",
+          str(rd))
+    check("P0 role result payload defaults empty",
+          RoleResult(role=Role.DIAGNOSIS, run_id="R-d-2", ok=True).to_dict()["payload"] == {},
+          str(RoleResult(role=Role.DIAGNOSIS, run_id="R-d-2", ok=True).to_dict()))
+
+
+async def t_handoff_contract(tmp: str) -> None:
+    """岗位交接消息可序列化、可回读，字段与工单模板对齐。"""
+    h = Handoff(
+        id="H1",
+        from_role=Role.REVIEW_DISPATCH,
+        to_role=Role.DIAGNOSIS,
+        instruction="定位 /cart 500 的根因服务",
+        artifact_ref="01-dispatch.md",
+        run_id="R-s-1",
+        parent_run_id="R-0",
+        input_refs=["alert://A1"],
+        output_refs=["03-rca.md"],
+    )
+    d = json.loads(json.dumps(h.to_dict(), ensure_ascii=False))
+    check("P0 handoff serializes id matching ticket template",
+          d["id"] == "H1" and "handoff_id" not in d, str(d))
+    check("P0 handoff serializes from/to",
+          d["from_role"] == "review_dispatch" and d["to_role"] == "diagnosis", str(d))
+    check("P0 handoff carries instruction and artifact",
+          d["instruction"].startswith("定位") and d["artifact_ref"] == "01-dispatch.md", str(d))
+    check("P0 handoff timestamps itself", bool(d["at"]), str(d.get("at")))
+
+    back = Handoff.from_dict(d)
+    check("P0 handoff round-trips",
+          back.id == "H1" and back.from_role is Role.REVIEW_DISPATCH
+          and back.to_role is Role.DIAGNOSIS
+          and back.input_refs == ["alert://A1"] and back.at == d["at"],
+          str(back.to_dict()))
+    legacy_d = {k: v for k, v in d.items() if k != "id"} | {"handoff_id": "H9"}
+    legacy = Handoff.from_dict(legacy_d)
+    check("P0 handoff accepts legacy handoff_id on input",
+          legacy.id == "H9" and "handoff_id" not in legacy.to_dict(),
+          str(legacy.to_dict()))
+
+
+async def t_role_trace(tmp: str) -> None:
+    """注入角色上下文后，岗位级字段落进 trace，单 Agent 字段照旧。"""
+    reg = ToolRegistry([tool("peer", Risk.READONLY, lambda x="v": "CPU 91%")])
+    llm = FakeLLM([resp_tools(call("finish", {"root_cause": "carts-db", "answer": "容器已退出"}))])
+    k = Kernel(make_settings(data_dir=f"{tmp}/role"), llm, reg)
+    ctx = RoleRunContext(
+        role=Role.DIAGNOSIS, run_id="R-d-1", parent_run_id="R-0",
+        input_refs=["H1"], prompt_version="diagnosis-v1", toolset_version="ops-v2",
+        handoffs=[Handoff(id="H2", from_role=Role.DIAGNOSIS,
+                          to_role=Role.REMEDIATION, instruction="按根因出处置方案")],
+    )
+    r = await k.run("购物车打不开", role_context=ctx)
+
+    tr = json.loads(Path(r.trace_path).read_text(encoding="utf-8"))
+    check("P0 role trace records run ids",
+          tr["run_id"] == "R-d-1" and tr["parent_run_id"] == "R-0" and tr["trace_id"] != "R-d-1",
+          f"{tr['run_id']}/{tr['parent_run_id']}")
+    check("P0 role trace records role and organization",
+          tr["role"] == "diagnosis" and tr["role_phase"] is None
+          and tr["organization"] == "multi_agent", f"{tr['role']}/{tr['organization']}")
+    check("P0 role trace records versions",
+          tr["prompt_version"] == "diagnosis-v1" and tr["toolset_version"] == "ops-v2",
+          f"{tr['prompt_version']}/{tr['toolset_version']}")
+    check("P0 role trace records handoffs",
+          len(tr["handoffs"]) == 1 and tr["handoffs"][0]["to_role"] == "remediation",
+          str(tr["handoffs"]))
+    check("P0 role trace keeps legacy fields",
+          all(kk in tr for kk in ("trace_id", "task", "config", "steps", "guardrails",
+                                  "outcome", "started_at", "ended_at")), str(sorted(tr)))
+    check("P0 role run still stops at finish", r.stop_reason is StopReason.FINISH,
+          r.stop_reason.value)
+
+
+async def t_single_agent_defaults(tmp: str) -> None:
+    """不注入角色上下文时，默认 single_agent，且旧字段与旧行为不变。"""
+    reg = ToolRegistry([tool("peer", Risk.READONLY, lambda x="v": "CPU 91%")])
+    llm = FakeLLM([resp_tools(call("finish", {"root_cause": "carts-db", "answer": "容器已退出"}))])
+    k = Kernel(make_settings(data_dir=f"{tmp}/single"), llm, reg)
+    r = await k.run("购物车打不开")
+
+    tr = json.loads(Path(r.trace_path).read_text(encoding="utf-8"))
+    check("P0 default organization is single_agent", tr["organization"] == "single_agent",
+          str(tr["organization"]))
+    check("P0 default run_id equals trace_id", tr["run_id"] == tr["trace_id"],
+          f"{tr['run_id']}/{tr['trace_id']}")
+    check("P0 default has no role",
+          tr["role"] is None and tr["role_phase"] is None and tr["parent_run_id"] is None,
+          f"{tr['role']}/{tr['role_phase']}/{tr['parent_run_id']}")
+    check("P0 default handoffs empty", tr["handoffs"] == [], str(tr["handoffs"]))
+    check("P0 default versions empty",
+          tr["prompt_version"] == "" and tr["toolset_version"] == "",
+          f"{tr['prompt_version']}/{tr['toolset_version']}")
+    check("P0 single-agent steps unchanged", len(tr["steps"]) == 1
+          and tr["steps"][0]["action"] == "finish", str(len(tr["steps"])))
+
+
 # ---------------- 运行 ----------------
 
 async def main() -> int:
@@ -496,7 +677,9 @@ async def main() -> int:
     try:
         for fn in (t_normal_finish, t_risk_gate, t_termination,
                    t_context, t_cost, t_concurrent, t_tool_resilience,
-                   t_mcp_stdio, t_mcp_streamable_http):
+                   t_mcp_stdio, t_mcp_streamable_http,
+                   t_role_contract, t_handoff_contract,
+                   t_role_trace, t_single_agent_defaults):
             try:
                 await fn(tmp)
             except Exception as e:  # noqa: BLE001

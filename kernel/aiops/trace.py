@@ -43,6 +43,15 @@ class Trace:
     outcome: dict = field(default_factory=dict)
     started_at: str = ""
     ended_at: str = ""
+    # ---- 多岗位运行元数据：单 Agent 运行时保持默认值，旧字段一个不动 ----
+    run_id: str = ""
+    parent_run_id: str | None = None
+    role: str | None = None
+    role_phase: str | None = None
+    organization: str = "single_agent"
+    handoffs: list[dict] = field(default_factory=list)
+    prompt_version: str = ""
+    toolset_version: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -51,8 +60,35 @@ class Trace:
 class TraceRecorder:
     """累积一次运行的 trace，结束时原子写盘（先写 .tmp 再 rename，避免半截文件）。"""
 
-    def __init__(self, trace_id: str, task: dict, config: dict, base_dir: str | Path) -> None:
-        self.trace = Trace(trace_id=trace_id, task=task, config=config)
+    def __init__(
+        self,
+        trace_id: str,
+        task: dict,
+        config: dict,
+        base_dir: str | Path,
+        *,
+        run_id: str = "",
+        parent_run_id: str | None = None,
+        role: str | None = None,
+        role_phase: str | None = None,
+        organization: str = "single_agent",
+        handoffs: list[dict] | None = None,
+        prompt_version: str = "",
+        toolset_version: str = "",
+    ) -> None:
+        self.trace = Trace(
+            trace_id=trace_id,
+            task=task,
+            config=config,
+            run_id=run_id or trace_id,
+            parent_run_id=parent_run_id,
+            role=role,
+            role_phase=role_phase,
+            organization=organization,
+            handoffs=list(handoffs or []),
+            prompt_version=prompt_version,
+            toolset_version=toolset_version,
+        )
         self._dir = Path(base_dir) / "traces"
         self._dir.mkdir(parents=True, exist_ok=True)
 

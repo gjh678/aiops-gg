@@ -23,6 +23,7 @@ from .config import Settings, resolve_data_dir
 from .context import Evidence, Observation, RawStore, Scratchpad, digest
 from .llm import CostLedger, LLMClient
 from .prompts import build_system_prompt
+from .roles import RoleRunContext
 from .termination import Budget, RepeatDetector, StopReason
 from .tools import ToolRegistry, ToolResult
 from .trace import Step, TraceRecorder
@@ -107,9 +108,16 @@ class Kernel:
         self.raw_store = RawStore(self.data_dir / "raw")
 
     # ------------------------------------------------------------------
-    async def run(self, alert: str) -> KernelResult:
+    async def run(self, alert: str, *, role_context: RoleRunContext | None = None) -> KernelResult:
+        """跑一次 ReAct。
+
+        传 `role_context` 就按岗位记录 trace（三岗用）；不传则行为与以前完全一致，
+        organization 默认 `single_agent`，run_id 取 trace_id。
+        """
         started_iso, t0 = _now()
         trace_id = f"{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}"
+
+        role_meta = role_context.trace_fields() if role_context is not None else {}
 
         recorder = TraceRecorder(
             trace_id,
@@ -121,6 +129,7 @@ class Kernel:
                 "tools": self.registry.names(),
             },
             base_dir=self.data_dir,
+            **role_meta,
         )
         ledger = CostLedger(model=self.s.model)
         scratch = Scratchpad(task=alert)
