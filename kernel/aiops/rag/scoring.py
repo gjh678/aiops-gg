@@ -170,32 +170,39 @@ class Reranker(Protocol):
     def rerank(self, query: str, hits: Sequence[Hit], top_k: int) -> list[Hit]: ...
 
 
+_ACTION_INTENT = ("处理", "怎么", "恢复", "解决", "处置")
+_SECTION_ACTION = ("执行情况", "处置动作", "恢复", "处置")
+_TEXT_ACTION = ("docker start", "已恢复", "恢复动作", "执行情况", "执行成功", "重新启动")
+_SECTION_CONTEXT = ("审批", "根因", "时间线", "证据")
 _OPS_TERMS = ("根因", "处置", "恢复", "重启", "审批", "处理", "修复", "停止", "故障")
 
 
 class KeywordOverlapReranker:
-    """轻量重排：RRF + 标题/章节命中 + 正文词覆盖 + 运维动作词。
+    """轻量重排：RRF + 标题/章节命中 + 正文词覆盖 + 动作意图。
 
+    当查询是「怎么处理 / 如何恢复」这类动作意图时，优先把包含
+    「执行情况、处置动作、恢复」的章节提到前面；否则退回通用运维词覆盖。
     不是语义模型，只做可解释的加权打分；同分保留 RRF 顺序。
     """
 
     def __init__(
         self,
         *,
-        rrf_weight: float = 0.35,
-        coverage_weight: float = 0.20,
+        rrf_weight: float = 0.25,
+        coverage_weight: float = 0.15,
         heading_weight: float = 0.20,
-        ops_weight: float = 0.25,
+        action_weight: float = 0.40,
     ) -> None:
         self.rrf_weight = rrf_weight
         self.coverage_weight = coverage_weight
         self.heading_weight = heading_weight
-        self.ops_weight = ops_weight
+        self.action_weight = action_weight
 
     def rerank(self, query: str, hits: Sequence[Hit], top_k: int) -> list[Hit]:
         terms = set(tokenize(query))
         if not hits:
             return []
+        intent = any(word in query for word in _ACTION_INTENT)
         max_rrf = max(h.rrf_score for h in hits) or 1.0
         scored = []
         for index, hit in enumerate(hits):
@@ -204,14 +211,26 @@ class KeywordOverlapReranker:
             heading_terms = set(tokenize(f"{chunk.title} {chunk.section}"))
             coverage = (len(terms & body_terms) / len(terms)) if terms else 0.0
             heading = (len(terms & heading_terms) / len(terms)) if terms else 0.0
-            ops_hit = sum(1 for word in _OPS_TERMS
-                          if word in chunk.text or word in chunk.section)
-            ops = min(ops_hit, 3) / 3
+            if intent:
+                if any(word in chunk.section for word in _SECTION_ACTION):
+                    action = 1.0
+                elif any(word in chunk.section for word in _SECTION_CONTEXT):
+                    # 审批/时间线等上下文章节只能算部分满足，不能因为正文
+                    # 提到过 docker start 就压过真正的执行情况章节。
+                    action = 0.5
+                elif any(word in chunk.text for word in _TEXT_ACTION):
+                    action = 0.8
+                else:
+                    action = 0.0
+            else:
+                ops_hit = sum(1 for word in _OPS_TERMS
+                              if word in chunk.text or word in chunk.section)
+                action = min(ops_hit, 3) / 3
             score = (
                 self.rrf_weight * (hit.rrf_score / max_rrf)
                 + self.coverage_weight * coverage
                 + self.heading_weight * heading
-                + self.ops_weight * ops
+                + self.action_weight * action
             )
             scored.append((score, hit.rrf_score, -index, hit))
         scored.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)

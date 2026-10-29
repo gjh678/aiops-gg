@@ -8,7 +8,11 @@
 |---|---|
 | `chunking.py` | 按 Markdown 标题/段落切块，保留 `doc_id/title/section/source_path` |
 | `scoring.py` | 分词、纯 Python BM25、`EmbeddingProvider` 接口、hashing embedder、RRF、rerank |
-| `retriever.py` | `HybridRetriever` 编排与带引用的人读输出；rerank 综合 RRF、标题/章节命中、正文覆盖与运维动作词 |
+| `retriever.py` | `HybridRetriever` 编排与带引用的人读输出 |
+
+`KeywordOverlapReranker` 综合 RRF、标题/章节命中、正文词覆盖与动作意图：
+查询含「处理/怎么/恢复/解决/处置」时，优先召回「执行情况、处置动作、恢复」章节，
+审批/时间线等上下文章节的权重低于真正的执行结果。
 
 ## 工具接入
 
