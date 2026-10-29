@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from aiops.config import Settings                      # noqa: E402
 from aiops.context import digest                       # noqa: E402
 from aiops.llm.base import LLMResponse, ToolCall, Usage  # noqa: E402
+from aiops.fixture_runner import FixtureRoleRunner     # noqa: E402
 from aiops.loop import Kernel                          # noqa: E402
 from aiops.orchestrator import (                       # noqa: E402
     Orchestrator,
@@ -42,6 +43,7 @@ from aiops.roles import (                              # noqa: E402
     default_spec,
 )
 from aiops.termination import StopReason               # noqa: E402
+from aiops.ticket_store import DISCLAIMER, write_case  # noqa: E402
 from aiops.tools import (                              # noqa: E402
     RetryableToolError,
     Risk,
@@ -913,6 +915,174 @@ async def t_team_handoff_order(tmp: str) -> None:
           str([r.parent_run_id for r in runner.requests]))
 
 
+# ---------------- P2：离线 fixture 演示闭环 ----------------
+
+KERNEL_ROOT = Path(__file__).resolve().parents[1]
+CARTS_FIXTURE = KERNEL_ROOT / "fixtures" / "carts-db-500"
+
+
+def _request(runner, role: Role, phase: RolePhase | None, run_id: str) -> RoleRequest:
+    return RoleRequest(
+        role=role, phase=phase, run_id=run_id, parent_run_id=None,
+        instruction="fixture 演示", alert=runner.alert_text,
+    )
+
+
+async def t_fixture_runner(tmp: str) -> None:
+    """FixtureRoleRunner 三岗输出结构化、证据来自 fixture、处置不执行。"""
+    runner = FixtureRoleRunner(CARTS_FIXTURE)
+    check("P2 fixture is marked synthetic",
+          runner.alert.get("synthetic_fixture") is True, str(runner.alert.get("synthetic_fixture")))
+
+    intake = await runner.run(_request(runner, Role.REVIEW_DISPATCH, RolePhase.INTAKE, "r-intake"))
+    diagnosis = await runner.run(_request(runner, Role.DIAGNOSIS, None, "r-diagnosis"))
+    remediation = await runner.run(_request(runner, Role.REMEDIATION, None, "r-remediation"))
+    closure = await runner.run(_request(runner, Role.REVIEW_DISPATCH, RolePhase.CLOSURE, "r-closure"))
+
+    check("P2 fixture runner returns three successful roles",
+          all(r.ok for r in (intake, diagnosis, remediation, closure)),
+          str([(r.role.value, r.ok) for r in (intake, diagnosis, remediation, closure)]))
+    check("P2 fixture runner echoes phases",
+          [r.phase for r in (intake, diagnosis, remediation, closure)]
+          == [RolePhase.INTAKE, None, None, RolePhase.CLOSURE],
+          str([r.phase.value if r.phase else None
+               for r in (intake, diagnosis, remediation, closure)]))
+    check("P2 intake payload from fixture",
+          intake.payload["priority"] == "P1"
+          and intake.payload["affected_services"] == ["carts", "carts-db"],
+          str(intake.payload))
+    check("P2 diagnosis root cause is carts-db",
+          diagnosis.payload["root_cause"] == "carts-db", str(diagnosis.payload.get("root_cause")))
+    evidence = diagnosis.payload["evidence"]
+    check("P2 diagnosis evidence chain points at fixture",
+          bool(evidence) and all(e["raw_ref"].startswith("fixture://") for e in evidence),
+          str([e["raw_ref"] for e in evidence]))
+    evidence_ids = {e["id"] for e in evidence}
+    check("P2 findings reference existing evidence",
+          all(set(f["support_evidence_refs"]) <= evidence_ids
+              for f in diagnosis.payload["findings"]),
+          str(diagnosis.payload["findings"]))
+    check("P2 remediation is approval-only",
+          remediation.payload["requires_approval"] is True
+          and remediation.payload["executed"] is False
+          and bool(remediation.payload["steps"])
+          and bool(remediation.payload["approval_items"]),
+          str({k: remediation.payload.get(k) for k in ("requires_approval", "executed")}))
+    check("P2 closure carries report", bool(closure.payload.get("report")),
+          str(closure.payload))
+
+    try:
+        FixtureRoleRunner(KERNEL_ROOT / "fixtures" / "no-such-fixture")
+    except FileNotFoundError:
+        unknown_rejected = True
+    else:
+        unknown_rejected = False
+    check("P2 unknown fixture is rejected", unknown_rejected)
+
+
+async def t_demo_default(tmp: str) -> None:
+    """默认跑到 awaiting_approval，写 01-03 + ticket + team_trace，不写 04/05。"""
+    out = Path(tmp) / "ticket-default"
+    runner = FixtureRoleRunner(CARTS_FIXTURE)
+    case = await Orchestrator(runner).start(runner.alert_text, case_id="C-demo-default")
+    check("P2 demo default stops at awaiting approval",
+          case.status is TeamStatus.AWAITING_APPROVAL, case.status.value)
+
+    write_case(case, out, fixture_name="carts-db-500", alert_meta=runner.alert)
+    for name in ("01-dispatch.md", "02-diagnosis.md", "03-remediation.md",
+                 "ticket.json", "team_trace.json"):
+        check(f"P2 default writes {name}", (out / name).is_file())
+    check("P2 default omits approval and report",
+          not (out / "04-approval.md").exists() and not (out / "05-report.md").exists())
+
+    ticket = json.loads((out / "ticket.json").read_text(encoding="utf-8"))
+    check("P2 ticket status awaits approval", ticket["status"] == "awaiting_approval",
+          ticket["status"])
+    check("P2 ticket handoffs use template fields",
+          len(ticket["handoffs"]) == 3
+          and ticket["handoffs"][0]["from_role"] == "复盘调度岗"
+          and ticket["handoffs"][0]["to_role"] == "诊断岗",
+          str(ticket["handoffs"][0]))
+    check("P2 ticket artifact refs resolve",
+          all((out / h["artifact_ref"]).is_file() for h in ticket["handoffs"]),
+          str([h["artifact_ref"] for h in ticket["handoffs"]]))
+    check("P2 ticket marks fixture demo",
+          ticket["synthetic_fixture"] is True and ticket["disclaimer"] == DISCLAIMER,
+          str(ticket.get("disclaimer")))
+    check("P2 ticket has no report before closure", ticket["report"] is None,
+          str(ticket["report"]))
+
+    trace = json.loads((out / "team_trace.json").read_text(encoding="utf-8"))
+    check("P2 team trace records case and fixture",
+          trace["case"]["status"] == "awaiting_approval"
+          and trace["fixture"] == "carts-db-500", str(trace["case"]["status"]))
+
+
+async def t_demo_approve(tmp: str) -> None:
+    """--approve 语义：审批+验证后 closure，写 04/05。"""
+    out = Path(tmp) / "ticket-approved"
+    runner = FixtureRoleRunner(CARTS_FIXTURE)
+    org = Orchestrator(runner)
+    case = await org.start(runner.alert_text, case_id="C-demo-approved")
+    verification = dict(runner.verification)
+    verification.update({"verified_by": "测试审批人", "verified_at": "2026-10-29T22:00:00+08:00"})
+    case = await org.approve(
+        case, approved_by="测试审批人", verification=verification, note="测试用模拟审批",
+    )
+    check("P2 demo approve closes case", case.status is TeamStatus.CLOSED, case.status.value)
+    check("P2 approval records explicit timestamp", bool(case.approval.get("at")),
+          str(case.approval))
+
+    write_case(case, out, fixture_name="carts-db-500", alert_meta=runner.alert)
+    check("P2 approve writes approval and report",
+          (out / "04-approval.md").is_file() and (out / "05-report.md").is_file())
+
+    ticket = json.loads((out / "ticket.json").read_text(encoding="utf-8"))
+    check("P2 approved ticket is closed", ticket["status"] == "closed", ticket["status"])
+    check("P2 approved ticket references report",
+          ticket["report"] == "05-report.md" and (out / "05-report.md").is_file(),
+          str(ticket["report"]))
+    check("P2 approved ticket records approval",
+          ticket["action_plan"]["approval"]["approved"] is True
+          and ticket["action_plan"]["approval"]["by"] == "测试审批人",
+          str(ticket["action_plan"]["approval"]))
+    check("P2 approved ticket records verification",
+          all(c["passed"] for c in ticket["action_plan"]["execution"]["verification"]["checks"]),
+          str(ticket["action_plan"]["execution"]["verification"]))
+    check("P2 ticket approval.at is explicit approval time",
+          ticket["action_plan"]["approval"]["at"] == case.approval["at"]
+          and ticket["action_plan"]["approval"]["at"] != verification["verified_at"],
+          f"{ticket['action_plan']['approval']['at']}/{case.approval['at']}/{verification['verified_at']}")
+
+
+async def t_demo_cli_paths(tmp: str) -> None:
+    """CLI 可从任意 cwd 运行，路径与产物稳定。"""
+    out = Path(tmp) / "cli-out"
+    elsewhere = Path(tmp) / "elsewhere"
+    elsewhere.mkdir()
+    demo = KERNEL_ROOT / "team_demo.py"
+
+    proc = subprocess.run(
+        [sys.executable, str(demo), "--approve", "--ticket-dir", str(out)],
+        cwd=elsewhere, capture_output=True, text=True, encoding="utf-8", timeout=120,
+    )
+    check("P2 CLI runs from foreign cwd", proc.returncode == 0,
+          (proc.stderr or proc.stdout)[-300:])
+    check("P2 CLI prints disclaimer", DISCLAIMER in proc.stdout, proc.stdout[:200])
+    check("P2 CLI writes full ticket from foreign cwd",
+          (out / "ticket.json").is_file() and (out / "05-report.md").is_file(),
+          str(sorted(p.name for p in out.glob("*")) if out.exists() else "missing"))
+
+    bad = subprocess.run(
+        [sys.executable, str(demo), "--fixture", "no-such-fixture",
+         "--ticket-dir", str(Path(tmp) / "cli-bad")],
+        cwd=elsewhere, capture_output=True, text=True, encoding="utf-8", timeout=120,
+    )
+    check("P2 CLI rejects unknown fixture",
+          bad.returncode == 2 and "未知 fixture" in bad.stdout,
+          f"{bad.returncode}/{bad.stdout[:200]}")
+
+
 # ---------------- 运行 ----------------
 
 async def main() -> int:
@@ -925,7 +1095,9 @@ async def main() -> int:
                    t_role_trace, t_single_agent_defaults,
                    t_team_normal_flow, t_team_approval_gate,
                    t_team_invalid_results, t_team_runner_failure,
-                   t_team_missing_payload, t_team_handoff_order):
+                   t_team_missing_payload, t_team_handoff_order,
+                   t_fixture_runner, t_demo_default,
+                   t_demo_approve, t_demo_cli_paths):
             try:
                 await fn(tmp)
             except Exception as e:  # noqa: BLE001

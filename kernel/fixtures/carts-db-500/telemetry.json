@@ -1,0 +1,22 @@
+{
+  "synthetic_fixture": true,
+  "container_status": [
+    {"name": "carts", "state": "running", "restarts": 0},
+    {"name": "carts-db", "state": "exited", "exit_code": 1, "restarts": 3}
+  ],
+  "metrics": [
+    {"name": "up", "labels": {"job": "carts-db"}, "value": 0},
+    {"name": "http_requests_total", "labels": {"service": "carts", "status": "500"}, "value": 148}
+  ],
+  "logs": {
+    "carts": [
+      "GET /cart 500 12ms",
+      "dial tcp carts-db:5432: connect: connection refused"
+    ],
+    "carts-db": [
+      "2026-10-29T21:00:00.000+0800 E STORAGE [initandlisten] WiredTiger error (28) [1698555600:1][12345:0x7f0a], __posix_open_file, 820: /data/db/WiredTiger.wt: handle-open: open: No space left on device",
+      "2026-10-29T21:00:00.001+0800 F ASSERT [initandlisten] Fatal assertion 28579:28 No space left on device"
+    ]
+  },
+  "log_summary": "carts-db 容器已退出；carts 因连接数据库被拒返回 500"
+}

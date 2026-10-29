@@ -1,0 +1,84 @@
+{
+  "synthetic_fixture": true,
+  "root_cause": "carts-db",
+  "confidence": 0.95,
+  "diagnosis_summary": "carts-db（MongoDB）容器因磁盘写满退出，carts 连接数据库被拒后返回 500",
+  "findings": [
+    {
+      "id": "F1",
+      "claim": "carts-db 容器处于 exited 状态",
+      "support_evidence_refs": ["E2"],
+      "confidence": 0.95
+    },
+    {
+      "id": "F2",
+      "claim": "carts 日志出现 connection refused，指向 carts-db",
+      "support_evidence_refs": ["E5"],
+      "confidence": 0.9
+    }
+  ],
+  "unverified": ["磁盘空间是否已清理：fixture 不含实时文件系统数据"],
+  "remediation": {
+    "requires_approval": true,
+    "risk": "medium",
+    "steps": [
+      {
+        "id": "S1",
+        "title": "恢复 carts-db 容器",
+        "action": "清理磁盘后重启 carts-db 容器",
+        "command": "docker restart carts-db",
+        "why": "容器已退出，carts 无法建立数据库连接",
+        "expected": "carts-db 状态变为 running，/cart 恢复 200",
+        "rollback": "若重启后仍失败，保留退出日志并回滚到上一镜像版本",
+        "risk": "medium"
+      }
+    ],
+    "approval_items": [
+      {
+        "id": "A1",
+        "step_ref": "S1",
+        "command": "docker restart carts-db",
+        "impact": "购物车读写短暂不可用（约 30 秒）",
+        "precondition": "确认磁盘空间已释放",
+        "rollback": "保留容器与镜像，失败时回滚上一版本",
+        "residual_risk": "重启后仍因磁盘写满退出",
+        "risk": "medium"
+      }
+    ],
+    "followups": [
+      {
+        "id": "FU1",
+        "title": "增加磁盘水位监控",
+        "action": "为 carts-db 所在盘配置 80% 告警",
+        "why": "避免同类故障再次发生",
+        "risk": "low",
+        "blocking": false
+      }
+    ],
+    "excluded_actions": [
+      {
+        "id": "X1",
+        "action": "自动删除 /data/db 下的 WiredTiger 数据文件或 journal 以释放空间",
+        "reason": "可能破坏 MongoDB 数据一致性与副本集状态，必须先备份并由人工确认，禁止自动执行"
+      }
+    ]
+  },
+  "verification": {
+    "checks": [
+      {
+        "id": "V1",
+        "what": "/cart 返回码",
+        "expected": "200",
+        "actual": "200",
+        "passed": true
+      },
+      {
+        "id": "V2",
+        "what": "carts-db 容器状态",
+        "expected": "running",
+        "actual": "running",
+        "passed": true
+      }
+    ]
+  }
+}

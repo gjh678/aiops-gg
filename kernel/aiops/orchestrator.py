@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Protocol
 
@@ -188,7 +188,12 @@ class Orchestrator:
         if not approved_by or not verification:
             raise ValueError("approval 与 verification 均为必需输入")
 
-        case.approval = {"approved": True, "approved_by": approved_by, "note": note}
+        case.approval = {
+            "approved": True,
+            "approved_by": approved_by,
+            "at": datetime.now(timezone.utc).astimezone().isoformat(),
+            "note": note,
+        }
         case.verification = dict(verification)
         case.status = TeamStatus.CLOSING
 

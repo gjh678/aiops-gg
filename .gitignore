@@ -26,3 +26,6 @@ evidence/private-raw/
 # 运维连接配置：真实文件只在本机，公开版本为 ssh_config.example
 ops/ssh_config
 ops/ssh_config.local
+
+# 本地离线演示工单：每次运行动态生成，不入库
+ops/tickets/local-demo-*/

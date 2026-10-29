@@ -1,0 +1,9 @@
+{
+  "synthetic_fixture": true,
+  "alert_id": "A-carts-db-500",
+  "text": "告警：/cart 接口 5 分钟错误率 100%，全部返回 500",
+  "source": "fixture",
+  "received_at": "2026-10-29T21:00:00+08:00",
+  "priority": "P1",
+  "affected_services": ["carts", "carts-db"]
+}
