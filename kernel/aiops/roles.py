@@ -43,7 +43,9 @@ ROLE_LABELS = {
 }
 
 # 只读取证工具。只有诊断岗持有；调度岗与处置岗一律不给远程运维工具。
-READ_ONLY_TOOLS = ("query_prometheus", "docker_ps", "read_logs", "curl_endpoint")
+READ_ONLY_TOOLS = (
+    "query_prometheus", "docker_ps", "read_logs", "curl_endpoint", "search_knowledge",
+)
 
 
 def _iso_now() -> str:

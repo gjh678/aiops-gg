@@ -16,6 +16,7 @@
 | 单 Agent 真实诊断 | 已对同一个 `carts-db` 案例跑通两次 |
 | 三岗协同（P0/P1/P2/P2.5） | 契约、编排、离线 fixture 演示、单文件 HTML 复盘页均已完成 |
 | Kernel 岗位执行（P3-local） | 三岗可改由自研 ReAct 内核执行，含岗位提示词与工具白名单；真实服务器工具仍未接入 |
+| 本地 RAG（MVP） | Markdown 切块 + BM25 + hashing 向量 + RRF + 简单 rerank，带引用；已封装为只读工具 `search_knowledge` 并经 MCP 暴露，不接 LLM/网络，生产向量后端未接入 |
 | Alloy/Loki、cAdvisor、Alertmanager | 尚未完成 |
 | RAG、评测 harness、影子模式 | 尚未完成 |
 
@@ -48,6 +49,15 @@ python <仓库根>/kernel/team_demo.py --approve
 产物写入 `<仓库根>/ops/tickets/local-demo-<timestamp>/`，包含
 `index.html`、`ticket.json`、`team_trace.json`、`01-05` Markdown。
 所有输出都会标注“离线 fixture 演示，不是真实线上诊断”。
+
+本地知识库检索同样离线，可从任意 cwd 运行：
+
+```bash
+python <仓库根>/kernel/rag_demo.py --query "上次 carts-db 怎么处理" --top-k 3
+```
+
+检索使用 BM25 + hashing 向量 + RRF 的**本地混合检索 MVP**；其中 hashing
+embedder 仅用于离线测试，不是语义模型，生产向量后端待接入。
 
 真实诊断还需要设置 `DEEPSEEK_API_KEY`，并建立到被观测系统的 SSH/监控链路。
 
@@ -82,6 +92,6 @@ python <仓库根>/kernel/team_demo.py --approve
 - 服务器相关：真实 SSH / 监控链路与故障注入环境（P4）
 - 统一观测 API 与 Loki/Alloy 日志链路
 - 自动故障场景库与批量回放
-- RAG、知识引用和技能沉淀
+- RAG 生产向量后端、把召回引用接入诊断岗、技能沉淀
 - 评测 harness、RCAEval 回放与三组对照实验
 - 可部署版本、持续巡检与在线前端服务（当前只有本地单文件 HTML）

@@ -39,6 +39,17 @@ from aiops.orchestrator import (                       # noqa: E402
     RoleRequest,
     TeamStatus,
 )
+from aiops.rag import (                                # noqa: E402
+    Chunk,
+    HashingEmbedder,
+    Hit,
+    HybridRetriever,
+    KeywordOverlapReranker,
+    VectorIndex,
+    chunk_markdown,
+    format_hit,
+    rrf_fuse,
+)
 from aiops.roles import (                              # noqa: E402
     READ_ONLY_TOOLS,
     Handoff,
@@ -57,6 +68,7 @@ from aiops.tools import (                              # noqa: E402
     Tool,
     ToolExecutionError,
     ToolRegistry,
+    build_ops_tools,
 )
 from pydantic import BaseModel                         # noqa: E402
 
@@ -394,8 +406,9 @@ async def t_mcp_stdio(tmp: str) -> None:
                       all(t.annotations and t.annotations.readOnlyHint for t in listed.tools),
                       str([(t.name, t.annotations) for t in listed.tools]))
                 check(
-                    "T8 external client sees four read-only tools",
-                    names == {"query_prometheus", "docker_ps", "read_logs", "curl_endpoint"},
+                    "T8 external client sees five read-only tools",
+                    names == {"query_prometheus", "docker_ps", "read_logs",
+                              "curl_endpoint", "search_knowledge"},
                     str(sorted(names)),
                 )
                 check("T8 write tool is not exposed", "docker_restart" not in names)
@@ -422,6 +435,21 @@ async def t_mcp_stdio(tmp: str) -> None:
                 check("T8 MCP malformed args rejected",
                       rejected.isError and "参数校验失败" in rejected_text,
                       rejected_text[:300])
+
+                knowledge = await session.call_tool(
+                    "search_knowledge",
+                    {"query": "上次 carts-db 怎么处理", "top_k": 2},
+                )
+                knowledge_text = "\n".join(
+                    c.text for c in knowledge.content
+                    if getattr(c, "type", "") == "text"
+                )
+                knowledge_payload = json.loads(knowledge_text)
+                check("T8 MCP search_knowledge returns cited cases",
+                      not knowledge.isError
+                      and knowledge_payload[0]["doc_id"] == "T20260927-001"
+                      and "citation" in knowledge_payload[0],
+                      knowledge_text[:300])
     finally:
         httpd.shutdown()
         httpd.server_close()
@@ -490,7 +518,7 @@ async def t_mcp_streamable_http(tmp: str) -> None:
             async with ClientSession(read, write) as session:
                 await session.initialize()
                 listed = await session.list_tools()
-                check("T9 HTTP client discovers tools", len(listed.tools) == 4,
+                check("T9 HTTP client discovers tools", len(listed.tools) == 5,
                       str(len(listed.tools)))
                 result = await session.call_tool("query_prometheus", {"query": "up"})
                 text = "\n".join(
@@ -525,7 +553,7 @@ async def t_role_contract(tmp: str) -> None:
 
     diag = default_spec(Role.DIAGNOSIS)
     check("P0 diagnosis spec is read-only",
-          set(diag.tools) == {"query_prometheus", "docker_ps", "read_logs", "curl_endpoint"}
+          set(diag.tools) == set(READ_ONLY_TOOLS)
           and "docker_restart" not in diag.tools, str(diag.tools))
     check("P0 remediation spec holds no tools", default_spec(Role.REMEDIATION).tools == (),
           str(default_spec(Role.REMEDIATION).tools))
@@ -1377,6 +1405,188 @@ async def t_orchestrator_kernel_e2e(tmp: str) -> None:
     check("P3 e2e runner uses role prompts", llm.calls == 4, str(llm.calls))
 
 
+# ---------------- RAG MVP ----------------
+
+KB_ROOT = KERNEL_ROOT.parent / "ops" / "kb"
+
+
+def sample_chunks() -> list[Chunk]:
+    return [
+        Chunk("D1#0", "D1", "D1", "故障", "carts-db 容器被停止", "kb/D1.md", 0),
+        Chunk("D1#1", "D1", "D1", "处置", "重启 carts-db 容器", "kb/D1.md", 1),
+        Chunk("D2#0", "D2", "D2", "其他", "订单服务超时", "kb/D2.md", 0),
+    ]
+
+
+async def t_rag_chunking(tmp: str) -> None:
+    """切块保留 doc_id / title / section / source_path。"""
+    md = (
+        "# 标题A\n\n导语段\n\n## 一、故障\n\n段落一\n\n"
+        "### 子节\n\n段落二\n\n---\n\n## 二、处置\n\n段落三\n"
+    )
+    chunks = chunk_markdown(md, doc_id="D1", source_path="kb/D1.md")
+    check("RAG chunker splits paragraphs", len(chunks) == 4,
+          str([c.text for c in chunks]))
+    check("RAG chunk metadata",
+          all(c.doc_id == "D1" and c.title == "标题A"
+              and c.source_path == "kb/D1.md" for c in chunks),
+          str(chunks[0]))
+    check("RAG chunk sections follow headings",
+          [c.section for c in chunks] == ["标题A", "一、故障", "子节", "二、处置"],
+          str([c.section for c in chunks]))
+    check("RAG chunk ordinals are stable",
+          [c.ordinal for c in chunks] == [0, 1, 2, 3], str([c.ordinal for c in chunks]))
+
+
+async def t_rag_bm25(tmp: str) -> None:
+    """BM25 命中真实知识库；查询「上次 carts-db 怎么处理」召回 T20260927-001。"""
+    retriever = HybridRetriever.from_dir(KB_ROOT)
+    hits = retriever.search("上次 carts-db 怎么处理", top_k=3)
+    check("RAG recall returns hits", bool(hits), "no hits")
+    check("RAG recall finds T20260927-001",
+          hits[0].chunk.doc_id == "T20260927-001",
+          str([h.chunk.doc_id for h in hits]))
+    check("RAG BM25 scores present",
+          all(h.bm25_score is not None and h.bm25_score > 0 for h in hits),
+          str([h.bm25_score for h in hits]))
+
+
+async def t_rag_vector(tmp: str) -> None:
+    """向量通路可用且确定；hashing embedder 明确只用于离线测试。"""
+    chunks = sample_chunks()
+    index = VectorIndex(chunks, HashingEmbedder())
+    hits = index.search("carts-db 停止", top_k=2)
+    check("RAG vector path returns scored hits",
+          bool(hits) and all(h.vector_score is not None and h.vector_score > 0
+                             for h in hits),
+          str([h.vector_score for h in hits]))
+    first = HashingEmbedder().embed(["carts-db 停止"])[0]
+    second = HashingEmbedder().embed(["carts-db 停止"])[0]
+    check("RAG hashing embedder is deterministic", first == second, "diff")
+    check("RAG hashing embedder is test-only",
+          HashingEmbedder.name == "hashing-test-only", HashingEmbedder.name)
+
+
+async def t_rag_rrf(tmp: str) -> None:
+    """RRF 融合两个排序，按 chunk id 去重并保留两路分数。"""
+    chunks = sample_chunks()
+    first = [Hit(chunks[0], 1.0, bm25_score=1.0), Hit(chunks[1], 0.5, bm25_score=0.5)]
+    second = [Hit(chunks[1], 0.9, vector_score=0.9),
+              Hit(chunks[2], 0.8, vector_score=0.8)]
+    fused = rrf_fuse([first, second])
+    check("RAG RRF dedupes and orders",
+          [h.chunk.id for h in fused] == ["D1#1", "D1#0", "D2#0"],
+          str([h.chunk.id for h in fused]))
+    top = fused[0]
+    check("RAG RRF keeps both component scores",
+          top.bm25_score == 0.5 and top.vector_score == 0.9,
+          f"{top.bm25_score}/{top.vector_score}")
+    check("RAG RRF score is rank based",
+          abs(top.rrf_score - (1 / 61 + 1 / 62)) < 1e-9, str(top.rrf_score))
+
+
+async def t_rag_citations(tmp: str) -> None:
+    """引用包含工单号、章节与来源路径。"""
+    hit = HybridRetriever.from_dir(KB_ROOT).search("carts-db 容器停止", top_k=1)[0]
+    text = format_hit(hit)
+    check("RAG citation has ticket and section",
+          hit.citation.startswith("[T20260927-001 §") and hit.chunk.section in text,
+          hit.citation)
+    check("RAG citation carries source path",
+          str(KB_ROOT / "T20260927-001.md") in text, text[:200])
+    check("RAG citation carries fused score", "rrf=" in text and "bm25=" in text,
+          text[:200])
+
+
+async def t_rag_rerank_regression(tmp: str) -> None:
+    """rerank 不得把 /orders 后续建议排第一，top-3 须含时间线/根因/恢复类章节。"""
+    hits = HybridRetriever.from_dir(KB_ROOT).search("上次 carts-db 怎么处理", top_k=3)
+    check("RAG rerank rejects /orders follow-up as top-1",
+          "/orders" not in hits[0].chunk.section,
+          hits[0].chunk.section)
+    check("RAG rerank top-3 covers operation context",
+          any(
+              "时间线" in h.chunk.section
+              or "根因" in h.chunk.text
+              or "恢复" in h.chunk.text
+              or "处置" in h.chunk.section
+              for h in hits
+          ),
+          str([h.chunk.section for h in hits]))
+
+
+async def t_search_knowledge_tool(tmp: str) -> None:
+    """search_knowledge 工具：召回、字段、空结果与参数校验。"""
+    settings = Settings()
+    settings.data_dir = f"{tmp}/kb-tool"
+    registry = ToolRegistry(
+        build_ops_tools(settings), max_retries=0, default_timeout_s=10,
+    )
+    knowledge = registry.get("search_knowledge")
+    check("RAG tool is read-only and idempotent",
+          knowledge is not None and knowledge.risk is Risk.READONLY
+          and knowledge.idempotent, str(knowledge))
+
+    result = await registry.call(
+        "search_knowledge", {"query": "上次 carts-db 怎么处理", "top_k": 3})
+    payload = json.loads(result.content)
+    check("RAG tool returns cited results",
+          result.ok and payload and payload[0]["doc_id"] == "T20260927-001",
+          result.content[:300])
+    required = {"doc_id", "title", "section", "score", "source", "excerpt", "citation"}
+    check("RAG tool result fields complete",
+          required <= set(payload[0]), str(sorted(payload[0])))
+    check("RAG tool citation is traceable",
+          payload[0]["citation"].startswith("[T20260927-001 §")
+          and payload[0]["source"].endswith("T20260927-001.md"),
+          payload[0]["citation"])
+
+    empty = await registry.call(
+        "search_knowledge", {"query": "zzzzqqqq", "top_k": 3})
+    check("RAG tool empty result is []", empty.ok and json.loads(empty.content) == [],
+          empty.content[:200])
+
+    rejected = []
+    for args in ({"query": "x", "top_k": 0}, {"query": ""},
+                 {"query": "x", "top_k": 21}):
+        bad = await registry.call("search_knowledge", args)
+        rejected.append(not bad.ok and bad.error in ("invalid_arguments", "bad_json_arguments"))
+    check("RAG tool validates params", all(rejected), str(rejected))
+
+
+async def t_rag_edges(tmp: str) -> None:
+    """空索引返回空列表；空查询与非法 top_k 直接报错。"""
+    empty = HybridRetriever(
+        [], embedder=HashingEmbedder(), reranker=KeywordOverlapReranker())
+    check("RAG empty index returns no hits", empty.search("carts-db") == [], "hits")
+    errors = []
+    retriever = HybridRetriever.from_dir(KB_ROOT)
+    for kwargs in ({"query": "  "}, {"query": "carts", "top_k": 0}):
+        try:
+            retriever.search(**kwargs)
+        except ValueError:
+            errors.append(True)
+    check("RAG rejects empty query and invalid top_k", errors == [True, True], str(errors))
+
+
+async def t_rag_cli(tmp: str) -> None:
+    """CLI 从任意 cwd 检索 ops/kb，输出工单号与引用。"""
+    elsewhere = Path(tmp) / "rag-cwd"
+    elsewhere.mkdir()
+    proc = subprocess.run(
+        [sys.executable, str(KERNEL_ROOT / "rag_demo.py"), "--kb", str(KB_ROOT),
+         "--query", "上次 carts-db 怎么处理", "--top-k", "2"],
+        cwd=elsewhere, capture_output=True, text=True, encoding="utf-8", timeout=120,
+    )
+    check("RAG CLI runs from foreign cwd", proc.returncode == 0,
+          (proc.stderr or proc.stdout)[-300:])
+    check("RAG CLI recalls ticket and shows citation",
+          "T20260927-001" in proc.stdout and "rrf=" in proc.stdout,
+          proc.stdout[:300])
+    check("RAG CLI labels test embedder",
+          "hashing embedder" in proc.stdout, proc.stdout[:200])
+
+
 # ---------------- 运行 ----------------
 
 async def main() -> int:
@@ -1396,7 +1606,10 @@ async def main() -> int:
                    t_kernel_runner_payloads, t_kernel_runner_fenced,
                    t_kernel_runner_invalid, t_kernel_runner_tool_permissions,
                    t_kernel_runner_requires_tools, t_kernel_render_task_normalized,
-                   t_orchestrator_kernel_e2e):
+                   t_orchestrator_kernel_e2e,
+                   t_rag_chunking, t_rag_bm25, t_rag_vector,
+                   t_rag_rrf, t_rag_citations, t_rag_rerank_regression,
+                   t_search_knowledge_tool, t_rag_edges, t_rag_cli):
             try:
                 await fn(tmp)
             except Exception as e:  # noqa: BLE001

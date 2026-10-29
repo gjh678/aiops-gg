@@ -8,8 +8,11 @@
 | `docker_ps` | 只读 | 查看容器状态 |
 | `read_logs` | 只读 | 读取容器最近日志 |
 | `curl_endpoint` | 只读 | 探测 HTTP 状态码 |
+| `search_knowledge` | 只读 | 检索本地历史工单知识库（BM25 + hashing 向量 + RRF，带引用） |
 
 `docker_restart` 故意不暴露。MCP 客户端只能取证，不能借协议绕过写操作审批。
+`search_knowledge` 只读 `<repo>/ops/kb` 本地文件，不联网；当前使用的是本地混合检索
+MVP，hashing embedder 仅测试用，生产语义 embedding 尚待接入。
 
 ## 本机 stdio
 

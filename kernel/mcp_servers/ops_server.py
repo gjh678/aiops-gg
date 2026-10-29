@@ -40,6 +40,7 @@ EXPOSED_TOOLS = (
     "docker_ps",
     "read_logs",
     "curl_endpoint",
+    "search_knowledge",
 )
 
 
@@ -125,6 +126,15 @@ def build_server(
     async def curl_endpoint(path: str) -> str:
         """探测接口状态码。"""
         return await invoke("curl_endpoint", {"path": path})
+
+    @mcp.tool(
+        name="search_knowledge",
+        description="检索本地历史工单知识库，返回带引用的相似案例。",
+        annotations=READ_ONLY,
+    )
+    async def search_knowledge(query: str, top_k: int = 5) -> str:
+        """检索本地知识库。"""
+        return await invoke("search_knowledge", {"query": query, "top_k": top_k})
 
     return mcp
 

@@ -9,16 +9,21 @@
 """
 from __future__ import annotations
 
+import json
 import shlex
 import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 from pydantic import BaseModel, Field
 
 from ..config import Settings
+from ..rag import HybridRetriever
 from .registry import RetryableToolError, Risk, Tool, ToolExecutionError
+
+KB_ROOT = Path(__file__).resolve().parents[3] / "ops" / "kb"
 
 
 # ---------------- 连接层 ----------------
@@ -84,6 +89,11 @@ class Endpoint(BaseModel):
     )
 
 
+class KnowledgeQuery(BaseModel):
+    query: str = Field(..., min_length=1, max_length=500, description="检索问题")
+    top_k: int = Field(5, ge=1, le=20, description="返回条数")
+
+
 class NoArgs(BaseModel):
     pass
 
@@ -116,6 +126,24 @@ def build_ops_tools(settings: Settings) -> list[Tool]:
     def curl_endpoint(path: str) -> str:
         url = shlex.quote(f"http://localhost{path}")
         return _ssh(f'curl -s -o /dev/null -w "%{{http_code}}" {url}')
+
+    def search_knowledge(query: str, top_k: int = 5) -> str:
+        if not KB_ROOT.is_dir():
+            raise ToolExecutionError(f"知识库目录不存在: {KB_ROOT}")
+        hits = HybridRetriever.from_dir(KB_ROOT).search(query, top_k=top_k)
+        results = [
+            {
+                "doc_id": hit.chunk.doc_id,
+                "title": hit.chunk.title,
+                "section": hit.chunk.section,
+                "score": round(hit.score, 6),
+                "source": hit.chunk.source_path,
+                "excerpt": " ".join(hit.chunk.text.split())[:200],
+                "citation": hit.citation,
+            }
+            for hit in hits
+        ]
+        return json.dumps(results, ensure_ascii=False)
 
     def docker_restart(container: str) -> str:
         return _ssh(f"docker restart {shlex.quote(container)}")
@@ -158,6 +186,16 @@ def build_ops_tools(settings: Settings) -> list[Tool]:
             fn=curl_endpoint,
             risk=Risk.READONLY,
             tags=["symptom"],
+            idempotent=True,
+            timeout_s=settings.tool_timeout_s,
+        ),
+        Tool(
+            name="search_knowledge",
+            description="检索本地历史工单知识库，返回带引用的相似案例。排查前先查是否有同类处置经验。",
+            params=KnowledgeQuery,
+            fn=search_knowledge,
+            risk=Risk.READONLY,
+            tags=["knowledge"],
             idempotent=True,
             timeout_s=settings.tool_timeout_s,
         ),
