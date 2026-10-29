@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import html
 import json
 from datetime import datetime
 from pathlib import Path
@@ -62,6 +63,13 @@ def write_case(
         "disclaimer": DISCLAIMER,
         "case": case.to_dict(),
     }))
+
+    artifacts = [
+        n for n in ("ticket.json", "team_trace.json", "01-dispatch.md",
+                    "02-diagnosis.md", "03-remediation.md", "04-approval.md", "05-report.md")
+        if n in written
+    ]
+    put("index.html", _index_html(case, fixture_name, artifacts))
     return written
 
 
@@ -166,6 +174,123 @@ def _ticket(case: TeamCase, fixture_name: str, alert_meta: dict) -> dict:
         "disclaimer": DISCLAIMER,
         "intake_summary": intake.get("summary", ""),
     }
+
+
+# ---------------- 单文件 HTML ----------------
+
+def _index_html(case: TeamCase, fixture_name: str, artifacts: list[str]) -> str:
+    """生成单文件 index.html；所有动态文本都经过 html.escape。"""
+    e = html.escape
+    fixture = fixture_name or str(_intake_payload(case).get("fixture", ""))
+    diag = case.diagnosis
+    plan = case.remediation
+
+    timeline = [
+        f"<li><strong>{e(ROLE_LABELS[run.role])}"
+        + (f" · {e(run.phase.value)}" if run.phase else "")
+        + f"</strong> <code>{e(run.run_id)}</code> · {'成功' if run.ok else '失败'}"
+        + (f" · {e(run.summary)}" if run.summary else "")
+        + "</li>"
+        for run in case.role_runs
+    ] or ["<li>（暂无岗位运行）</li>"]
+    handoffs = "".join(
+        f"<li>{e(h.id)}：{e(ROLE_LABELS[h.from_role])} → {e(ROLE_LABELS[h.to_role])} · "
+        f"{e(h.instruction)} · <code>{e(h.artifact_ref or '')}</code></li>"
+        for h in case.handoffs
+    ) or "<li>（暂无交接）</li>"
+    findings = "".join(
+        f"<li>{e(str(f.get('id')))}：{e(str(f.get('claim')))}（证据 "
+        f"{e(', '.join(f.get('support_evidence_refs', [])))}，"
+        f"置信度 {e(str(f.get('confidence')))}）</li>"
+        for f in diag.get("findings", [])
+    ) or "<li>（无）</li>"
+    evidence_rows = "".join(
+        f"<tr><td>{e(str(item.get('id')))}</td><td>{e(str(item.get('tool')))}</td>"
+        f"<td>{e(str(item.get('summary')))}</td>"
+        f"<td><code>{e(str(item.get('raw_ref')))}</code></td></tr>"
+        for item in diag.get("evidence", [])
+    ) or '<tr><td colspan="4">（无）</td></tr>'
+    step_rows = "".join(
+        f"<tr><td>{e(str(s.get('id')))}</td><td>{e(str(s.get('title')))}</td>"
+        f"<td><code>{e(str(s.get('command')))}</code></td>"
+        f"<td>{e(str(s.get('risk')))}</td></tr>"
+        for s in plan.get("steps", [])
+    ) or '<tr><td colspan="4">（无）</td></tr>'
+    if case.approval:
+        approval_html = (
+            f'<p class="ok">审批：{e(str(case.approval.get("approved_by")))} · '
+            f'{"同意" if case.approval.get("approved") else "未批准"} · '
+            f'{e(str(case.approval.get("at") or "时间未记录"))}</p>'
+        )
+    else:
+        approval_html = '<p class="warn">尚未审批：处置方案仅生成，未执行任何命令。</p>'
+    checks = "".join(
+        f"<tr><td>{e(str(c.get('id')))}</td><td>{e(str(c.get('what')))}</td>"
+        f"<td>{e(str(c.get('expected')))}</td><td>{e(str(c.get('actual')))}</td>"
+        f"<td>{'通过' if c.get('passed') else '未通过'}</td></tr>"
+        for c in case.verification.get("checks", [])
+    ) or '<tr><td colspan="5">（尚无验证结果）</td></tr>'
+    links = "".join(f'<li><a href="{e(n)}">{e(n)}</a></li>' for n in artifacts) or "<li>（无）</li>"
+
+    return f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>离线 fixture 演示 · {e(case.case_id)}</title>
+<style>
+body{{font-family:system-ui,"Microsoft YaHei",sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;line-height:1.6;color:#222}}
+.banner{{background:#fff3cd;border:1px solid #e0b400;padding:.75rem 1rem;border-radius:6px;font-weight:600}}
+.warn{{color:#8a4b00}} .ok{{color:#1a5e20}}
+table{{border-collapse:collapse;width:100%;margin:.5rem 0}}
+th,td{{border:1px solid #ccc;padding:.4rem .6rem;text-align:left;vertical-align:top}}
+code{{background:#f2f2f2;padding:.1rem .25rem;border-radius:3px;word-break:break-all}}
+</style>
+</head>
+<body>
+<h1>离线 fixture 演示：{e(case.case_id)}</h1>
+<p class="banner">{e(DISCLAIMER)}（fixture: {e(fixture)}，synthetic_fixture=true）</p>
+<p><strong>告警：</strong>{e(case.alert)}<br>
+<strong>状态：</strong>{e(case.status.value)} · <strong>优先级：</strong>{e(case.priority or "未定")} ·
+<strong>受影响服务：</strong>{e("、".join(case.affected_services) or "无")}</p>
+
+<h2>三岗时间线</h2>
+<ol>{"".join(timeline)}</ol>
+<h3>岗位交接</h3>
+<ul>{handoffs}</ul>
+
+<h2>根因</h2>
+<p><strong>{e(str(diag.get("root_cause") or "未得出"))}</strong>
+（置信度 {e(str(diag.get("confidence") or "—"))}）</p>
+<p>{e(str(diag.get("summary") or ""))}</p>
+<ul>{findings}</ul>
+
+<h2>证据表</h2>
+<table>
+<thead><tr><th>编号</th><th>工具</th><th>摘要</th><th>原始引用</th></tr></thead>
+<tbody>{evidence_rows}</tbody>
+</table>
+
+<h2>处置与审批</h2>
+<p class="warn">处置方案只生成审批请求，未执行任何命令。</p>
+<table>
+<thead><tr><th>编号</th><th>步骤</th><th>拟执行命令</th><th>风险</th></tr></thead>
+<tbody>{step_rows}</tbody>
+</table>
+{approval_html}
+
+<h2>验证</h2>
+<table>
+<thead><tr><th>编号</th><th>验证项</th><th>期望</th><th>实际</th><th>结果</th></tr></thead>
+<tbody>{checks}</tbody>
+</table>
+
+<h2>产物链接</h2>
+<ul>{links}</ul>
+
+<footer><p>{e(DISCLAIMER)}。本页由 ticket_store 本地生成，不依赖任何前端服务。</p></footer>
+</body>
+</html>
+"""
 
 
 # ---------------- Markdown ----------------

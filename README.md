@@ -14,9 +14,12 @@
 | 自研 ReAct 内核 | 已实现最小可用版本 |
 | 工具风险闸门、并发、重试、MCP | 已实现并通过测试 |
 | 单 Agent 真实诊断 | 已对同一个 `carts-db` 案例跑通两次 |
-| 三岗协同 | 设计已确定，代码尚未完成；现有代码仍是五岗旧版 |
+| 三岗协同（P0/P1/P2/P2.5） | 契约、编排、离线 fixture 演示、单文件 HTML 复盘页均已完成 |
 | Alloy/Loki、cAdvisor、Alertmanager | 尚未完成 |
 | RAG、评测 harness、影子模式 | 尚未完成 |
+
+> 当前三岗演示使用 `kernel/fixtures/carts-db-500/` 的**离线 fixture**，
+> 不代表真实线上诊断；真实 Prometheus/Docker/日志/SSH 接入仍属 P3/P4。
 
 当前最权威的项目文字基线见 [文档导航](docs/README.md)。
 最近一次阶段验收见 [验收报告 v0](docs/reports/验收报告-v0.md)。
@@ -29,6 +32,20 @@
 .\.venv\Scripts\python.exe kernel\tests\run_tests.py
 .\.venv\Scripts\python.exe kernel\demo.py --check
 ```
+
+离线三岗演示不需要任何服务器、模型或网络，可从**任意 cwd** 用绝对路径运行：
+
+```bash
+# <仓库根> 换成实际路径；默认停在 awaiting_approval 并写出工单
+python <仓库根>/kernel/team_demo.py
+
+# 模拟人工审批 + 验证，随后 closure，并生成 index.html
+python <仓库根>/kernel/team_demo.py --approve
+```
+
+产物写入 `<仓库根>/ops/tickets/local-demo-<timestamp>/`，包含
+`index.html`、`ticket.json`、`team_trace.json`、`01-05` Markdown。
+所有输出都会标注“离线 fixture 演示，不是真实线上诊断”。
 
 真实诊断还需要设置 `DEEPSEEK_API_KEY`，并建立到被观测系统的 SSH/监控链路。
 
@@ -59,9 +76,10 @@
 
 ## 尚未完成
 
-- 三岗统一编排及其岗位级 trace
+- 服务器相关：真实 Prometheus / Docker / 日志只读工具接入（P3）
+- 服务器相关：真实 SSH / 监控链路与故障注入环境（P4）
 - 统一观测 API 与 Loki/Alloy 日志链路
 - 自动故障场景库与批量回放
 - RAG、知识引用和技能沉淀
 - 评测 harness、RCAEval 回放与三组对照实验
-- 可部署版本、持续巡检和演示界面
+- 可部署版本、持续巡检与在线前端服务（当前只有本地单文件 HTML）

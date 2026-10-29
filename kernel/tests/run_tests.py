@@ -990,7 +990,7 @@ async def t_demo_default(tmp: str) -> None:
 
     write_case(case, out, fixture_name="carts-db-500", alert_meta=runner.alert)
     for name in ("01-dispatch.md", "02-diagnosis.md", "03-remediation.md",
-                 "ticket.json", "team_trace.json"):
+                 "ticket.json", "team_trace.json", "index.html"):
         check(f"P2 default writes {name}", (out / name).is_file())
     check("P2 default omits approval and report",
           not (out / "04-approval.md").exists() and not (out / "05-report.md").exists())
@@ -1016,6 +1016,19 @@ async def t_demo_default(tmp: str) -> None:
     check("P2 team trace records case and fixture",
           trace["case"]["status"] == "awaiting_approval"
           and trace["fixture"] == "carts-db-500", str(trace["case"]["status"]))
+
+    page = (out / "index.html").read_text(encoding="utf-8")
+    check("P2.5 index.html generated with disclaimer",
+          "离线 fixture 演示" in page and DISCLAIMER in page, page[:120])
+    check("P2.5 index.html shows fixture and root cause",
+          "carts-db-500" in page and "carts-db" in page
+          and "synthetic_fixture=true" in page, "")
+    check("P2.5 index.html has timeline, evidence and artifacts",
+          "三岗时间线" in page and "E1" in page
+          and "fixture://telemetry.json" in page
+          and 'href="01-dispatch.md"' in page and 'href="ticket.json"' in page, "")
+    check("P2.5 index.html links only existing artifacts",
+          "04-approval.md" not in page and "05-report.md" not in page, "")
 
 
 async def t_demo_approve(tmp: str) -> None:
@@ -1053,6 +1066,31 @@ async def t_demo_approve(tmp: str) -> None:
           ticket["action_plan"]["approval"]["at"] == case.approval["at"]
           and ticket["action_plan"]["approval"]["at"] != verification["verified_at"],
           f"{ticket['action_plan']['approval']['at']}/{case.approval['at']}/{verification['verified_at']}")
+
+    page = (out / "index.html").read_text(encoding="utf-8")
+    check("P2.5 approved index links approval and report",
+          'href="04-approval.md"' in page and 'href="05-report.md"' in page, "")
+    check("P2.5 approved index shows approver and verification",
+          "测试审批人" in page and "V1" in page and "通过" in page, "")
+
+
+async def t_demo_html_escaping(tmp: str) -> None:
+    """index.html 对告警与 findings 中的 HTML 必须转义，中文保持可读。"""
+    out = Path(tmp) / "html-escape"
+    runner = FixtureRoleRunner(CARTS_FIXTURE)
+    case = await Orchestrator(runner).start(runner.alert_text, case_id="C-html-escape")
+    case.alert = "告警 <script>alert('x')</script> & 购物车"
+    case.diagnosis["findings"] = [{
+        "id": "F1", "claim": "<img src=x onerror=alert(1)>",
+        "support_evidence_refs": ["E1"], "confidence": 0.9,
+    }]
+    write_case(case, out, fixture_name="carts-db-500", alert_meta=runner.alert)
+    page = (out / "index.html").read_text(encoding="utf-8")
+    check("P2.5 HTML escapes script tags",
+          "<script>alert" not in page and "&lt;script&gt;" in page, page[:200])
+    check("P2.5 HTML escapes fabricated tags",
+          "<img src=x" not in page and "&lt;img src=x" in page, "")
+    check("P2.5 HTML keeps chinese readable", "购物车" in page, "")
 
 
 async def t_demo_cli_paths(tmp: str) -> None:
@@ -1097,7 +1135,8 @@ async def main() -> int:
                    t_team_invalid_results, t_team_runner_failure,
                    t_team_missing_payload, t_team_handoff_order,
                    t_fixture_runner, t_demo_default,
-                   t_demo_approve, t_demo_cli_paths):
+                   t_demo_approve, t_demo_html_escaping,
+                   t_demo_cli_paths):
             try:
                 await fn(tmp)
             except Exception as e:  # noqa: BLE001

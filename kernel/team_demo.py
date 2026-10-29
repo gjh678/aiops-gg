@@ -88,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"复盘：{case.closure.get('report')}")
 
     print(f"产物目录：{out}")
-    for name in ("ticket.json", "team_trace.json", "01-dispatch.md",
+    for name in ("index.html", "ticket.json", "team_trace.json", "01-dispatch.md",
                  "02-diagnosis.md", "03-remediation.md",
                  "04-approval.md", "05-report.md"):
         if (out / name).is_file():
