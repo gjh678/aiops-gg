@@ -16,9 +16,10 @@
 | 单 Agent 真实诊断 | 已对同一个 `carts-db` 案例跑通两次 |
 | 三岗协同（P0/P1/P2/P2.5） | 契约、编排、离线 fixture 演示、单文件 HTML 复盘页均已完成 |
 | Kernel 岗位执行（P3-local） | 三岗可改由自研 ReAct 内核执行，含岗位提示词与工具白名单；真实服务器工具仍未接入 |
-| 本地 RAG（MVP） | Markdown 切块 + BM25 + hashing 向量 + RRF + 简单 rerank，带引用；已封装为只读工具 `search_knowledge` 并经 MCP 暴露，不接 LLM/网络，生产向量后端未接入 |
+| 本地 RAG（MVP） | **已完成**：Markdown 切块 + BM25 + hashing 向量 + RRF + rerank，带引用；只读工具 `search_knowledge` 已接入 MCP，不接 LLM/网络；生产向量后端未接入 |
+| 离线评测 harness | **已完成**：读取 trace 与 case manifest，输出成功率、Avg@1、步数/成本、工具失败率、护栏与 stop_reason；正式批量实验、N≥10 方差与 RCAEval 回测未完成 |
+| 影子模式 | 尚未完成 |
 | Alloy/Loki、cAdvisor、Alertmanager | 尚未完成 |
-| RAG、评测 harness、影子模式 | 尚未完成 |
 
 > 当前三岗演示使用 `kernel/fixtures/carts-db-500/` 的**离线 fixture**，
 > 不代表真实线上诊断；`KernelRoleRunner` 已能在 FakeLLM 下驱动三岗，
@@ -93,5 +94,6 @@ embedder 仅用于离线测试，不是语义模型，生产向量后端待接�
 - 统一观测 API 与 Loki/Alloy 日志链路
 - 自动故障场景库与批量回放
 - RAG 生产向量后端、把召回引用接入诊断岗、技能沉淀
-- 评测 harness、RCAEval 回放与三组对照实验
+- 评测 harness 的正式批量实验（每场景 N≥10、方差）与 RCAEval 回放/三组对照
+- 影子模式与真实人工对照记录
 - 可部署版本、持续巡检与在线前端服务（当前只有本地单文件 HTML）
