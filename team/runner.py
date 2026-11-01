@@ -143,6 +143,9 @@ class ReactRoleRunner:
             summary=str(payload.get("summary") or payload.get("report") or "")[:400],
             payload=payload,
             phase=request.phase,
+            elapsed_ms=result.elapsed_ms,
+            tokens=result.total_tokens,
+            cost_usd=result.total_cost_usd,
         )
 
     @staticmethod

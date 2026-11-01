@@ -204,6 +204,10 @@ class RoleResult:
     payload: dict = field(default_factory=dict)
     phase: RolePhase | None = None
     trace_path: str = ""
+    # 每岗的耗时/令牌/成本：答辩要回答"三岗比单岗贵多少"
+    elapsed_ms: float = 0.0
+    tokens: int = 0
+    cost_usd: float = 0.0
 
     def to_dict(self) -> dict:
         return {
@@ -217,6 +221,9 @@ class RoleResult:
             "handoffs": [h.to_dict() for h in self.handoffs],
             "payload": dict(self.payload),
             "trace_path": self.trace_path,
+            "elapsed_ms": round(self.elapsed_ms, 2),
+            "tokens": self.tokens,
+            "cost_usd": round(self.cost_usd, 8),
         }
 
 

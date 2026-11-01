@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     # 留空 = 不校验（本地开发）。部署到公网时必须设置，否则任何人都能花你的 token。
     access_token: str = ""
 
+    # ---------- 工单归档 ----------
+    tickets_dir: str = "tickets"
+
     # ---------- 可观测数据源 ----------
     prometheus_url: str = "http://127.0.0.1:9090"
     loki_url: str = "http://127.0.0.1:3100"

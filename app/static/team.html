@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>三岗协同 · AIOps</title>
+<style>
+  :root{
+    --bg:#0e1117;--panel:#161b24;--panel2:#1c2230;--line:#2a3342;
+    --text:#e6edf3;--muted:#8b98a9;--accent:#4f8cff;
+    --ok:#3fb950;--warn:#d29922;--bad:#f85149;--mono:ui-monospace,SFMono-Regular,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.6;padding:24px 18px 60px}
+  .wrap{max-width:1180px;margin:0 auto}
+  header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+  h1{font-size:19px;font-weight:600}
+  .nav{margin-left:auto}
+  .nav a{color:var(--muted);text-decoration:none;font-size:13px;margin-left:14px}
+  .nav a:hover{color:var(--accent)}
+  .badge{font-size:12px;padding:3px 11px;border-radius:999px;border:1px solid}
+  .badge.idle{color:var(--muted);background:rgba(139,152,169,.1);border-color:rgba(139,152,169,.25)}
+  .badge.run{color:var(--accent);background:rgba(79,140,255,.12);border-color:rgba(79,140,255,.35)}
+  .badge.ok{color:var(--ok);background:rgba(63,185,80,.12);border-color:rgba(63,185,80,.3)}
+  .badge.warn{color:var(--warn);background:rgba(210,153,34,.12);border-color:rgba(210,153,34,.3)}
+  .badge.bad{color:var(--bad);background:rgba(248,81,73,.12);border-color:rgba(248,81,73,.3)}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
+  textarea{width:100%;min-height:70px;background:#0b0f15;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:11px 12px;font-size:13.5px;font-family:inherit;resize:vertical}
+  textarea:focus,input:focus{outline:none;border-color:var(--accent)}
+  input{width:100%;background:#0b0f15;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:9px 12px;font-size:13.5px;font-family:inherit}
+  button{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:9px 20px;font-size:13.5px;font-weight:500;cursor:pointer}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  button.ghost{background:var(--panel2);border:1px solid var(--line);color:var(--text)}
+  .actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+  .hint{color:var(--muted);font-size:12.5px}
+  .err{color:var(--bad);font-size:13px;margin-top:10px;min-height:20px}
+  .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+  .col{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 15px;min-height:200px}
+  .col h2{font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:7px;margin-bottom:4px}
+  .col .role{font-size:11.5px;color:var(--muted);margin-bottom:11px}
+  .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+  .meta{font-family:var(--mono);font-size:11.5px;color:var(--muted);margin-bottom:8px}
+  .summary{font-size:13px;color:#c2cede;margin-bottom:8px}
+  details{border-left:2px solid var(--line);padding-left:10px;margin-top:8px}
+  summary{cursor:pointer;font-size:12px;color:var(--muted)}
+  pre{font-family:var(--mono);font-size:11.5px;color:#9fb0c5;white-space:pre-wrap;word-break:break-all;margin-top:6px;max-height:220px;overflow:auto}
+  .empty{color:var(--muted);font-size:13px;padding-top:6px}
+  .chain{margin-top:4px}
+  .hop{display:flex;gap:10px;align-items:baseline;padding:7px 0;border-bottom:1px dashed var(--line);font-size:13px}
+  .hop:last-child{border-bottom:none}
+  .hop .id{font-family:var(--mono);color:var(--accent);font-size:12px;min-width:34px}
+  .hop .route{color:var(--muted);font-size:12.5px;min-width:190px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .field{margin-bottom:10px}
+  .field label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+  .report{white-space:pre-wrap;font-size:13.5px;color:#d6e2f0}
+  @media(max-width:900px){.cols,.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>三岗协同控制台</h1>
+    <span class="badge idle" id="state">待命</span>
+    <nav class="nav">
+      <a href="/">状态总览</a>
+      <a href="/console">单岗控制台</a>
+      <a href="/viewer" target="_blank">轨迹回放</a>
+      <a href="/docs" target="_blank">API</a>
+    </nav>
+  </header>
+
+  <div class="panel">
+    <textarea id="query" placeholder="描述告警或现象，例如：catalogue 服务 P99 从 120ms 涨到 2s，同时出现 5xx 告警">当前这台主机资源疑似异常，请三岗协同诊断并给出处置方案</textarea>
+    <div class="actions">
+      <button id="runBtn" onclick="startTeam()">开始三岗诊断</button>
+      <button class="ghost" onclick="location.reload()">清空</button>
+      <span class="hint" id="hint">三岗串行调用模型 3 次，约 60–120 秒；处置方案不会自动执行</span>
+    </div>
+    <div class="err" id="err"></div>
+  </div>
+
+  <div class="cols">
+    <div class="col">
+      <h2><span class="dot" style="background:#4f8cff"></span>复盘调度岗</h2>
+      <div class="role">派单：定级、圈定受影响服务、给排查方向</div>
+      <div id="colDispatch"><div class="empty">等待派单</div></div>
+    </div>
+    <div class="col">
+      <h2><span class="dot" style="background:#d29922"></span>诊断岗</h2>
+      <div class="role">取证：Prometheus / 容器 / 进程 / 知识库</div>
+      <div id="colDiagnosis"><div class="empty">等待派单</div></div>
+    </div>
+    <div class="col">
+      <h2><span class="dot" style="background:#3fb950"></span>处置岗</h2>
+      <div class="role">方案：分级步骤 + 回滚 + 审批项（无工具）</div>
+      <div id="colRemediation"><div class="empty">等待派单</div></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="field"><label>交接链</label><div class="chain" id="chain"><div class="empty">尚未交接</div></div></div>
+  </div>
+
+  <div class="panel" id="approvePanel" style="display:none">
+    <div class="field"><label>审批人</label><input id="approver" placeholder="例如：值班长 / 张三"></div>
+    <div class="field"><label>验证结果（必填：没有验证的关单不算关单）</label><textarea id="verification" placeholder="例如：P99 已回到 130ms，5xx 降为 0，观察 10 分钟稳定"></textarea></div>
+    <div class="actions">
+      <button onclick="approveCase()">审批通过并复盘</button>
+      <span class="hint">通过后才会调用复盘岗；处置动作本身仍需你按方案人工执行</span>
+    </div>
+  </div>
+
+  <div class="panel" id="reportPanel" style="display:none">
+    <div class="field"><label>复盘报告</label><div class="report" id="report"></div></div>
+    <div class="field"><label>知识候选</label><pre id="knowledge"></pre></div>
+  </div>
+
+  <div class="hint" id="ticket"></div>
+</div>
+
+<script>
+const TOKEN_KEY = "aiops_token";
+const TOKEN = (() => {
+  const q = new URLSearchParams(location.search).get("token");
+  if (q) { try { sessionStorage.setItem(TOKEN_KEY, q); } catch(e){} return q; }
+  try { return sessionStorage.getItem(TOKEN_KEY) || ""; } catch(e){ return ""; }
+})();
+const $ = (id) => document.getElementById(id);
+let CASE = null;
+
+const ROLE_LABEL = {review_dispatch:"复盘调度岗", diagnosis:"诊断岗", remediation:"处置岗"};
+const STATUS_LABEL = {
+  intake:"派单中", diagnosing:"诊断中", remediating:"处置中",
+  awaiting_approval:"待人工审批", closing:"复盘中", closed:"已关单", aborted:"已中止"
+};
+const STATUS_CLASS = {
+  awaiting_approval:"warn", closed:"ok", aborted:"bad"
+};
+
+function esc(s){
+  return String(s === undefined || s === null ? "" : s)
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+
+async function api(path, body){
+  const headers = {"Content-Type":"application/json"};
+  if (TOKEN) headers["X-Access-Token"] = TOKEN;
+  const resp = await fetch(path, {
+    method: body ? "POST" : "GET", headers,
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (resp.status === 401 || resp.status === 403) {
+    throw new Error("访问令牌无效，请在网址后加 ?token=你的令牌");
+  }
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data.detail || ("HTTP " + resp.status));
+  return data;
+}
+
+function setState(text, cls){ const el = $("state"); el.textContent = text; el.className = "badge " + cls; }
+
+async function startTeam(){
+  const query = $("query").value.trim();
+  if (!query) { $("err").textContent = "先写一条告警或现象"; return; }
+  $("err").textContent = "";
+  $("approvePanel").style.display = "none";
+  $("reportPanel").style.display = "none";
+  $("runBtn").disabled = true;
+  setState("三岗运行中", "run");
+  const t0 = Date.now();
+  const timer = setInterval(() => {
+    $("hint").textContent = "三岗串行执行中 " + Math.floor((Date.now()-t0)/1000) + " 秒…（调度 → 诊断 → 处置）";
+  }, 1000);
+  try {
+    CASE = await api("/api/team/run", {query});
+    render(CASE);
+  } catch (e) {
+    $("err").textContent = e.message;
+    setState("失败", "bad");
+  } finally {
+    clearInterval(timer);
+    $("runBtn").disabled = false;
+  }
+}
+
+async function approveCase(){
+  if (!CASE) return;
+  const who = $("approver").value.trim();
+  const verdict = $("verification").value.trim();
+  if (!who) { $("err").textContent = "请填写审批人"; return; }
+  if (!verdict) { $("err").textContent = "请填写验证结果：没有验证的关单不算关单"; return; }
+  $("err").textContent = "";
+  setState("复盘岗运行中", "run");
+  try {
+    CASE = await api("/api/team/" + encodeURIComponent(CASE.case_id) + "/approve",
+                     {approved_by: who, verification: {result: verdict}});
+    render(CASE);
+  } catch (e) {
+    $("err").textContent = e.message;
+    setState("审批失败", "bad");
+  }
+}
+
+function roleCard(run){
+  if (!run) return '<div class="empty">本次未触发</div>';
+  const ok = run.ok ? "成功" : "失败";
+  return '<div class="meta">' + esc(ok) + " · " + Math.round(run.elapsed_ms || 0) + " ms · "
+    + (run.tokens || 0) + " tokens · $" + Number(run.cost_usd || 0).toFixed(4) + "</div>"
+    + '<div class="summary">' + esc(run.summary || "（无摘要）") + "</div>"
+    + "<details><summary>结构化产出</summary><pre>"
+    + esc(JSON.stringify(run.payload || {}, null, 2)) + "</pre></details>";
+}
+
+function render(c){
+  const runs = c.role_runs || [];
+  const pick = (role, phase) => runs.find(r => r.role === role && (r.phase || null) === phase);
+  $("colDispatch").innerHTML = roleCard(pick("review_dispatch", "intake"));
+  $("colDiagnosis").innerHTML = roleCard(pick("diagnosis", null));
+  $("colRemediation").innerHTML = roleCard(pick("remediation", null));
+
+  const hops = c.handoffs || [];
+  $("chain").innerHTML = hops.length ? hops.map(h =>
+    '<div class="hop"><span class="id">' + esc(h.id) + "</span>"
+    + '<span class="route">' + esc(ROLE_LABEL[h.from_role] || h.from_role) + " → "
+    + esc(ROLE_LABEL[h.to_role] || h.to_role) + "</span>"
+    + "<span>" + esc(h.instruction) + "</span></div>"
+  ).join("") : '<div class="empty">尚未交接</div>';
+
+  const status = c.status || "intake";
+  setState(STATUS_LABEL[status] || status, STATUS_CLASS[status] || "idle");
+  if (status === "awaiting_approval") $("approvePanel").style.display = "block";
+  else $("approvePanel").style.display = "none";
+
+  const report = (c.closure || {}).report || "";
+  if (report) {
+    $("report").textContent = report;
+    $("knowledge").textContent = JSON.stringify((c.closure || {}).knowledge_candidate || {}, null, 2);
+    $("reportPanel").style.display = "block";
+  } else {
+    $("reportPanel").style.display = "none";
+  }
+  $("ticket").textContent = c.ticket_dir ? ("工单目录：" + c.ticket_dir) : "";
+  if (c.stop_reason) $("err").textContent = "stop_reason: " + c.stop_reason;
+}
+</script>
+</body>
+</html>

@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import router
+from app.api.team_routes import router as team_router
 from app.config import get_settings
 from app.logging import get_logger, setup_logging
 
@@ -41,6 +42,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     app.include_router(router)
+    app.include_router(team_router)
 
     # 状态页由后端托管：部署到服务器后，打开一个网址就能看，不需要本地文件
     @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
@@ -50,6 +52,10 @@ def create_app() -> FastAPI:
     @app.api_route("/console", methods=["GET", "HEAD"], include_in_schema=False)
     async def console() -> FileResponse:
         return FileResponse(STATIC_DIR / "console.html")
+
+    @app.api_route("/team", methods=["GET", "HEAD"], include_in_schema=False)
+    async def team() -> FileResponse:
+        return FileResponse(STATIC_DIR / "team.html")
 
     @app.api_route("/viewer", methods=["GET", "HEAD"], include_in_schema=False)
     async def viewer() -> FileResponse:
