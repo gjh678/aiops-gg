@@ -54,6 +54,16 @@
   .field{margin-bottom:10px}
   .field label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
   .report{white-space:pre-wrap;font-size:13.5px;color:#d6e2f0}
+  .kv{font-size:12.5px;color:#c2cede;margin-bottom:6px}
+  .kv b{color:#fff;font-weight:600}
+  .kv.warn{color:var(--warn)}
+  ul.steps{list-style:none;margin:6px 0 8px}
+  ul.steps li{font-size:12.5px;color:#c2cede;padding:3px 0;border-bottom:1px dashed var(--line)}
+  ul.steps li:last-child{border-bottom:none}
+  .sid{font-family:var(--mono);color:var(--accent);font-size:11.5px;margin-right:6px}
+  .risk{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 6px;margin-left:5px}
+  .totals{display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+  .totals b{color:var(--text);font-weight:600}
   @media(max-width:900px){.cols,.two{grid-template-columns:1fr}}
 </style>
 </head>
@@ -78,6 +88,10 @@
       <span class="hint" id="hint">三岗串行调用模型 3 次，约 60–120 秒；处置方案不会自动执行</span>
     </div>
     <div class="err" id="err"></div>
+  </div>
+
+  <div class="panel" id="metaPanel" style="display:none">
+    <div class="totals" id="totals"></div>
   </div>
 
   <div class="cols">
@@ -106,12 +120,13 @@
     <div class="field"><label>审批人</label><input id="approver" placeholder="例如：值班长 / 张三"></div>
     <div class="field"><label>验证结果（必填：没有验证的关单不算关单）</label><textarea id="verification" placeholder="例如：P99 已回到 130ms，5xx 降为 0，观察 10 分钟稳定"></textarea></div>
     <div class="actions">
-      <button onclick="approveCase()">审批通过并复盘</button>
+      <button id="approveBtn" onclick="approveCase()">审批通过并复盘</button>
       <span class="hint">通过后才会调用复盘岗；处置动作本身仍需你按方案人工执行</span>
     </div>
   </div>
 
   <div class="panel" id="reportPanel" style="display:none">
+    <div class="field" id="approvalInfo" style="display:none"><label>审批记录</label><div class="report" id="approvalText"></div></div>
     <div class="field"><label>复盘报告</label><div class="report" id="report"></div></div>
     <div class="field"><label>知识候选</label><pre id="knowledge"></pre></div>
   </div>
@@ -193,6 +208,7 @@ async function approveCase(){
   if (!verdict) { $("err").textContent = "请填写验证结果：没有验证的关单不算关单"; return; }
   $("err").textContent = "";
   setState("复盘岗运行中", "run");
+  $("approveBtn").disabled = true;
   try {
     CASE = await api("/api/team/" + encodeURIComponent(CASE.case_id) + "/approve",
                      {approved_by: who, verification: {result: verdict}});
@@ -200,17 +216,35 @@ async function approveCase(){
   } catch (e) {
     $("err").textContent = e.message;
     setState("审批失败", "bad");
+  } finally {
+    $("approveBtn").disabled = false;
   }
 }
 
 function roleCard(run){
   if (!run) return '<div class="empty">本次未触发</div>';
+  const p = run.payload || {};
   const ok = run.ok ? "成功" : "失败";
-  return '<div class="meta">' + esc(ok) + " · " + Math.round(run.elapsed_ms || 0) + " ms · "
-    + (run.tokens || 0) + " tokens · $" + Number(run.cost_usd || 0).toFixed(4) + "</div>"
-    + '<div class="summary">' + esc(run.summary || "（无摘要）") + "</div>"
-    + "<details><summary>结构化产出</summary><pre>"
-    + esc(JSON.stringify(run.payload || {}, null, 2)) + "</pre></details>";
+  let html = '<div class="meta">' + esc(ok) + " · " + Math.round(run.elapsed_ms || 0) + " ms · "
+    + (run.tokens || 0) + " tokens · $" + Number(run.cost_usd || 0).toFixed(4) + "</div>";
+  html += '<div class="summary">' + esc(run.summary || "（无摘要）") + "</div>";
+  if (p.root_cause) {
+    const rc = String(p.root_cause);
+    html += '<div class="kv">根因：<b>'
+      + esc(rc === "none" || rc === "n/a" ? "未发现故障" : rc) + "</b></div>";
+  }
+  if (Array.isArray(p.steps) && p.steps.length) {
+    html += '<ul class="steps">' + p.steps.map(s =>
+      '<li><span class="sid">' + esc(s.id || "") + "</span>" + esc(s.title || s.action || "")
+      + (s.risk ? '<span class="risk">' + esc(s.risk) + "</span>" : "") + "</li>").join("") + "</ul>";
+  }
+  if (p.requires_approval) {
+    const n = Array.isArray(p.approval_items) ? p.approval_items.length : 0;
+    html += '<div class="kv warn">需人工审批' + (n ? "（" + n + " 项）" : "") + "</div>";
+  }
+  html += "<details><summary>结构化产出</summary><pre>"
+    + esc(JSON.stringify(p, null, 2)) + "</pre></details>";
+  return html;
 }
 
 function render(c){
@@ -230,8 +264,32 @@ function render(c){
 
   const status = c.status || "intake";
   setState(STATUS_LABEL[status] || status, STATUS_CLASS[status] || "idle");
-  if (status === "awaiting_approval") $("approvePanel").style.display = "block";
-  else $("approvePanel").style.display = "none";
+  $("approvePanel").style.display = status === "awaiting_approval" ? "block" : "none";
+  if (status === "awaiting_approval" && !$("approver").value) {
+    $("approver").value = sessionStorage.getItem("aiops_approver") || "";
+  }
+
+  const sumMs = runs.reduce((a, r) => a + (r.elapsed_ms || 0), 0);
+  const sumCost = runs.reduce((a, r) => a + (r.cost_usd || 0), 0);
+  const sumTok = runs.reduce((a, r) => a + (r.tokens || 0), 0);
+  $("totals").innerHTML =
+    "<span>工单 <b>" + esc(c.case_id) + "</b></span>" +
+    "<span>岗位 <b>" + runs.length + "</b></span>" +
+    "<span>总耗时 <b>" + (sumMs / 1000).toFixed(1) + " s</b></span>" +
+    "<span>令牌 <b>" + sumTok + "</b></span>" +
+    "<span>总成本 <b>$" + sumCost.toFixed(4) + "</b></span>";
+  $("metaPanel").style.display = "block";
+
+  if (c.approval && c.approval.approved) {
+    $("approvalText").textContent =
+      "审批人：" + (c.approval.approved_by || "") +
+      "\n时间：" + (c.approval.at || "") +
+      "\n验证：" + JSON.stringify(c.verification || {}) +
+      (c.approval.note ? "\n备注：" + c.approval.note : "");
+    $("approvalInfo").style.display = "block";
+  } else {
+    $("approvalInfo").style.display = "none";
+  }
 
   const report = (c.closure || {}).report || "";
   if (report) {
@@ -242,7 +300,7 @@ function render(c){
     $("reportPanel").style.display = "none";
   }
   $("ticket").textContent = c.ticket_dir ? ("工单目录：" + c.ticket_dir) : "";
-  if (c.stop_reason) $("err").textContent = "stop_reason: " + c.stop_reason;
+  $("err").textContent = status === "aborted" ? ("工单中止：" + (c.stop_reason || "")) : "";
 }
 </script>
 </body>

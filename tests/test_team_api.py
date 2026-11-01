@@ -161,3 +161,9 @@ def test_team_page_is_served(tmp_path):
     resp = client.get("/team")
     assert resp.status_code == 200
     assert "三岗协同" in resp.text
+
+
+def test_cases_limit_is_bounded(tmp_path):
+    client, _ = make_client(tmp_path)
+    assert client.get("/api/team/cases?limit=0").status_code == 422
+    assert client.get("/api/team/cases?limit=1000").status_code == 422

@@ -15,7 +15,7 @@ _COMMON = """\
 ## 输出协议（强制）
 1. 证据足够后直接输出最终结论，不要再调用任何工具。
 2. 最终输出必须且只能是一个 JSON 对象：不要 Markdown 代码块，不要解释文字。
-3. `root_cause` 字段：诊断岗填真实根因组件标识；其他岗位填 "n/a"。
+3. `root_cause` 字段：诊断岗填真实根因组件标识；确认无故障时填 "none"；其他岗位填 "n/a"。
 4. 数据缺失时如实写 "未知" / "无"，禁止编造观测。
 
 ## 本岗 JSON 字段
@@ -25,7 +25,7 @@ _COMMON = """\
 INTAKE_SCHEMA = """\
 {
   "priority": "P0~P3",
-  "affected_services": ["服务名"],
+  "affected_services": ["服务名或 host:<主机名>"],
   "summary": "一句话说明分级依据与排查方向"
 }"""
 
@@ -41,6 +41,7 @@ DIAGNOSIS_SCHEMA = """\
 
 REMEDIATION_SCHEMA = """\
 {
+  "summary": "一句话结论：要不要动、动哪里",
   "steps": [{"id": "S1", "title": "步骤名", "action": "动作", "command": "拟执行命令",
              "why": "依据", "expected": "预期", "rollback": "回滚", "risk": "风险"}],
   "approval_items": [{"id": "A1", "step_ref": "S1", "command": "命令",
@@ -62,10 +63,15 @@ _ROLE_RULES = {
         "你只读告警与已知信息，判定优先级、圈定受影响服务并说明排查方向。你没有任何工具。",
     (Role.DIAGNOSIS, None):
         "你可以使用只读工具取证（Prometheus 指标/抓取目标/告警、容器与日志、主机进程/磁盘/内存、运维知识库）。先取证再下结论；"
+        "若证据显示没有故障，root_cause 填 none，summary 以「未发现故障」开头并给出反证；"
         "每条 finding 必须引用 evidence 的 id，未证实的假设放进 unverified。",
     (Role.REMEDIATION, None):
         "你只依据诊断证据生成分级处置方案，标出需人工审批的步骤。你没有任何工具，"
-        "绝不能声称已执行、已重启或已恢复。",
+        "绝不能声称已执行、已重启或已恢复。\n"
+        "## 环境事实（必须遵守）\n"
+        "- 被观测对象是单台 Linux 主机，容器由 Docker 管理，没有 Kubernetes、没有云厂商 API；\n"
+        "- 命令只能用 docker / systemctl / journalctl / df / du / ss / ps / free 等本机命令；\n"
+        "- 诊断证据里没出现过的组件，一律不许出现在方案里；不确定就先说\"需人工确认\"，不要编造。",
     (Role.REVIEW_DISPATCH, RolePhase.CLOSURE):
         "你汇总诊断、处置、审批与验证结果，生成复盘报告与知识候选。你没有任何工具。",
 }

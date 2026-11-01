@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.auth import require_access
@@ -131,7 +131,10 @@ async def approve_case(
 
 
 @router.get("/cases")
-async def list_cases(limit: int = 20, store: TicketStore = Depends(get_store)) -> dict:
+async def list_cases(
+    limit: int = Query(20, ge=1, le=100),
+    store: TicketStore = Depends(get_store),
+) -> dict:
     return {"count": len(items := store.list_recent(limit)), "cases": items}
 
 

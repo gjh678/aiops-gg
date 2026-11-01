@@ -32,6 +32,35 @@
 当前最权威的项目文字基线见 [文档导航](docs/README.md)。
 最近一次阶段验收见 [验收报告 v0](docs/reports/验收报告-v0.md)。
 
+## 三岗协同（2026-11-01）
+
+单 Agent 走 `/diagnose`，三岗走 `/api/team/run`，两条路径共用同一个 `agent.core.ReactAgent`，
+只是每岗一套提示词 + 一套工具白名单。
+
+| 岗位 | 工具 | 产出 |
+|---|---|---|
+| 复盘调度岗（派单） | 无 | 优先级 / 受影响服务 / 排查方向 |
+| 诊断岗 | 9 个只读工具 | 根因 / findings / evidence / unverified |
+| 处置岗 | 无 | 分级步骤 / 审批项 / 回滚方案 |
+| 复盘调度岗（复盘） | 无 | 复盘报告 / 知识候选 |
+
+流程：派单 → 诊断 → 处置 → **人工审批** → 复盘关单。工单落盘在 `tickets/<case_id>/`
+（`01-dispatch.md` ~ `05-report.md` + 可还原的 `case.json`）。
+
+```bash
+# 跑一次三岗（停在待审批，不自动执行）
+curl -X POST http://127.0.0.1:8000/api/team/run \
+  -H "X-Access-Token: $TOKEN" -H "Content-Type: application/json" \
+  -d '{"query":"主机 CPU 持续 90% 以上"}'
+
+# 人工审批 + 验证，然后复盘关单
+curl -X POST http://127.0.0.1:8000/api/team/<case_id>/approve \
+  -H "X-Access-Token: $TOKEN" -H "Content-Type: application/json" \
+  -d '{"approved_by":"值班长","verification":{"result":"P99 回到 130ms"}}'
+```
+
+页面：`/team`（三岗）、`/console`（单岗，作为对照基线）。
+
 ## 快速验证
 
 在本机项目根目录运行：

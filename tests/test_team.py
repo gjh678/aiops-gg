@@ -9,7 +9,7 @@ import json
 import pytest
 
 from llm.base import Completion, Usage
-from team.orchestrator import Orchestrator, TeamStatus
+from team.orchestrator import Orchestrator, RoleRequest, TeamStatus
 from team.roles import READ_ONLY_TOOLS, Role, RolePhase
 from team.runner import ReactRoleRunner, parse_payload
 from tools.base import BaseTool, ToolResult
@@ -165,3 +165,35 @@ def test_parse_payload_tolerates_fences_and_noise():
     assert parse_payload('```json\n{"a": 1}\n```') == {"a": 1}
     assert parse_payload('结论如下：{"a": 2} 以上。') == {"a": 2}
     assert parse_payload("不是 JSON") is None
+
+
+async def test_runner_error_becomes_failed_result():
+    """工具/模型抛异常不能把整单打成 500，要落成岗位失败。"""
+
+    class BoomLLM:
+        async def chat(self, *args, **kwargs):
+            raise RuntimeError("boom")
+
+    runner = ReactRoleRunner.build(BoomLLM(), stub_registry())
+    result = await runner.run(
+        RoleRequest(
+            role=Role.DIAGNOSIS, phase=None, run_id="r1", parent_run_id=None,
+            instruction="取证", alert="主机卡",
+        )
+    )
+    assert result.ok is False
+    assert result.stop_reason.startswith("runner_error:RuntimeError")
+
+
+async def test_remediation_summary_falls_back_to_first_step():
+    """处置岗没有 summary 字段时，用前几条步骤标题兜底。"""
+    payload = {"steps": [{"id": "S1", "title": "扩容连接池"}, {"id": "S2", "title": "观察 30 分钟"}]}
+    runner = ReactRoleRunner.build(ScriptedLLM([payload_completion(payload)]), stub_registry())
+    result = await runner.run(
+        RoleRequest(
+            role=Role.REMEDIATION, phase=None, run_id="r2", parent_run_id=None,
+            instruction="出方案", alert="主机卡",
+        )
+    )
+    assert result.ok is True
+    assert result.summary == "扩容连接池；观察 30 分钟"

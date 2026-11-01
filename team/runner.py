@@ -76,6 +76,20 @@ def scope_registry(pool: ToolRegistry, names: tuple[str, ...]) -> ToolRegistry:
     return scoped
 
 
+def _summarize(payload: dict) -> str:
+    """岗位摘要：优先 summary/report；处置岗没有 summary 时退回到前几条步骤标题。"""
+    text = payload.get("summary") or payload.get("report") or ""
+    if not text:
+        steps = payload.get("steps") or []
+        if isinstance(steps, list):
+            titles = [
+                str(s.get("title") or s.get("action") or "")
+                for s in steps[:3] if isinstance(s, dict)
+            ]
+            text = "；".join(t for t in titles if t)
+    return str(text)[:400]
+
+
 def render_task(request: RoleRequest) -> str:
     """把编排器的 RoleRequest 渲染成模型可读的任务描述。"""
     lines = [
@@ -126,7 +140,17 @@ class ReactRoleRunner:
 
     async def run(self, request: RoleRequest) -> RoleResult:
         agent = self.agents[(request.role, request.phase)]
-        result = await agent.run(render_task(request), run_id=request.run_id)
+        try:
+            result = await agent.run(render_task(request), run_id=request.run_id)
+        except Exception as exc:  # noqa: BLE001 - 工具/模型异常都要落到岗位上，不能整单 500
+            return RoleResult(
+                role=request.role,
+                run_id=request.run_id,
+                ok=False,
+                stop_reason=f"runner_error:{type(exc).__name__}",
+                summary=str(exc)[:300],
+                phase=request.phase,
+            )
 
         if result.status != "answered":
             return self._failed(request, result, result.status)
@@ -140,7 +164,7 @@ class ReactRoleRunner:
             run_id=request.run_id,
             ok=True,
             stop_reason=result.status,
-            summary=str(payload.get("summary") or payload.get("report") or "")[:400],
+            summary=_summarize(payload),
             payload=payload,
             phase=request.phase,
             elapsed_ms=result.elapsed_ms,
