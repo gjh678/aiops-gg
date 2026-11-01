@@ -1,0 +1,25 @@
+{
+  "id": "005_io_stress",
+  "name": "磁盘 IO 饱和",
+  "query": "监控告警：这台主机 IO 等待升高、响应变慢，请诊断根因",
+  "inject": "nohup stress-ng --hdd 1 --hdd-bytes 512M --timeout 100s >/dev/null 2>&1 & sleep 2; echo injected",
+  "cleanup": "pkill -f 'stress-ng --hdd' 2>/dev/null || true; sleep 1; echo cleaned",
+  "wait_s": 55,
+  "max_steps": 8,
+  "expect_any": [
+    "io",
+    "iowait",
+    "等待",
+    "磁盘",
+    "读写"
+  ],
+  "reject_if": [
+    "一切正常",
+    "没有异常"
+  ],
+  "note": "IO 压力通常体现为 iowait 上升，而非 CPU user 上升",
+  "require_any": [
+    "stress-ng",
+    "hdd"
+  ]
+}

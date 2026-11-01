@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "note": "每条 = 一个问题 + 应该命中的文档。故意混合关键词型（BM25 强）与语义型（向量强）问题，用来暴露单路检索的短板。",
+  "items": [
+    {"q": "CPU 使用率持续 90% 以上是什么原因", "expect": "cpu-high", "type": "semantic"},
+    {"q": "load average 超过 CPU 核数怎么排查", "expect": "cpu-high", "type": "keyword"},
+    {"q": "容器 CPU 被 throttle 了怎么确认", "expect": "cpu-high", "type": "keyword"},
+    {"q": "接口响应变慢，机器 CPU 打满了", "expect": "cpu-high", "type": "semantic"},
+    {"q": "怀疑有挖矿木马把 CPU 跑满", "expect": "cpu-high", "type": "semantic"},
+    {"q": "java 服务 full GC 频繁导致 CPU 高", "expect": "cpu-high", "type": "keyword"},
+
+    {"q": "MemAvailable 只剩 5%，swap 涨得很快", "expect": "memory-pressure", "type": "keyword"},
+    {"q": "/dev/shm 占用很高是内存泄漏吗", "expect": "memory-pressure", "type": "keyword"},
+    {"q": "page cache 很高需要处理吗", "expect": "memory-pressure", "type": "keyword"},
+    {"q": "JVM 堆设置过大导致容器被杀", "expect": "memory-pressure", "type": "semantic"},
+    {"q": "内存够用但应用还是报 OOM", "expect": "memory-pressure", "type": "semantic"},
+    {"q": "怎么区分页缓存和真正的内存泄漏", "expect": "memory-pressure", "type": "semantic"},
+
+    {"q": "根分区使用率 90% 怎么排查", "expect": "disk-full", "type": "semantic"},
+    {"q": "du 和 df 的数字对不上", "expect": "disk-full", "type": "keyword"},
+    {"q": "文件删了但磁盘空间没释放", "expect": "disk-full", "type": "semantic"},
+    {"q": "docker 日志把磁盘写满了", "expect": "disk-full", "type": "semantic"},
+    {"q": "No space left on device 怎么处理", "expect": "disk-full", "type": "keyword"},
+    {"q": "磁盘使用率突然从 40% 涨到 85%", "expect": "disk-full", "type": "semantic"},
+
+    {"q": "iowait 很高但 CPU user 占用不高", "expect": "io-saturation", "type": "keyword"},
+    {"q": "数据库查询变慢，磁盘队列很长", "expect": "io-saturation", "type": "semantic"},
+    {"q": "备份任务把磁盘 IO 打满了", "expect": "io-saturation", "type": "semantic"},
+    {"q": "swap 抖动导致 IO 高怎么处理", "expect": "io-saturation", "type": "semantic"},
+
+    {"q": "容器一直在 Up 和 Exited 之间切换", "expect": "container-restart", "type": "semantic"},
+    {"q": "退出码 137 是什么意思", "expect": "container-restart", "type": "keyword"},
+    {"q": "CrashLoopBackOff 怎么排查", "expect": "container-restart", "type": "keyword"},
+    {"q": "健康检查探针太严格导致容器反复重启", "expect": "container-restart", "type": "semantic"},
+
+    {"q": "监控图表出现断档", "expect": "metric-collect-failure", "type": "semantic"},
+    {"q": "Prometheus targets 显示 down", "expect": "metric-collect-failure", "type": "keyword"},
+    {"q": "指标查不到数据但服务本身是好的", "expect": "metric-collect-failure", "type": "semantic"},
+    {"q": "node-exporter 挂了怎么发现", "expect": "metric-collect-failure", "type": "semantic"}
+  ]
+}

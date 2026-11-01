@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "note": "口语化问题集：刻意不含任何专业术语（不出现 CPU/OOM/磁盘/容器 等词），用来检验纯语义检索能力。这才是真实用户/值班群里的说话方式。",
+  "items": [
+    {"q": "机器突然变得很卡，但看不出是哪里出了问题", "expect": "cpu-high", "type": "colloquial"},
+    {"q": "风扇一直狂转，感觉有东西在狂吃资源", "expect": "cpu-high", "type": "colloquial"},
+    {"q": "服务老是自己挂掉然后又起来", "expect": "container-restart", "type": "colloquial"},
+    {"q": "程序启动不了，反反复复地重启", "expect": "container-restart", "type": "colloquial"},
+    {"q": "东西存不进去了，提示没空间", "expect": "disk-full", "type": "colloquial"},
+    {"q": "日志文件越来越大，把服务器撑爆了", "expect": "disk-full", "type": "colloquial"},
+    {"q": "页面打开特别慢，查数据也慢得离谱", "expect": "io-saturation", "type": "colloquial"},
+    {"q": "内存看着还有挺多，但程序一直被系统干掉", "expect": "memory-pressure", "type": "colloquial"},
+    {"q": "监控画面上什么都看不到，一片空白", "expect": "metric-collect-failure", "type": "colloquial"},
+    {"q": "仪表盘上的数字突然全没了", "expect": "metric-collect-failure", "type": "colloquial"}
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "note": "扩充题：覆盖新增 14 篇语料，包含大量跨主题易混淆问题（GC vs CPU、swap vs IO、inode vs 磁盘满）",
+  "items": [
+    {"q": "Full GC 频繁导致接口周期性卡顿", "expect": "jvm-gc", "type": "keyword"},
+    {"q": "堆内存呈锯齿状，回收后仍然很高", "expect": "jvm-gc", "type": "semantic"},
+    {"q": "CPU 高但业务线程不忙，是不是 GC 的问题", "expect": "jvm-gc", "type": "semantic"},
+
+    {"q": "swap 一直在换入换出，iowait 也很高", "expect": "swap-thrash", "type": "keyword"},
+    {"q": "分不清是内存不足还是磁盘 IO 有问题", "expect": "swap-thrash", "type": "semantic"},
+    {"q": "si so 两列一直不为零", "expect": "swap-thrash", "type": "keyword"},
+
+    {"q": "df 显示空间很充足但还是报 no space", "expect": "disk-inode", "type": "semantic"},
+    {"q": "df -i 显示 inode 用满了", "expect": "disk-inode", "type": "keyword"},
+    {"q": "海量小文件把系统撑爆了", "expect": "disk-inode", "type": "semantic"},
+
+    {"q": "日志文件几分钟就涨了好几个 G", "expect": "log-flood", "type": "semantic"},
+    {"q": "应用疯狂打印同一个异常堆栈", "expect": "log-flood", "type": "semantic"},
+    {"q": "docker 日志没有限制大小怎么办", "expect": "log-flood", "type": "keyword"},
+
+    {"q": "列表页越翻到后面越慢", "expect": "db-slow-query", "type": "semantic"},
+    {"q": "EXPLAIN 显示走了全表扫描", "expect": "db-slow-query", "type": "keyword"},
+    {"q": "深分页 LIMIT 一百万条很慢", "expect": "db-slow-query", "type": "semantic"},
+
+    {"q": "Connection pool exhausted 报错", "expect": "db-connection-pool", "type": "keyword"},
+    {"q": "数据库连接数打满但数据库 CPU 很低", "expect": "db-connection-pool", "type": "semantic"},
+    {"q": "长事务一直占着连接不释放", "expect": "db-connection-pool", "type": "semantic"},
+
+    {"q": "队列深度一直在涨，消费不过来", "expect": "mq-backlog", "type": "keyword"},
+    {"q": "订单状态迟迟不更新，消息堆积了", "expect": "mq-backlog", "type": "semantic"},
+    {"q": "消费者 CPU 不高但消费速度很慢", "expect": "mq-backlog", "type": "semantic"},
+
+    {"q": "网关 5xx 比例突然升到 5%", "expect": "service-5xx", "type": "keyword"},
+    {"q": "502 和 504 分别代表什么故障", "expect": "service-5xx", "type": "semantic"},
+    {"q": "新版本上线后开始大量报错", "expect": "service-5xx", "type": "semantic"},
+
+    {"q": "跨机调用很慢但同机调用正常", "expect": "network-latency", "type": "semantic"},
+    {"q": "TCP 重传率很高", "expect": "network-latency", "type": "keyword"},
+
+    {"q": "P50 正常但 P99 超时率很高", "expect": "network-packet-loss", "type": "semantic"},
+    {"q": "ping 有丢包，是哪一跳的问题", "expect": "network-packet-loss", "type": "keyword"},
+
+    {"q": "Name or service not known 报错", "expect": "dns-failure", "type": "keyword"},
+    {"q": "IP 能 ping 通但域名解析不了", "expect": "dns-failure", "type": "semantic"},
+
+    {"q": "ImagePullBackOff 起不来", "expect": "container-image-pull", "type": "keyword"},
+    {"q": "拉私有镜像提示未授权", "expect": "container-image-pull", "type": "semantic"},
+
+    {"q": "Pod 一直卡在 Pending 不动", "expect": "k8s-pod-pending", "type": "keyword"},
+    {"q": "调度失败提示 Insufficient cpu", "expect": "k8s-pod-pending", "type": "semantic"},
+
+    {"q": "certificate has expired 怎么紧急处理", "expect": "cert-expired", "type": "keyword"},
+    {"q": "所有系统指标都正常但服务突然全部不可用", "expect": "cert-expired", "type": "semantic"}
+  ]
+}

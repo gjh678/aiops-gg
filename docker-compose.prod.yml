@@ -1,0 +1,30 @@
+# 生产部署：跑在 47.99.2.222 上，与宿主已有的 /root/monitoring 共存
+#
+# 关键点：network_mode: host
+#   Prometheus 只绑 127.0.0.1:9090，容器用 bridge 网络访问不到宿主回环，
+#   所以这里直接复用宿主网络栈，容器内 127.0.0.1:9090 就是宿主上的 Prometheus。
+
+services:
+  agent:
+    build: .
+    image: aiops-agent:prod
+    container_name: aiops-agent
+    network_mode: host
+    env_file:
+      - .env
+    environment:
+      - ENV=prod
+      - LOG_JSON=true
+      - HOST=0.0.0.0
+      - PORT=8000
+      - PROMETHEUS_URL=http://127.0.0.1:9090
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

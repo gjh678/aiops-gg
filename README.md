@@ -1,5 +1,9 @@
 # AIOps 微服务故障诊断与处置系统
 
+> **2026-11-01 融合说明**：本仓库已并入 11-01 交付包（平台版：FastAPI 服务 + 9 个工具 + 真 RAG + 部署）。
+> 平台代码在根目录 `app/ agent/ llm/ tools/ rag/`，原 `kernel/` 三岗实现保留为历史与消融基线。
+> 详见 [融合说明](docs/融合说明.md)；平台版原始文档见 [平台版 README](docs/平台版-README.md)。
+
 本仓库用于毕业设计《基于多智能体协同的微服务故障诊断与处置系统设计与实现》。项目目标不是做一个只会回答问题的运维聊天框，而是形成一条可复现的闭环：
 
 ```text
@@ -70,12 +74,13 @@ embedder 仅用于离线测试，不是语义模型，生产向量后端待接�
 | `ops/` | 工单、证据链、人工审批记录和运维知识案例 | 是 |
 | `docs/` | 需求、架构、实验、验收、环境和场景库 | 是 |
 | `evidence/` | 已完成真实运行的决策轨迹、证据清单与 sha256 校验值 | 是，答辩举证材料 |
+| `_unused/` | 旧五岗 Agent、重复 trace、旧演示产物和生成缓存 | 否，可安全清理 |
 | `legacy/` | 单 Agent 与 LangGraph 五岗旧版运行时、五岗模板快照 | 历史基线，仅作对照，不参与新实验 |
 | `scenario/` | 故障场景库骨架，当前只有 README，无实现代码 | 是（骨架），后续填充 |
 | `deploy/` | 部署与环境骨架，当前只有 README，无实现代码 | 是（骨架），后续填充 |
 | `legacy/runtimes/aiops_agent.py` | 单 Agent 早期基线，用于组织形态对照 | 历史基线，不参与新实验 |
 | `legacy/runtimes/aiops_multiagent.py` | LangGraph 五岗旧版，用于历史对照 | 历史基线，非最终三岗架构 |
-| `.claude/` | 五岗位 Claude Code 旧版运行时和 Bash 护栏 | 暂留作对照与安全参考 |
+| `.claude/` | Claude Code 本地配置与 Bash 护栏；旧五岗 Agent 已移入 `_unused/` | 否，本机工具配置 |
 | `.venv/` | 本机 Python 虚拟环境 | 否，可随时重建 |
 | `.workbuddy/` | 本机协作工具元数据 | 否 |
 

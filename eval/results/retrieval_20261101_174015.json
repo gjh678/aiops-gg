@@ -1,0 +1,3000 @@
+{
+  "top_k": 3,
+  "n_items": 66,
+  "chunks": 123,
+  "summary": {
+    "vector": {
+      "n": 66,
+      "hit@1": 0.864,
+      "hit@3": 0.939,
+      "mrr": 0.896
+    },
+    "bm25": {
+      "n": 66,
+      "hit@1": 0.864,
+      "hit@3": 1.0,
+      "mrr": 0.922
+    },
+    "hybrid": {
+      "n": 66,
+      "hit@1": 0.864,
+      "hit@3": 0.985,
+      "mrr": 0.917
+    },
+    "hybrid+rerank": {
+      "n": 66,
+      "hit@1": 0.909,
+      "hit@3": 0.985,
+      "mrr": 0.947
+    }
+  },
+  "by_type": {
+    "vector": {
+      "keyword": {
+        "n": 27,
+        "hit@1": 0.815,
+        "hit@3": 0.926,
+        "mrr": 0.864
+      },
+      "semantic": {
+        "n": 39,
+        "hit@1": 0.897,
+        "hit@3": 0.949,
+        "mrr": 0.919
+      }
+    },
+    "bm25": {
+      "keyword": {
+        "n": 27,
+        "hit@1": 0.852,
+        "hit@3": 1.0,
+        "mrr": 0.914
+      },
+      "semantic": {
+        "n": 39,
+        "hit@1": 0.872,
+        "hit@3": 1.0,
+        "mrr": 0.927
+      }
+    },
+    "hybrid": {
+      "keyword": {
+        "n": 27,
+        "hit@1": 0.852,
+        "hit@3": 0.963,
+        "mrr": 0.895
+      },
+      "semantic": {
+        "n": 39,
+        "hit@1": 0.872,
+        "hit@3": 1.0,
+        "mrr": 0.932
+      }
+    },
+    "hybrid+rerank": {
+      "keyword": {
+        "n": 27,
+        "hit@1": 0.852,
+        "hit@3": 1.0,
+        "mrr": 0.926
+      },
+      "semantic": {
+        "n": 39,
+        "hit@1": 0.949,
+        "hit@3": 0.974,
+        "mrr": 0.962
+      }
+    }
+  },
+  "details": {
+    "vector": [
+      {
+        "q": "CPU 使用率持续 90% 以上是什么原因",
+        "expect": "cpu-high",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "cpu-high",
+          "cpu-high",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "load average 超过 CPU 核数怎么排查",
+        "expect": "cpu-high",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "cpu-high",
+          "cpu-high",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "容器 CPU 被 throttle 了怎么确认",
+        "expect": "cpu-high",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "cpu-high",
+          "cpu-high",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "接口响应变慢，机器 CPU 打满了",
+        "expect": "cpu-high",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "cpu-high",
+          "network-latency",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "怀疑有挖矿木马把 CPU 跑满",
+        "expect": "cpu-high",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "cpu-high",
+          "cpu-high",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "java 服务 full GC 频繁导致 CPU 高",
+        "expect": "cpu-high",
+        "type": "keyword",
+        "rank": null,
+        "top": [
+          "jvm-gc",
+          "jvm-gc",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "MemAvailable 只剩 5%，swap 涨得很快",
+        "expect": "memory-pressure",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "swap-thrash",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "/dev/shm 占用很高是内存泄漏吗",
+        "expect": "memory-pressure",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "memory-pressure",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "page cache 很高需要处理吗",
+        "expect": "memory-pressure",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "cpu-high",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "JVM 堆设置过大导致容器被杀",
+        "expect": "memory-pressure",
+        "type": "semantic",
+        "rank": null,
+        "top": [
+          "jvm-gc",
+          "jvm-gc",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "内存够用但应用还是报 OOM",
+        "expect": "memory-pressure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "memory-pressure",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "怎么区分页缓存和真正的内存泄漏",
+        "expect": "memory-pressure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "swap-thrash",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "根分区使用率 90% 怎么排查",
+        "expect": "disk-full",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "disk-full",
+          "jvm-gc",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "du 和 df 的数字对不上",
+        "expect": "disk-full",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "disk-full",
+          "disk-inode",
+          "disk-inode"
+        ]
+      },
+      {
+        "q": "文件删了但磁盘空间没释放",
+        "expect": "disk-full",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "disk-full",
+          "disk-full",
+          "disk-inode"
+        ]
+      },
+      {
+        "q": "docker 日志把磁盘写满了",
+        "expect": "disk-full",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "disk-full",
+          "disk-full",
+          "log-flood"
+        ]
+      },
+      {
+        "q": "No space left on device 怎么处理",
+        "expect": "disk-full",
+        "type": "keyword",
+        "rank": 2,
+        "top": [
+          "disk-inode",
+          "disk-full",
+          "disk-full"
+        ]
+      },
+      {
+        "q": "磁盘使用率突然从 40% 涨到 85%",
+        "expect": "disk-full",
+        "type": "semantic",
+        "rank": 3,
+        "top": [
+          "log-flood",
+          "disk-inode",
+          "disk-full"
+        ]
+      },
+      {
+        "q": "iowait 很高但 CPU user 占用不高",
+        "expect": "io-saturation",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "io-saturation",
+          "io-saturation",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "数据库查询变慢，磁盘队列很长",
+        "expect": "io-saturation",
+        "type": "semantic",
+        "rank": null,
+        "top": [
+          "db-slow-query",
+          "db-slow-query",
+          "db-slow-query"
+        ]
+      },
+      {
+        "q": "备份任务把磁盘 IO 打满了",
+        "expect": "io-saturation",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "io-saturation",
+          "io-saturation",
+          "log-flood"
+        ]
+      },
+      {
+        "q": "swap 抖动导致 IO 高怎么处理",
+        "expect": "io-saturation",
+        "type": "semantic",
+        "rank": 2,
+        "top": [
+          "swap-thrash",
+          "io-saturation",
+          "swap-thrash"
+        ]
+      },
+      {
+        "q": "容器一直在 Up 和 Exited 之间切换",
+        "expect": "container-restart",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "container-restart",
+          "memory-pressure",
+          "container-image-pull"
+        ]
+      },
+      {
+        "q": "退出码 137 是什么意思",
+        "expect": "container-restart",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "container-restart",
+          "cpu-high",
+          "cert-expired"
+        ]
+      },
+      {
+        "q": "CrashLoopBackOff 怎么排查",
+        "expect": "container-restart",
+        "type": "keyword",
+        "rank": null,
+        "top": [
+          "mq-backlog",
+          "swap-thrash",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "健康检查探针太严格导致容器反复重启",
+        "expect": "container-restart",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "container-restart",
+          "service-5xx",
+          "container-restart"
+        ]
+      },
+      {
+        "q": "监控图表出现断档",
+        "expect": "metric-collect-failure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "metric-collect-failure",
+          "metric-collect-failure",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "Prometheus targets 显示 down",
+        "expect": "metric-collect-failure",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "metric-collect-failure",
+          "metric-collect-failure",
+          "metric-collect-failure"
+        ]
+      },
+      {
+        "q": "指标查不到数据但服务本身是好的",
+        "expect": "metric-collect-failure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "metric-collect-failure",
+          "metric-collect-failure",
+          "cert-expired"
+        ]
+      },
+      {
+        "q": "node-exporter 挂了怎么发现",
+        "expect": "metric-collect-failure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "metric-collect-failure",
+          "metric-collect-failure",
+          "service-5xx"
+        ]
+      },
+      {
+        "q": "Full GC 频繁导致接口周期性卡顿",
+        "expect": "jvm-gc",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "jvm-gc",
+          "jvm-gc",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "堆内存呈锯齿状，回收后仍然很高",
+        "expect": "jvm-gc",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "jvm-gc",
+          "jvm-gc",
+          "mq-backlog"
+        ]
+      },
+      {
+        "q": "CPU 高但业务线程不忙，是不是 GC 的问题",
+        "expect": "jvm-gc",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "jvm-gc",
+          "jvm-gc",
+          "mq-backlog"
+        ]
+      },
+      {
+        "q": "swap 一直在换入换出，iowait 也很高",
+        "expect": "swap-thrash",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "swap-thrash",
+          "swap-thrash",
+          "swap-thrash"
+        ]
+      },
+      {
+        "q": "分不清是内存不足还是磁盘 IO 有问题",
+        "expect": "swap-thrash",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "swap-thrash",
+          "io-saturation",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "si so 两列一直不为零",
+        "expect": "swap-thrash",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "swap-thrash",
+          "io-saturation",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "df 显示空间很充足但还是报 no space",
+        "expect": "disk-inode",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "disk-inode",
+          "disk-inode",
+          "disk-full"
+        ]
+      },
+      {
+        "q": "df -i 显示 inode 用满了",
+        "expect": "disk-inode",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "disk-inode",
+          "disk-inode",
+          "disk-inode"
+        ]
+      },
+      {
+        "q": "海量小文件把系统撑爆了",
+        "expect": "disk-inode",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "disk-inode",
+          "disk-full",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "日志文件几分钟就涨了好几个 G",
+        "expect": "log-flood",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "log-flood",
+          "log-flood",
+          "log-flood"
+        ]
+      },
+      {
+        "q": "应用疯狂打印同一个异常堆栈",
+        "expect": "log-flood",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "log-flood",
+          "log-flood",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "docker 日志没有限制大小怎么办",
+        "expect": "log-flood",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "log-flood",
+          "disk-full",
+          "log-flood"
+        ]
+      },
+      {
+        "q": "列表页越翻到后面越慢",
+        "expect": "db-slow-query",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "db-slow-query",
+          "db-slow-query",
+          "db-slow-query"
+        ]
+      },
+      {
+        "q": "EXPLAIN 显示走了全表扫描",
+        "expect": "db-slow-query",
+        "type": "keyword",
+        "rank": 3,
+        "top": [
+          "jvm-gc",
+          "cert-expired",
+          "db-slow-query"
+        ]
+      },
+      {
+        "q": "深分页 LIMIT 一百万条很慢",
+        "expect": "db-slow-query",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "db-slow-query",
+          "db-slow-query",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "Connection pool exhausted 报错",
+        "expect": "db-connection-pool",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "db-connection-pool",
+          "db-connection-pool",
+          "db-connection-pool"
+        ]
+      },
+      {
+        "q": "数据库连接数打满但数据库 CPU 很低",
+        "expect": "db-connection-pool",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "db-connection-pool",
+          "db-slow-query",
+          "db-connection-pool"
+        ]
+      },
+      {
+        "q": "长事务一直占着连接不释放",
+        "expect": "db-connection-pool",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "db-connection-pool",
+          "db-connection-pool",
+          "disk-full"
+        ]
+      },
+      {
+        "q": "队列深度一直在涨，消费不过来",
+        "expect": "mq-backlog",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "mq-backlog",
+          "mq-backlog",
+          "mq-backlog"
+        ]
+      },
+      {
+        "q": "订单状态迟迟不更新，消息堆积了",
+        "expect": "mq-backlog",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "mq-backlog",
+          "mq-backlog",
+          "mq-backlog"
+        ]
+      },
+      {
+        "q": "消费者 CPU 不高但消费速度很慢",
+        "expect": "mq-backlog",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "mq-backlog",
+          "mq-backlog",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "网关 5xx 比例突然升到 5%",
+        "expect": "service-5xx",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "service-5xx",
+          "service-5xx",
+          "service-5xx"
+        ]
+      },
+      {
+        "q": "502 和 504 分别代表什么故障",
+        "expect": "service-5xx",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "service-5xx",
+          "service-5xx",
+          "container-restart"
+        ]
+      },
+      {
+        "q": "新版本上线后开始大量报错",
+        "expect": "service-5xx",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "service-5xx",
+          "service-5xx",
+          "service-5xx"
+        ]
+      },
+      {
+        "q": "跨机调用很慢但同机调用正常",
+        "expect": "network-latency",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "network-latency",
+          "network-latency",
+          "network-latency"
+        ]
+      },
+      {
+        "q": "TCP 重传率很高",
+        "expect": "network-latency",
+        "type": "keyword",
+        "rank": 2,
+        "top": [
+          "network-packet-loss",
+          "network-latency",
+          "network-packet-loss"
+        ]
+      },
+      {
+        "q": "P50 正常但 P99 超时率很高",
+        "expect": "network-packet-loss",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "network-packet-loss",
+          "cpu-high",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "ping 有丢包，是哪一跳的问题",
+        "expect": "network-packet-loss",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "network-packet-loss",
+          "network-packet-loss",
+          "network-packet-loss"
+        ]
+      },
+      {
+        "q": "Name or service not known 报错",
+        "expect": "dns-failure",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "dns-failure",
+          "service-5xx",
+          "service-5xx"
+        ]
+      },
+      {
+        "q": "IP 能 ping 通但域名解析不了",
+        "expect": "dns-failure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "dns-failure",
+          "dns-failure",
+          "dns-failure"
+        ]
+      },
+      {
+        "q": "ImagePullBackOff 起不来",
+        "expect": "container-image-pull",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "container-image-pull",
+          "container-image-pull",
+          "container-image-pull"
+        ]
+      },
+      {
+        "q": "拉私有镜像提示未授权",
+        "expect": "container-image-pull",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "container-image-pull",
+          "container-image-pull",
+          "container-image-pull"
+        ]
+      },
+      {
+        "q": "Pod 一直卡在 Pending 不动",
+        "expect": "k8s-pod-pending",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "k8s-pod-pending",
+          "k8s-pod-pending",
+          "k8s-pod-pending"
+        ]
+      },
+      {
+        "q": "调度失败提示 Insufficient cpu",
+        "expect": "k8s-pod-pending",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "k8s-pod-pending",
+          "service-5xx",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "certificate has expired 怎么紧急处理",
+        "expect": "cert-expired",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "cert-expired",
+          "cert-expired",
+          "cert-expired"
+        ]
+      },
+      {
+        "q": "所有系统指标都正常但服务突然全部不可用",
+        "expect": "cert-expired",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "cert-expired",
+          "service-5xx",
+          "metric-collect-failure"
+        ]
+      }
+    ],
+    "bm25": [
+      {
+        "q": "CPU 使用率持续 90% 以上是什么原因",
+        "expect": "cpu-high",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "cpu-high",
+          "memory-pressure",
+          "mq-backlog"
+        ]
+      },
+      {
+        "q": "load average 超过 CPU 核数怎么排查",
+        "expect": "cpu-high",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "cpu-high",
+          "cpu-high",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "容器 CPU 被 throttle 了怎么确认",
+        "expect": "cpu-high",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "cpu-high",
+          "cpu-high",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "接口响应变慢，机器 CPU 打满了",
+        "expect": "cpu-high",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "cpu-high",
+          "network-latency",
+          "db-slow-query"
+        ]
+      },
+      {
+        "q": "怀疑有挖矿木马把 CPU 跑满",
+        "expect": "cpu-high",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "cpu-high",
+          "jvm-gc",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "java 服务 full GC 频繁导致 CPU 高",
+        "expect": "cpu-high",
+        "type": "keyword",
+        "rank": 3,
+        "top": [
+          "jvm-gc",
+          "jvm-gc",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "MemAvailable 只剩 5%，swap 涨得很快",
+        "expect": "memory-pressure",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "memory-pressure",
+          "swap-thrash"
+        ]
+      },
+      {
+        "q": "/dev/shm 占用很高是内存泄漏吗",
+        "expect": "memory-pressure",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "memory-pressure",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "page cache 很高需要处理吗",
+        "expect": "memory-pressure",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "mq-backlog",
+          "mq-backlog"
+        ]
+      },
+      {
+        "q": "JVM 堆设置过大导致容器被杀",
+        "expect": "memory-pressure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "jvm-gc",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "内存够用但应用还是报 OOM",
+        "expect": "memory-pressure",
+        "type": "semantic",
+        "rank": 2,
+        "top": [
+          "network-latency",
+          "memory-pressure",
+          "disk-inode"
+        ]
+      },
+      {
+        "q": "怎么区分页缓存和真正的内存泄漏",
+        "expect": "memory-pressure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "memory-pressure",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "根分区使用率 90% 怎么排查",
+        "expect": "disk-full",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "disk-full",
+          "disk-inode",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "du 和 df 的数字对不上",
+        "expect": "disk-full",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "disk-full",
+          "disk-full",
+          "disk-full"
+        ]
+      },
+      {
+        "q": "文件删了但磁盘空间没释放",
+        "expect": "disk-full",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "disk-full",
+          "disk-inode",
+          "log-flood"
+        ]
+      },
+      {
+        "q": "docker 日志把磁盘写满了",
+        "expect": "disk-full",
+        "type": "semantic",
+        "rank": 2,
+        "top": [
+          "log-flood",
+          "disk-full",
+          "disk-full"
+        ]
+      },
+      {
+        "q": "No space left on device 怎么处理",
+        "expect": "disk-full",
+        "type": "keyword",
+        "rank": 2,
+        "top": [
+          "disk-inode",
+          "disk-full",
+          "log-flood"
+        ]
+      },
+      {
+        "q": "磁盘使用率突然从 40% 涨到 85%",
+        "expect": "disk-full",
+        "type": "semantic",
+        "rank": 3,
+        "top": [
+          "disk-inode",
+          "log-flood",
+          "disk-full"
+        ]
+      },
+      {
+        "q": "iowait 很高但 CPU user 占用不高",
+        "expect": "io-saturation",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "io-saturation",
+          "swap-thrash",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "数据库查询变慢，磁盘队列很长",
+        "expect": "io-saturation",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "io-saturation",
+          "io-saturation",
+          "db-connection-pool"
+        ]
+      },
+      {
+        "q": "备份任务把磁盘 IO 打满了",
+        "expect": "io-saturation",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "io-saturation",
+          "db-slow-query",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "swap 抖动导致 IO 高怎么处理",
+        "expect": "io-saturation",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "io-saturation",
+          "swap-thrash",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "容器一直在 Up 和 Exited 之间切换",
+        "expect": "container-restart",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "container-restart",
+          "mq-backlog",
+          "network-packet-loss"
+        ]
+      },
+      {
+        "q": "退出码 137 是什么意思",
+        "expect": "container-restart",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "container-restart",
+          "container-restart",
+          "container-restart"
+        ]
+      },
+      {
+        "q": "CrashLoopBackOff 怎么排查",
+        "expect": "container-restart",
+        "type": "keyword",
+        "rank": 2,
+        "top": [
+          "k8s-pod-pending",
+          "container-restart",
+          "container-image-pull"
+        ]
+      },
+      {
+        "q": "健康检查探针太严格导致容器反复重启",
+        "expect": "container-restart",
+        "type": "semantic",
+        "rank": 3,
+        "top": [
+          "service-5xx",
+          "k8s-pod-pending",
+          "container-restart"
+        ]
+      },
+      {
+        "q": "监控图表出现断档",
+        "expect": "metric-collect-failure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "metric-collect-failure",
+          "memory-pressure",
+          "k8s-pod-pending"
+        ]
+      },
+      {
+        "q": "Prometheus targets 显示 down",
+        "expect": "metric-collect-failure",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "metric-collect-failure",
+          "metric-collect-failure",
+          "metric-collect-failure"
+        ]
+      },
+      {
+        "q": "指标查不到数据但服务本身是好的",
+        "expect": "metric-collect-failure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "metric-collect-failure",
+          "cert-expired",
+          "cert-expired"
+        ]
+      },
+      {
+        "q": "node-exporter 挂了怎么发现",
+        "expect": "metric-collect-failure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "metric-collect-failure",
+          "metric-collect-failure",
+          "metric-collect-failure"
+        ]
+      },
+      {
+        "q": "Full GC 频繁导致接口周期性卡顿",
+        "expect": "jvm-gc",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "jvm-gc",
+          "jvm-gc",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "堆内存呈锯齿状，回收后仍然很高",
+        "expect": "jvm-gc",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "jvm-gc",
+          "memory-pressure",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "CPU 高但业务线程不忙，是不是 GC 的问题",
+        "expect": "jvm-gc",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "jvm-gc",
+          "jvm-gc",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "swap 一直在换入换出，iowait 也很高",
+        "expect": "swap-thrash",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "swap-thrash",
+          "swap-thrash",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "分不清是内存不足还是磁盘 IO 有问题",
+        "expect": "swap-thrash",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "swap-thrash",
+          "io-saturation",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "si so 两列一直不为零",
+        "expect": "swap-thrash",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "swap-thrash",
+          "swap-thrash",
+          "swap-thrash"
+        ]
+      },
+      {
+        "q": "df 显示空间很充足但还是报 no space",
+        "expect": "disk-inode",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "disk-inode",
+          "disk-inode",
+          "container-image-pull"
+        ]
+      },
+      {
+        "q": "df -i 显示 inode 用满了",
+        "expect": "disk-inode",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "disk-inode",
+          "disk-inode",
+          "disk-inode"
+        ]
+      },
+      {
+        "q": "海量小文件把系统撑爆了",
+        "expect": "disk-inode",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "disk-inode",
+          "disk-inode",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "日志文件几分钟就涨了好几个 G",
+        "expect": "log-flood",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "log-flood",
+          "log-flood",
+          "log-flood"
+        ]
+      },
+      {
+        "q": "应用疯狂打印同一个异常堆栈",
+        "expect": "log-flood",
+        "type": "semantic",
+        "rank": 2,
+        "top": [
+          "service-5xx",
+          "log-flood",
+          "disk-inode"
+        ]
+      },
+      {
+        "q": "docker 日志没有限制大小怎么办",
+        "expect": "log-flood",
+        "type": "keyword",
+        "rank": 3,
+        "top": [
+          "disk-full",
+          "disk-full",
+          "log-flood"
+        ]
+      },
+      {
+        "q": "列表页越翻到后面越慢",
+        "expect": "db-slow-query",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "db-slow-query"
+        ]
+      },
+      {
+        "q": "EXPLAIN 显示走了全表扫描",
+        "expect": "db-slow-query",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "db-slow-query",
+          "db-slow-query",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "深分页 LIMIT 一百万条很慢",
+        "expect": "db-slow-query",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "db-slow-query",
+          "db-slow-query",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "Connection pool exhausted 报错",
+        "expect": "db-connection-pool",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "db-connection-pool",
+          "db-connection-pool",
+          "db-connection-pool"
+        ]
+      },
+      {
+        "q": "数据库连接数打满但数据库 CPU 很低",
+        "expect": "db-connection-pool",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "db-connection-pool",
+          "db-connection-pool",
+          "db-connection-pool"
+        ]
+      },
+      {
+        "q": "长事务一直占着连接不释放",
+        "expect": "db-connection-pool",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "db-connection-pool",
+          "db-connection-pool",
+          "db-connection-pool"
+        ]
+      },
+      {
+        "q": "队列深度一直在涨，消费不过来",
+        "expect": "mq-backlog",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "mq-backlog",
+          "mq-backlog",
+          "mq-backlog"
+        ]
+      },
+      {
+        "q": "订单状态迟迟不更新，消息堆积了",
+        "expect": "mq-backlog",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "mq-backlog",
+          "mq-backlog",
+          "mq-backlog"
+        ]
+      },
+      {
+        "q": "消费者 CPU 不高但消费速度很慢",
+        "expect": "mq-backlog",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "mq-backlog",
+          "mq-backlog",
+          "mq-backlog"
+        ]
+      },
+      {
+        "q": "网关 5xx 比例突然升到 5%",
+        "expect": "service-5xx",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "service-5xx",
+          "service-5xx",
+          "service-5xx"
+        ]
+      },
+      {
+        "q": "502 和 504 分别代表什么故障",
+        "expect": "service-5xx",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "service-5xx",
+          "metric-collect-failure",
+          "container-restart"
+        ]
+      },
+      {
+        "q": "新版本上线后开始大量报错",
+        "expect": "service-5xx",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "service-5xx",
+          "cert-expired",
+          "mq-backlog"
+        ]
+      },
+      {
+        "q": "跨机调用很慢但同机调用正常",
+        "expect": "network-latency",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "network-latency",
+          "network-latency",
+          "cert-expired"
+        ]
+      },
+      {
+        "q": "TCP 重传率很高",
+        "expect": "network-latency",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "network-latency",
+          "network-latency",
+          "network-packet-loss"
+        ]
+      },
+      {
+        "q": "P50 正常但 P99 超时率很高",
+        "expect": "network-packet-loss",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "network-packet-loss",
+          "network-packet-loss",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "ping 有丢包，是哪一跳的问题",
+        "expect": "network-packet-loss",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "network-packet-loss",
+          "network-packet-loss",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "Name or service not known 报错",
+        "expect": "dns-failure",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "dns-failure",
+          "container-restart",
+          "service-5xx"
+        ]
+      },
+      {
+        "q": "IP 能 ping 通但域名解析不了",
+        "expect": "dns-failure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "dns-failure",
+          "dns-failure",
+          "dns-failure"
+        ]
+      },
+      {
+        "q": "ImagePullBackOff 起不来",
+        "expect": "container-image-pull",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "container-image-pull",
+          "container-image-pull"
+        ]
+      },
+      {
+        "q": "拉私有镜像提示未授权",
+        "expect": "container-image-pull",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "container-image-pull",
+          "container-image-pull",
+          "container-image-pull"
+        ]
+      },
+      {
+        "q": "Pod 一直卡在 Pending 不动",
+        "expect": "k8s-pod-pending",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "k8s-pod-pending",
+          "k8s-pod-pending",
+          "k8s-pod-pending"
+        ]
+      },
+      {
+        "q": "调度失败提示 Insufficient cpu",
+        "expect": "k8s-pod-pending",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "k8s-pod-pending",
+          "k8s-pod-pending",
+          "k8s-pod-pending"
+        ]
+      },
+      {
+        "q": "certificate has expired 怎么紧急处理",
+        "expect": "cert-expired",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "cert-expired",
+          "cert-expired",
+          "mq-backlog"
+        ]
+      },
+      {
+        "q": "所有系统指标都正常但服务突然全部不可用",
+        "expect": "cert-expired",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "cert-expired",
+          "metric-collect-failure",
+          "metric-collect-failure"
+        ]
+      }
+    ],
+    "hybrid": [
+      {
+        "q": "CPU 使用率持续 90% 以上是什么原因",
+        "expect": "cpu-high",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "cpu-high",
+          "cpu-high",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "load average 超过 CPU 核数怎么排查",
+        "expect": "cpu-high",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "cpu-high",
+          "cpu-high",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "容器 CPU 被 throttle 了怎么确认",
+        "expect": "cpu-high",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "cpu-high",
+          "cpu-high",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "接口响应变慢，机器 CPU 打满了",
+        "expect": "cpu-high",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "cpu-high",
+          "network-latency",
+          "mq-backlog"
+        ]
+      },
+      {
+        "q": "怀疑有挖矿木马把 CPU 跑满",
+        "expect": "cpu-high",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "cpu-high",
+          "cpu-high",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "java 服务 full GC 频繁导致 CPU 高",
+        "expect": "cpu-high",
+        "type": "keyword",
+        "rank": 3,
+        "top": [
+          "jvm-gc",
+          "jvm-gc",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "MemAvailable 只剩 5%，swap 涨得很快",
+        "expect": "memory-pressure",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "memory-pressure",
+          "swap-thrash"
+        ]
+      },
+      {
+        "q": "/dev/shm 占用很高是内存泄漏吗",
+        "expect": "memory-pressure",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "memory-pressure",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "page cache 很高需要处理吗",
+        "expect": "memory-pressure",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "jvm-gc",
+          "mq-backlog"
+        ]
+      },
+      {
+        "q": "JVM 堆设置过大导致容器被杀",
+        "expect": "memory-pressure",
+        "type": "semantic",
+        "rank": 3,
+        "top": [
+          "jvm-gc",
+          "jvm-gc",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "内存够用但应用还是报 OOM",
+        "expect": "memory-pressure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "memory-pressure",
+          "swap-thrash"
+        ]
+      },
+      {
+        "q": "怎么区分页缓存和真正的内存泄漏",
+        "expect": "memory-pressure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "memory-pressure",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "根分区使用率 90% 怎么排查",
+        "expect": "disk-full",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "disk-full",
+          "disk-inode",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "du 和 df 的数字对不上",
+        "expect": "disk-full",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "disk-full",
+          "disk-inode",
+          "disk-inode"
+        ]
+      },
+      {
+        "q": "文件删了但磁盘空间没释放",
+        "expect": "disk-full",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "disk-full",
+          "disk-inode",
+          "disk-full"
+        ]
+      },
+      {
+        "q": "docker 日志把磁盘写满了",
+        "expect": "disk-full",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "disk-full",
+          "disk-full",
+          "log-flood"
+        ]
+      },
+      {
+        "q": "No space left on device 怎么处理",
+        "expect": "disk-full",
+        "type": "keyword",
+        "rank": 2,
+        "top": [
+          "disk-inode",
+          "disk-full",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "磁盘使用率突然从 40% 涨到 85%",
+        "expect": "disk-full",
+        "type": "semantic",
+        "rank": 2,
+        "top": [
+          "disk-inode",
+          "disk-full",
+          "log-flood"
+        ]
+      },
+      {
+        "q": "iowait 很高但 CPU user 占用不高",
+        "expect": "io-saturation",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "io-saturation",
+          "swap-thrash",
+          "mq-backlog"
+        ]
+      },
+      {
+        "q": "数据库查询变慢，磁盘队列很长",
+        "expect": "io-saturation",
+        "type": "semantic",
+        "rank": 2,
+        "top": [
+          "db-slow-query",
+          "io-saturation",
+          "db-connection-pool"
+        ]
+      },
+      {
+        "q": "备份任务把磁盘 IO 打满了",
+        "expect": "io-saturation",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "io-saturation",
+          "io-saturation",
+          "log-flood"
+        ]
+      },
+      {
+        "q": "swap 抖动导致 IO 高怎么处理",
+        "expect": "io-saturation",
+        "type": "semantic",
+        "rank": 2,
+        "top": [
+          "swap-thrash",
+          "io-saturation",
+          "swap-thrash"
+        ]
+      },
+      {
+        "q": "容器一直在 Up 和 Exited 之间切换",
+        "expect": "container-restart",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "container-restart",
+          "service-5xx",
+          "container-image-pull"
+        ]
+      },
+      {
+        "q": "退出码 137 是什么意思",
+        "expect": "container-restart",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "container-restart",
+          "cert-expired",
+          "metric-collect-failure"
+        ]
+      },
+      {
+        "q": "CrashLoopBackOff 怎么排查",
+        "expect": "container-restart",
+        "type": "keyword",
+        "rank": null,
+        "top": [
+          "k8s-pod-pending",
+          "log-flood",
+          "network-packet-loss"
+        ]
+      },
+      {
+        "q": "健康检查探针太严格导致容器反复重启",
+        "expect": "container-restart",
+        "type": "semantic",
+        "rank": 2,
+        "top": [
+          "service-5xx",
+          "container-restart",
+          "container-restart"
+        ]
+      },
+      {
+        "q": "监控图表出现断档",
+        "expect": "metric-collect-failure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "metric-collect-failure",
+          "cert-expired",
+          "metric-collect-failure"
+        ]
+      },
+      {
+        "q": "Prometheus targets 显示 down",
+        "expect": "metric-collect-failure",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "metric-collect-failure",
+          "metric-collect-failure",
+          "metric-collect-failure"
+        ]
+      },
+      {
+        "q": "指标查不到数据但服务本身是好的",
+        "expect": "metric-collect-failure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "metric-collect-failure",
+          "metric-collect-failure",
+          "cert-expired"
+        ]
+      },
+      {
+        "q": "node-exporter 挂了怎么发现",
+        "expect": "metric-collect-failure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "metric-collect-failure",
+          "metric-collect-failure",
+          "service-5xx"
+        ]
+      },
+      {
+        "q": "Full GC 频繁导致接口周期性卡顿",
+        "expect": "jvm-gc",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "jvm-gc",
+          "jvm-gc",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "堆内存呈锯齿状，回收后仍然很高",
+        "expect": "jvm-gc",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "jvm-gc",
+          "swap-thrash",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "CPU 高但业务线程不忙，是不是 GC 的问题",
+        "expect": "jvm-gc",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "jvm-gc",
+          "jvm-gc",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "swap 一直在换入换出，iowait 也很高",
+        "expect": "swap-thrash",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "swap-thrash",
+          "swap-thrash",
+          "swap-thrash"
+        ]
+      },
+      {
+        "q": "分不清是内存不足还是磁盘 IO 有问题",
+        "expect": "swap-thrash",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "swap-thrash",
+          "io-saturation",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "si so 两列一直不为零",
+        "expect": "swap-thrash",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "swap-thrash",
+          "swap-thrash",
+          "swap-thrash"
+        ]
+      },
+      {
+        "q": "df 显示空间很充足但还是报 no space",
+        "expect": "disk-inode",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "disk-inode",
+          "disk-inode",
+          "disk-full"
+        ]
+      },
+      {
+        "q": "df -i 显示 inode 用满了",
+        "expect": "disk-inode",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "disk-inode",
+          "disk-inode",
+          "disk-inode"
+        ]
+      },
+      {
+        "q": "海量小文件把系统撑爆了",
+        "expect": "disk-inode",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "disk-inode",
+          "io-saturation",
+          "disk-inode"
+        ]
+      },
+      {
+        "q": "日志文件几分钟就涨了好几个 G",
+        "expect": "log-flood",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "log-flood",
+          "log-flood",
+          "log-flood"
+        ]
+      },
+      {
+        "q": "应用疯狂打印同一个异常堆栈",
+        "expect": "log-flood",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "log-flood",
+          "service-5xx",
+          "db-connection-pool"
+        ]
+      },
+      {
+        "q": "docker 日志没有限制大小怎么办",
+        "expect": "log-flood",
+        "type": "keyword",
+        "rank": 3,
+        "top": [
+          "disk-full",
+          "disk-full",
+          "log-flood"
+        ]
+      },
+      {
+        "q": "列表页越翻到后面越慢",
+        "expect": "db-slow-query",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "db-slow-query",
+          "db-slow-query",
+          "db-slow-query"
+        ]
+      },
+      {
+        "q": "EXPLAIN 显示走了全表扫描",
+        "expect": "db-slow-query",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "db-slow-query",
+          "db-slow-query",
+          "db-slow-query"
+        ]
+      },
+      {
+        "q": "深分页 LIMIT 一百万条很慢",
+        "expect": "db-slow-query",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "db-slow-query",
+          "db-slow-query",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "Connection pool exhausted 报错",
+        "expect": "db-connection-pool",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "db-connection-pool",
+          "db-connection-pool",
+          "db-connection-pool"
+        ]
+      },
+      {
+        "q": "数据库连接数打满但数据库 CPU 很低",
+        "expect": "db-connection-pool",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "db-connection-pool",
+          "db-connection-pool",
+          "db-slow-query"
+        ]
+      },
+      {
+        "q": "长事务一直占着连接不释放",
+        "expect": "db-connection-pool",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "db-connection-pool",
+          "db-connection-pool",
+          "network-latency"
+        ]
+      },
+      {
+        "q": "队列深度一直在涨，消费不过来",
+        "expect": "mq-backlog",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "mq-backlog",
+          "mq-backlog",
+          "mq-backlog"
+        ]
+      },
+      {
+        "q": "订单状态迟迟不更新，消息堆积了",
+        "expect": "mq-backlog",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "mq-backlog",
+          "mq-backlog",
+          "mq-backlog"
+        ]
+      },
+      {
+        "q": "消费者 CPU 不高但消费速度很慢",
+        "expect": "mq-backlog",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "mq-backlog",
+          "mq-backlog",
+          "mq-backlog"
+        ]
+      },
+      {
+        "q": "网关 5xx 比例突然升到 5%",
+        "expect": "service-5xx",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "service-5xx",
+          "service-5xx",
+          "service-5xx"
+        ]
+      },
+      {
+        "q": "502 和 504 分别代表什么故障",
+        "expect": "service-5xx",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "service-5xx",
+          "container-restart",
+          "service-5xx"
+        ]
+      },
+      {
+        "q": "新版本上线后开始大量报错",
+        "expect": "service-5xx",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "service-5xx",
+          "service-5xx",
+          "service-5xx"
+        ]
+      },
+      {
+        "q": "跨机调用很慢但同机调用正常",
+        "expect": "network-latency",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "network-latency",
+          "network-latency",
+          "network-latency"
+        ]
+      },
+      {
+        "q": "TCP 重传率很高",
+        "expect": "network-latency",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "network-latency",
+          "network-packet-loss",
+          "network-latency"
+        ]
+      },
+      {
+        "q": "P50 正常但 P99 超时率很高",
+        "expect": "network-packet-loss",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "network-packet-loss",
+          "network-packet-loss",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "ping 有丢包，是哪一跳的问题",
+        "expect": "network-packet-loss",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "network-packet-loss",
+          "network-packet-loss",
+          "network-packet-loss"
+        ]
+      },
+      {
+        "q": "Name or service not known 报错",
+        "expect": "dns-failure",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "dns-failure",
+          "service-5xx",
+          "service-5xx"
+        ]
+      },
+      {
+        "q": "IP 能 ping 通但域名解析不了",
+        "expect": "dns-failure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "dns-failure",
+          "dns-failure",
+          "dns-failure"
+        ]
+      },
+      {
+        "q": "ImagePullBackOff 起不来",
+        "expect": "container-image-pull",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "container-image-pull",
+          "container-image-pull",
+          "container-image-pull"
+        ]
+      },
+      {
+        "q": "拉私有镜像提示未授权",
+        "expect": "container-image-pull",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "container-image-pull",
+          "container-image-pull",
+          "container-image-pull"
+        ]
+      },
+      {
+        "q": "Pod 一直卡在 Pending 不动",
+        "expect": "k8s-pod-pending",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "k8s-pod-pending",
+          "k8s-pod-pending",
+          "k8s-pod-pending"
+        ]
+      },
+      {
+        "q": "调度失败提示 Insufficient cpu",
+        "expect": "k8s-pod-pending",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "k8s-pod-pending",
+          "k8s-pod-pending",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "certificate has expired 怎么紧急处理",
+        "expect": "cert-expired",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "cert-expired",
+          "cert-expired",
+          "cert-expired"
+        ]
+      },
+      {
+        "q": "所有系统指标都正常但服务突然全部不可用",
+        "expect": "cert-expired",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "cert-expired",
+          "metric-collect-failure",
+          "dns-failure"
+        ]
+      }
+    ],
+    "hybrid+rerank": [
+      {
+        "q": "CPU 使用率持续 90% 以上是什么原因",
+        "expect": "cpu-high",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "cpu-high",
+          "cpu-high",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "load average 超过 CPU 核数怎么排查",
+        "expect": "cpu-high",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "cpu-high",
+          "cpu-high",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "容器 CPU 被 throttle 了怎么确认",
+        "expect": "cpu-high",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "cpu-high",
+          "cpu-high",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "接口响应变慢，机器 CPU 打满了",
+        "expect": "cpu-high",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "cpu-high",
+          "cpu-high",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "怀疑有挖矿木马把 CPU 跑满",
+        "expect": "cpu-high",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "cpu-high",
+          "cpu-high",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "java 服务 full GC 频繁导致 CPU 高",
+        "expect": "cpu-high",
+        "type": "keyword",
+        "rank": 2,
+        "top": [
+          "jvm-gc",
+          "cpu-high",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "MemAvailable 只剩 5%，swap 涨得很快",
+        "expect": "memory-pressure",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "swap-thrash",
+          "swap-thrash"
+        ]
+      },
+      {
+        "q": "/dev/shm 占用很高是内存泄漏吗",
+        "expect": "memory-pressure",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "memory-pressure",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "page cache 很高需要处理吗",
+        "expect": "memory-pressure",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "memory-pressure",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "JVM 堆设置过大导致容器被杀",
+        "expect": "memory-pressure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "jvm-gc",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "内存够用但应用还是报 OOM",
+        "expect": "memory-pressure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "memory-pressure",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "怎么区分页缓存和真正的内存泄漏",
+        "expect": "memory-pressure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "memory-pressure",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "根分区使用率 90% 怎么排查",
+        "expect": "disk-full",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "disk-full",
+          "disk-full",
+          "disk-full"
+        ]
+      },
+      {
+        "q": "du 和 df 的数字对不上",
+        "expect": "disk-full",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "disk-full",
+          "disk-full",
+          "disk-inode"
+        ]
+      },
+      {
+        "q": "文件删了但磁盘空间没释放",
+        "expect": "disk-full",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "disk-full",
+          "disk-full",
+          "disk-full"
+        ]
+      },
+      {
+        "q": "docker 日志把磁盘写满了",
+        "expect": "disk-full",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "disk-full",
+          "log-flood",
+          "disk-full"
+        ]
+      },
+      {
+        "q": "No space left on device 怎么处理",
+        "expect": "disk-full",
+        "type": "keyword",
+        "rank": 2,
+        "top": [
+          "disk-inode",
+          "disk-full",
+          "disk-full"
+        ]
+      },
+      {
+        "q": "磁盘使用率突然从 40% 涨到 85%",
+        "expect": "disk-full",
+        "type": "semantic",
+        "rank": 2,
+        "top": [
+          "log-flood",
+          "disk-full",
+          "disk-full"
+        ]
+      },
+      {
+        "q": "iowait 很高但 CPU user 占用不高",
+        "expect": "io-saturation",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "io-saturation",
+          "io-saturation",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "数据库查询变慢，磁盘队列很长",
+        "expect": "io-saturation",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "io-saturation",
+          "db-slow-query",
+          "db-slow-query"
+        ]
+      },
+      {
+        "q": "备份任务把磁盘 IO 打满了",
+        "expect": "io-saturation",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "io-saturation",
+          "io-saturation",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "swap 抖动导致 IO 高怎么处理",
+        "expect": "io-saturation",
+        "type": "semantic",
+        "rank": null,
+        "top": [
+          "swap-thrash",
+          "swap-thrash",
+          "swap-thrash"
+        ]
+      },
+      {
+        "q": "容器一直在 Up 和 Exited 之间切换",
+        "expect": "container-restart",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "container-restart",
+          "k8s-pod-pending",
+          "service-5xx"
+        ]
+      },
+      {
+        "q": "退出码 137 是什么意思",
+        "expect": "container-restart",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "container-restart",
+          "container-restart",
+          "container-restart"
+        ]
+      },
+      {
+        "q": "CrashLoopBackOff 怎么排查",
+        "expect": "container-restart",
+        "type": "keyword",
+        "rank": 2,
+        "top": [
+          "k8s-pod-pending",
+          "container-restart",
+          "log-flood"
+        ]
+      },
+      {
+        "q": "健康检查探针太严格导致容器反复重启",
+        "expect": "container-restart",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "container-restart",
+          "container-restart",
+          "container-restart"
+        ]
+      },
+      {
+        "q": "监控图表出现断档",
+        "expect": "metric-collect-failure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "metric-collect-failure",
+          "metric-collect-failure",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "Prometheus targets 显示 down",
+        "expect": "metric-collect-failure",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "metric-collect-failure",
+          "metric-collect-failure",
+          "metric-collect-failure"
+        ]
+      },
+      {
+        "q": "指标查不到数据但服务本身是好的",
+        "expect": "metric-collect-failure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "metric-collect-failure",
+          "metric-collect-failure",
+          "metric-collect-failure"
+        ]
+      },
+      {
+        "q": "node-exporter 挂了怎么发现",
+        "expect": "metric-collect-failure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "metric-collect-failure",
+          "metric-collect-failure",
+          "metric-collect-failure"
+        ]
+      },
+      {
+        "q": "Full GC 频繁导致接口周期性卡顿",
+        "expect": "jvm-gc",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "jvm-gc",
+          "jvm-gc",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "堆内存呈锯齿状，回收后仍然很高",
+        "expect": "jvm-gc",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "jvm-gc",
+          "jvm-gc",
+          "jvm-gc"
+        ]
+      },
+      {
+        "q": "CPU 高但业务线程不忙，是不是 GC 的问题",
+        "expect": "jvm-gc",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "jvm-gc",
+          "jvm-gc",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "swap 一直在换入换出，iowait 也很高",
+        "expect": "swap-thrash",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "swap-thrash",
+          "swap-thrash",
+          "swap-thrash"
+        ]
+      },
+      {
+        "q": "分不清是内存不足还是磁盘 IO 有问题",
+        "expect": "swap-thrash",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "swap-thrash",
+          "io-saturation",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "si so 两列一直不为零",
+        "expect": "swap-thrash",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "swap-thrash",
+          "swap-thrash",
+          "swap-thrash"
+        ]
+      },
+      {
+        "q": "df 显示空间很充足但还是报 no space",
+        "expect": "disk-inode",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "disk-inode",
+          "disk-inode",
+          "disk-inode"
+        ]
+      },
+      {
+        "q": "df -i 显示 inode 用满了",
+        "expect": "disk-inode",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "disk-inode",
+          "disk-inode",
+          "disk-inode"
+        ]
+      },
+      {
+        "q": "海量小文件把系统撑爆了",
+        "expect": "disk-inode",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "disk-inode",
+          "disk-inode",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "日志文件几分钟就涨了好几个 G",
+        "expect": "log-flood",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "log-flood",
+          "log-flood",
+          "log-flood"
+        ]
+      },
+      {
+        "q": "应用疯狂打印同一个异常堆栈",
+        "expect": "log-flood",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "log-flood",
+          "log-flood",
+          "service-5xx"
+        ]
+      },
+      {
+        "q": "docker 日志没有限制大小怎么办",
+        "expect": "log-flood",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "log-flood",
+          "log-flood",
+          "log-flood"
+        ]
+      },
+      {
+        "q": "列表页越翻到后面越慢",
+        "expect": "db-slow-query",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "db-slow-query",
+          "db-slow-query",
+          "db-slow-query"
+        ]
+      },
+      {
+        "q": "EXPLAIN 显示走了全表扫描",
+        "expect": "db-slow-query",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "db-slow-query",
+          "db-slow-query",
+          "db-slow-query"
+        ]
+      },
+      {
+        "q": "深分页 LIMIT 一百万条很慢",
+        "expect": "db-slow-query",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "db-slow-query",
+          "db-slow-query",
+          "db-slow-query"
+        ]
+      },
+      {
+        "q": "Connection pool exhausted 报错",
+        "expect": "db-connection-pool",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "db-connection-pool",
+          "db-connection-pool",
+          "db-connection-pool"
+        ]
+      },
+      {
+        "q": "数据库连接数打满但数据库 CPU 很低",
+        "expect": "db-connection-pool",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "db-connection-pool",
+          "db-connection-pool",
+          "db-connection-pool"
+        ]
+      },
+      {
+        "q": "长事务一直占着连接不释放",
+        "expect": "db-connection-pool",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "db-connection-pool",
+          "db-connection-pool",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "队列深度一直在涨，消费不过来",
+        "expect": "mq-backlog",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "mq-backlog",
+          "mq-backlog",
+          "mq-backlog"
+        ]
+      },
+      {
+        "q": "订单状态迟迟不更新，消息堆积了",
+        "expect": "mq-backlog",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "mq-backlog",
+          "mq-backlog",
+          "mq-backlog"
+        ]
+      },
+      {
+        "q": "消费者 CPU 不高但消费速度很慢",
+        "expect": "mq-backlog",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "mq-backlog",
+          "mq-backlog",
+          "mq-backlog"
+        ]
+      },
+      {
+        "q": "网关 5xx 比例突然升到 5%",
+        "expect": "service-5xx",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "service-5xx",
+          "service-5xx",
+          "service-5xx"
+        ]
+      },
+      {
+        "q": "502 和 504 分别代表什么故障",
+        "expect": "service-5xx",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "service-5xx",
+          "service-5xx",
+          "container-restart"
+        ]
+      },
+      {
+        "q": "新版本上线后开始大量报错",
+        "expect": "service-5xx",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "service-5xx",
+          "service-5xx",
+          "service-5xx"
+        ]
+      },
+      {
+        "q": "跨机调用很慢但同机调用正常",
+        "expect": "network-latency",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "network-latency",
+          "network-latency",
+          "network-latency"
+        ]
+      },
+      {
+        "q": "TCP 重传率很高",
+        "expect": "network-latency",
+        "type": "keyword",
+        "rank": 2,
+        "top": [
+          "network-packet-loss",
+          "network-latency",
+          "network-packet-loss"
+        ]
+      },
+      {
+        "q": "P50 正常但 P99 超时率很高",
+        "expect": "network-packet-loss",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "network-packet-loss",
+          "network-packet-loss",
+          "network-packet-loss"
+        ]
+      },
+      {
+        "q": "ping 有丢包，是哪一跳的问题",
+        "expect": "network-packet-loss",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "network-packet-loss",
+          "network-packet-loss",
+          "network-packet-loss"
+        ]
+      },
+      {
+        "q": "Name or service not known 报错",
+        "expect": "dns-failure",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "dns-failure",
+          "cert-expired",
+          "service-5xx"
+        ]
+      },
+      {
+        "q": "IP 能 ping 通但域名解析不了",
+        "expect": "dns-failure",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "dns-failure",
+          "dns-failure",
+          "dns-failure"
+        ]
+      },
+      {
+        "q": "ImagePullBackOff 起不来",
+        "expect": "container-image-pull",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "container-image-pull",
+          "container-image-pull",
+          "container-image-pull"
+        ]
+      },
+      {
+        "q": "拉私有镜像提示未授权",
+        "expect": "container-image-pull",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "container-image-pull",
+          "container-image-pull",
+          "container-image-pull"
+        ]
+      },
+      {
+        "q": "Pod 一直卡在 Pending 不动",
+        "expect": "k8s-pod-pending",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "k8s-pod-pending",
+          "k8s-pod-pending",
+          "k8s-pod-pending"
+        ]
+      },
+      {
+        "q": "调度失败提示 Insufficient cpu",
+        "expect": "k8s-pod-pending",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "k8s-pod-pending",
+          "k8s-pod-pending",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "certificate has expired 怎么紧急处理",
+        "expect": "cert-expired",
+        "type": "keyword",
+        "rank": 1,
+        "top": [
+          "cert-expired",
+          "cert-expired",
+          "cert-expired"
+        ]
+      },
+      {
+        "q": "所有系统指标都正常但服务突然全部不可用",
+        "expect": "cert-expired",
+        "type": "semantic",
+        "rank": 1,
+        "top": [
+          "cert-expired",
+          "metric-collect-failure",
+          "dns-failure"
+        ]
+      }
+    ]
+  }
+}

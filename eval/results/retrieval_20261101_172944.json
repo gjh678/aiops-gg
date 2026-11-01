@@ -1,0 +1,403 @@
+{
+  "top_k": 3,
+  "n_items": 10,
+  "chunks": 37,
+  "summary": {
+    "vector": {
+      "n": 10,
+      "hit@1": 0.8,
+      "hit@3": 0.9,
+      "mrr": 0.833
+    },
+    "bm25": {
+      "n": 10,
+      "hit@1": 0.5,
+      "hit@3": 0.6,
+      "mrr": 0.533
+    },
+    "hybrid": {
+      "n": 10,
+      "hit@1": 0.7,
+      "hit@3": 0.8,
+      "mrr": 0.75
+    }
+  },
+  "by_type": {
+    "vector": {
+      "keyword": {
+        "n": 0,
+        "hit@1": 0.0,
+        "hit@3": 0.0,
+        "mrr": 0.0
+      },
+      "semantic": {
+        "n": 0,
+        "hit@1": 0.0,
+        "hit@3": 0.0,
+        "mrr": 0.0
+      }
+    },
+    "bm25": {
+      "keyword": {
+        "n": 0,
+        "hit@1": 0.0,
+        "hit@3": 0.0,
+        "mrr": 0.0
+      },
+      "semantic": {
+        "n": 0,
+        "hit@1": 0.0,
+        "hit@3": 0.0,
+        "mrr": 0.0
+      }
+    },
+    "hybrid": {
+      "keyword": {
+        "n": 0,
+        "hit@1": 0.0,
+        "hit@3": 0.0,
+        "mrr": 0.0
+      },
+      "semantic": {
+        "n": 0,
+        "hit@1": 0.0,
+        "hit@3": 0.0,
+        "mrr": 0.0
+      }
+    }
+  },
+  "details": {
+    "vector": [
+      {
+        "q": "机器突然变得很卡，但看不出是哪里出了问题",
+        "expect": "cpu-high",
+        "type": "colloquial",
+        "rank": 3,
+        "top": [
+          "io-saturation",
+          "metric-collect-failure",
+          "cpu-high"
+        ]
+      },
+      {
+        "q": "风扇一直狂转，感觉有东西在狂吃资源",
+        "expect": "cpu-high",
+        "type": "colloquial",
+        "rank": null,
+        "top": [
+          "memory-pressure",
+          "memory-pressure",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "服务老是自己挂掉然后又起来",
+        "expect": "container-restart",
+        "type": "colloquial",
+        "rank": 1,
+        "top": [
+          "container-restart",
+          "container-restart",
+          "metric-collect-failure"
+        ]
+      },
+      {
+        "q": "程序启动不了，反反复复地重启",
+        "expect": "container-restart",
+        "type": "colloquial",
+        "rank": 1,
+        "top": [
+          "container-restart",
+          "container-restart",
+          "container-restart"
+        ]
+      },
+      {
+        "q": "东西存不进去了，提示没空间",
+        "expect": "disk-full",
+        "type": "colloquial",
+        "rank": 1,
+        "top": [
+          "disk-full",
+          "disk-full",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "日志文件越来越大，把服务器撑爆了",
+        "expect": "disk-full",
+        "type": "colloquial",
+        "rank": 1,
+        "top": [
+          "disk-full",
+          "disk-full",
+          "disk-full"
+        ]
+      },
+      {
+        "q": "页面打开特别慢，查数据也慢得离谱",
+        "expect": "io-saturation",
+        "type": "colloquial",
+        "rank": 1,
+        "top": [
+          "io-saturation",
+          "io-saturation",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "内存看着还有挺多，但程序一直被系统干掉",
+        "expect": "memory-pressure",
+        "type": "colloquial",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "memory-pressure",
+          "disk-full"
+        ]
+      },
+      {
+        "q": "监控画面上什么都看不到，一片空白",
+        "expect": "metric-collect-failure",
+        "type": "colloquial",
+        "rank": 1,
+        "top": [
+          "metric-collect-failure",
+          "metric-collect-failure",
+          "disk-full"
+        ]
+      },
+      {
+        "q": "仪表盘上的数字突然全没了",
+        "expect": "metric-collect-failure",
+        "type": "colloquial",
+        "rank": 1,
+        "top": [
+          "metric-collect-failure",
+          "disk-full",
+          "metric-collect-failure"
+        ]
+      }
+    ],
+    "bm25": [
+      {
+        "q": "机器突然变得很卡，但看不出是哪里出了问题",
+        "expect": "cpu-high",
+        "type": "colloquial",
+        "rank": null,
+        "top": [
+          "io-saturation",
+          "container-restart",
+          "disk-full"
+        ]
+      },
+      {
+        "q": "风扇一直狂转，感觉有东西在狂吃资源",
+        "expect": "cpu-high",
+        "type": "colloquial",
+        "rank": null,
+        "top": [
+          "metric-collect-failure"
+        ]
+      },
+      {
+        "q": "服务老是自己挂掉然后又起来",
+        "expect": "container-restart",
+        "type": "colloquial",
+        "rank": 3,
+        "top": [
+          "metric-collect-failure",
+          "metric-collect-failure",
+          "container-restart"
+        ]
+      },
+      {
+        "q": "程序启动不了，反反复复地重启",
+        "expect": "container-restart",
+        "type": "colloquial",
+        "rank": 1,
+        "top": [
+          "container-restart",
+          "memory-pressure",
+          "container-restart"
+        ]
+      },
+      {
+        "q": "东西存不进去了，提示没空间",
+        "expect": "disk-full",
+        "type": "colloquial",
+        "rank": 1,
+        "top": [
+          "disk-full",
+          "memory-pressure",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "日志文件越来越大，把服务器撑爆了",
+        "expect": "disk-full",
+        "type": "colloquial",
+        "rank": 1,
+        "top": [
+          "disk-full",
+          "disk-full",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "页面打开特别慢，查数据也慢得离谱",
+        "expect": "io-saturation",
+        "type": "colloquial",
+        "rank": null,
+        "top": [
+          "metric-collect-failure",
+          "metric-collect-failure",
+          "disk-full"
+        ]
+      },
+      {
+        "q": "内存看着还有挺多，但程序一直被系统干掉",
+        "expect": "memory-pressure",
+        "type": "colloquial",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "io-saturation",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "监控画面上什么都看不到，一片空白",
+        "expect": "metric-collect-failure",
+        "type": "colloquial",
+        "rank": 1,
+        "top": [
+          "metric-collect-failure",
+          "metric-collect-failure",
+          "disk-full"
+        ]
+      },
+      {
+        "q": "仪表盘上的数字突然全没了",
+        "expect": "metric-collect-failure",
+        "type": "colloquial",
+        "rank": null,
+        "top": [
+          "io-saturation"
+        ]
+      }
+    ],
+    "hybrid": [
+      {
+        "q": "机器突然变得很卡，但看不出是哪里出了问题",
+        "expect": "cpu-high",
+        "type": "colloquial",
+        "rank": null,
+        "top": [
+          "io-saturation",
+          "metric-collect-failure",
+          "container-restart"
+        ]
+      },
+      {
+        "q": "风扇一直狂转，感觉有东西在狂吃资源",
+        "expect": "cpu-high",
+        "type": "colloquial",
+        "rank": null,
+        "top": [
+          "memory-pressure",
+          "metric-collect-failure",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "服务老是自己挂掉然后又起来",
+        "expect": "container-restart",
+        "type": "colloquial",
+        "rank": 1,
+        "top": [
+          "container-restart",
+          "metric-collect-failure",
+          "container-restart"
+        ]
+      },
+      {
+        "q": "程序启动不了，反反复复地重启",
+        "expect": "container-restart",
+        "type": "colloquial",
+        "rank": 1,
+        "top": [
+          "container-restart",
+          "container-restart",
+          "container-restart"
+        ]
+      },
+      {
+        "q": "东西存不进去了，提示没空间",
+        "expect": "disk-full",
+        "type": "colloquial",
+        "rank": 1,
+        "top": [
+          "disk-full",
+          "disk-full",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "日志文件越来越大，把服务器撑爆了",
+        "expect": "disk-full",
+        "type": "colloquial",
+        "rank": 1,
+        "top": [
+          "disk-full",
+          "disk-full",
+          "io-saturation"
+        ]
+      },
+      {
+        "q": "页面打开特别慢，查数据也慢得离谱",
+        "expect": "io-saturation",
+        "type": "colloquial",
+        "rank": 1,
+        "top": [
+          "io-saturation",
+          "io-saturation",
+          "metric-collect-failure"
+        ]
+      },
+      {
+        "q": "内存看着还有挺多，但程序一直被系统干掉",
+        "expect": "memory-pressure",
+        "type": "colloquial",
+        "rank": 1,
+        "top": [
+          "memory-pressure",
+          "memory-pressure",
+          "memory-pressure"
+        ]
+      },
+      {
+        "q": "监控画面上什么都看不到，一片空白",
+        "expect": "metric-collect-failure",
+        "type": "colloquial",
+        "rank": 1,
+        "top": [
+          "metric-collect-failure",
+          "metric-collect-failure",
+          "disk-full"
+        ]
+      },
+      {
+        "q": "仪表盘上的数字突然全没了",
+        "expect": "metric-collect-failure",
+        "type": "colloquial",
+        "rank": 2,
+        "top": [
+          "io-saturation",
+          "metric-collect-failure",
+          "disk-full"
+        ]
+      }
+    ]
+  }
+}

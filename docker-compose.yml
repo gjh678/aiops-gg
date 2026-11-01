@@ -1,0 +1,26 @@
+services:
+  agent:
+    build: .
+    image: aiops-agent:dev
+    container_name: aiops-agent
+    env_file:
+      - .env
+    ports:
+      # 只绑回环：本机 SSH 隧道访问，永不直接暴露公网
+      - "127.0.0.1:8000:8000"
+    environment:
+      - ENV=prod
+      - LOG_JSON=true
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # 本机已有独立的 monitoring 栈时，把下面这段的网络接上即可；
+  # 默认注释，避免与 47.99.2.222 上已运行的 /root/monitoring 冲突。
+  #
+  # prometheus:
+  #   image: prom/prometheus:v2.53.0
+  #   ports:
+  #     - "127.0.0.1:9090:9090"

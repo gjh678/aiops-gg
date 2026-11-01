@@ -1,0 +1,28 @@
+{
+  "id": "002_memory_pressure",
+  "name": "内存压力",
+  "query": "监控告警：这台主机内存可用率持续下降，疑似存在内存泄漏，请诊断",
+  "inject": "dd if=/dev/zero of=/dev/shm/aiops_fill bs=1M count=750 status=none && echo injected",
+  "cleanup": "rm -f /dev/shm/aiops_fill; echo cleaned",
+  "wait_s": 65,
+  "max_steps": 8,
+  "expect_any": [
+    "内存",
+    "swap",
+    "oom",
+    "mem",
+    "shm",
+    "tmpfs"
+  ],
+  "reject_if": [
+    "一切正常",
+    "没有异常"
+  ],
+  "note": "踩过两次坑：① stress-ng --vm 在这台 2G 机器上直接被信号杀掉（可用内存只有 985Mi），后台跑也分配不到；② 800M 版本被 swap 吸收，MemAvailable 仍有 55%。改用 dd 写 tmpfs（计入 shared、会真实压低 MemAvailable 且不触发 OOM），750M 可把可用内存压到 ~280Mi。wait 65s 是为了跨过两次 30s 抓取周期。",
+  "require_any": [
+    "tmpfs",
+    "shm",
+    "page cache",
+    "缓存"
+  ]
+}

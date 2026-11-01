@@ -1,0 +1,110 @@
+"""HTTP 路由。
+
+约定：
+- 所有响应都是结构化 JSON，方便被评测脚本与前端消费；
+- 任何花钱的入口（/diagnose）都必须先确认模型已配置，否则直接 503，不浪费一次调用。
+"""
+
+import time
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+from agent import ReactAgent
+from app.auth import require_access
+from app.config import get_settings
+from app.logging import get_logger
+from app.overview import build_overview
+from llm.registry import build_client
+from tools import build_default_registry
+
+router = APIRouter()
+logger = get_logger(__name__)
+_STARTED_AT = time.time()
+_agent: ReactAgent | None = None
+
+
+class HealthResponse(BaseModel):
+    status: str
+    app: str
+    version: str
+    env: str
+    uptime_s: float
+    llm_configured: bool
+
+
+class DiagnoseRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=4000, description="运维问题或告警描述")
+    max_steps: int = Field(default=8, ge=1, le=30, description="ReAct 最大步数")
+    budget_usd: float | None = Field(default=None, gt=0, description="预留：单次运行预算覆盖值")
+
+
+def _get_agent() -> ReactAgent:
+    global _agent
+    settings = get_settings()
+    if not settings.llm_api_key:
+        raise HTTPException(
+            status_code=503,
+            detail="未配置 LLM_API_KEY：请复制 .env.example 为 .env 并填入模型 key",
+        )
+    if _agent is None:
+        _agent = ReactAgent(build_client(settings), build_default_registry())
+    return _agent
+
+
+@router.get("/health", response_model=HealthResponse, tags=["ops"])
+async def health() -> HealthResponse:
+    settings = get_settings()
+    return HealthResponse(
+        status="ok",
+        app=settings.app_name,
+        version=settings.app_version,
+        env=settings.env,
+        uptime_s=round(time.time() - _STARTED_AT, 3),
+        llm_configured=bool(settings.llm_api_key),
+    )
+
+
+@router.get("/version", tags=["ops"])
+async def version() -> dict[str, Any]:
+    settings = get_settings()
+    return {
+        "app": settings.app_name,
+        "version": settings.app_version,
+        "provider": settings.llm_provider,
+        "model": settings.llm_model,
+    }
+
+
+@router.get("/tools", tags=["agent"])
+async def list_tools() -> dict[str, Any]:
+    """把工具清单暴露出来，前端/调试用。注意：schema 不含任何凭证。"""
+    registry = build_default_registry()
+    return {"count": len(registry.names()), "tools": registry.describe()}
+
+
+@router.get("/api/overview", tags=["ops"], dependencies=[Depends(require_access)])
+async def overview() -> dict[str, Any]:
+    """主机状态总览：CPU / 内存 / 磁盘 / 抓取目标 / 告警。
+
+    所有指标做容错，Prometheus 不可用时返回 grade=unknown 而不是报错。
+    """
+    return await build_overview()
+
+
+@router.post("/diagnose", tags=["agent"], dependencies=[Depends(require_access)])
+async def diagnose(req: DiagnoseRequest) -> dict[str, Any]:
+    agent = _get_agent()
+    result = await agent.run(req.query, max_steps=req.max_steps)
+    logger.info(
+        "diagnose finished",
+        extra={
+            "run_id": result.run_id,
+            "step": len(result.steps),
+            "tokens": result.total_tokens,
+            "cost_usd": round(result.total_cost_usd, 6),
+            "span": result.status,
+        },
+    )
+    return result.to_dict()

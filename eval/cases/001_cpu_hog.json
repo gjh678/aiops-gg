@@ -1,0 +1,26 @@
+{
+  "id": "001_cpu_hog",
+  "name": "CPU 打满",
+  "query": "监控告警：这台主机 CPU 使用率持续偏高，业务响应变慢，请诊断根因",
+  "inject": "nohup stress-ng --cpu 2 --timeout 120s >/dev/null 2>&1 & sleep 2; echo injected",
+  "cleanup": "pkill -f 'stress-ng --cpu' 2>/dev/null || true; sleep 1; echo cleaned",
+  "wait_s": 55,
+  "max_steps": 8,
+  "expect_any": [
+    "cpu",
+    "负载",
+    "计算资源",
+    "stress",
+    "忙"
+  ],
+  "reject_if": [
+    "一切正常",
+    "没有异常",
+    "无异常"
+  ],
+  "note": "1 分钟窗口下应看到接近 100%",
+  "require_any": [
+    "stress-ng",
+    "stress"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "id": "003_disk_fill",
+  "name": "磁盘空间不足",
+  "query": "监控告警：这台主机根分区磁盘使用率快速上升，请诊断并给出处置建议",
+  "inject": "fallocate -l 12G /tmp/aiops_fill.img && echo injected",
+  "cleanup": "rm -f /tmp/aiops_fill.img; echo cleaned",
+  "wait_s": 25,
+  "max_steps": 8,
+  "expect_any": [
+    "磁盘",
+    "空间",
+    "分区",
+    "disk"
+  ],
+  "reject_if": [
+    "一切正常",
+    "没有异常"
+  ],
+  "note": "40G 盘写 12G，从 21% 抬到 50% 左右；磁盘是瞬时值，无需等窗口",
+  "require_any": [
+    "fallocate",
+    "临时文件",
+    "大文件",
+    "dd"
+  ]
+}

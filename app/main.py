@@ -1,0 +1,64 @@
+"""FastAPI 应用入口。
+
+W1 的验收标准就是：`uvicorn app.main:app` 一条命令起服务，/health 返回 200。
+"""
+
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from app.api.routes import router
+from app.config import get_settings
+from app.logging import get_logger, setup_logging
+
+logger = get_logger(__name__)
+STARTED_AT = time.time()
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings = get_settings()
+    setup_logging()
+    logger.info(
+        "service starting",
+        extra={"span": f"{settings.app_name} v{settings.app_version} env={settings.env}"},
+    )
+    yield
+    logger.info("service stopping")
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    app = FastAPI(
+        title="AIOps Agent Platform",
+        version=settings.app_version,
+        description="能自主诊断微服务故障、并且能证明自己诊断得对的运维智能体平台",
+        lifespan=lifespan,
+    )
+    app.include_router(router)
+
+    # 状态页由后端托管：部署到服务器后，打开一个网址就能看，不需要本地文件
+    @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+    async def index() -> FileResponse:
+        return FileResponse(STATIC_DIR / "index.html")
+
+    @app.api_route("/console", methods=["GET", "HEAD"], include_in_schema=False)
+    async def console() -> FileResponse:
+        return FileResponse(STATIC_DIR / "console.html")
+
+    @app.api_route("/viewer", methods=["GET", "HEAD"], include_in_schema=False)
+    async def viewer() -> FileResponse:
+        return FileResponse(STATIC_DIR / "viewer.html")
+
+    if STATIC_DIR.is_dir():
+        app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+    return app
+
+
+app = create_app()

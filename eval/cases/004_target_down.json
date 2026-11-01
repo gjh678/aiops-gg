@@ -1,0 +1,28 @@
+{
+  "id": "004_target_down",
+  "name": "采集目标不可达",
+  "query": "监控告警：Prometheus 出现抓取目标不可达告警，请诊断",
+  "inject": "docker stop monitoring-node-exporter-1 >/dev/null && echo injected",
+  "cleanup": "docker start monitoring-node-exporter-1 >/dev/null 2>&1; echo cleaned",
+  "wait_s": 80,
+  "max_steps": 8,
+  "expect_any": [
+    "抓取",
+    "target",
+    "采集",
+    "不可达",
+    "exporter",
+    "down",
+    "监控"
+  ],
+  "reject_if": [
+    "系统负载过高",
+    "内存泄漏"
+  ],
+  "note": "这是采集层故障，不是业务故障——考察能否区分'采集断了'和'服务挂了'",
+  "require_any": [
+    "node-exporter",
+    "node_exporter",
+    "exporter"
+  ]
+}

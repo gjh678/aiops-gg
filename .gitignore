@@ -23,9 +23,20 @@ kernel/data/
 # 原始取证正文（含日志原文），未脱敏前不入库
 evidence/private-raw/
 
+# 不再参与当前实现的历史/生成物统一归档目录
+_unused/
+
 # 运维连接配置：真实文件只在本机，公开版本为 ssh_config.example
 ops/ssh_config
 ops/ssh_config.local
 
 # 本地离线演示工单：每次运行动态生成，不入库
 ops/tickets/local-demo-*/
+
+# 平台版（11/01 交付包）运行产物：索引可重建，不入库
+artifacts/
+runs/
+logs/
+.pytest_cache/
+*.egg-info/
+.tmp/

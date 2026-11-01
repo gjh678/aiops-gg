@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AIOps 诊断轨迹查看器</title>
+<style>
+  :root{
+    --bg:#0e1117; --panel:#161b24; --panel-2:#1c2230; --line:#2a3342;
+    --text:#e6edf3; --muted:#8b98a9; --accent:#4f8cff;
+    --ok:#3fb950; --warn:#d29922; --bad:#f85149;
+    --mono:ui-monospace,SFMono-Regular,"Cascadia Code",Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:14px;line-height:1.6;padding:28px 20px 60px;
+  }
+  .wrap{max-width:980px;margin:0 auto}
+  header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+  h1{font-size:19px;font-weight:600;letter-spacing:.2px}
+  .badge{
+    font-size:12px;padding:3px 10px;border-radius:999px;font-weight:500;
+    background:rgba(63,185,80,.12);color:var(--ok);border:1px solid rgba(63,185,80,.3);
+  }
+  .badge.warn{background:rgba(210,153,34,.12);color:var(--warn);border-color:rgba(210,153,34,.3)}
+  .badge.bad{background:rgba(248,81,73,.12);color:var(--bad);border-color:rgba(248,81,73,.3)}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:20px;font-family:var(--mono)}
+  .query{
+    background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);
+    border-radius:8px;padding:12px 14px;margin-bottom:18px;color:#c9d5e4;
+  }
+  .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:22px}
+  .metric{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .metric .k{font-size:11px;color:var(--muted);letter-spacing:.4px;text-transform:uppercase}
+  .metric .v{font-size:19px;font-weight:600;font-family:var(--mono);margin-top:3px}
+  .verdict{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:26px}
+  .verdict h2{font-size:13px;color:var(--muted);font-weight:500;letter-spacing:.5px;margin-bottom:10px}
+  .root{font-size:17px;font-weight:600;margin-bottom:14px;line-height:1.5}
+  .conf-row{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+  .conf-bar{flex:1;height:6px;background:var(--panel-2);border-radius:3px;overflow:hidden}
+  .conf-fill{height:100%;background:linear-gradient(90deg,#2f6fdb,#4f8cff);border-radius:3px;transition:width .5s ease}
+  .conf-num{font-family:var(--mono);font-size:13px;color:var(--accent);min-width:44px;text-align:right}
+  .label{font-size:12px;color:var(--muted);margin-bottom:6px}
+  ul.evidence{list-style:none;margin-bottom:16px}
+  ul.evidence li{
+    position:relative;padding-left:18px;margin-bottom:6px;color:#bfcbdb;font-size:13.5px;
+  }
+  ul.evidence li::before{
+    content:"";position:absolute;left:4px;top:9px;width:5px;height:5px;border-radius:50%;background:var(--accent);
+  }
+  .action-box{
+    background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:11px 13px;
+    display:flex;align-items:flex-start;gap:10px;font-size:13.5px;
+  }
+  .risk{font-size:11px;padding:2px 8px;border-radius:5px;white-space:nowrap;margin-top:2px}
+  .risk.low{background:rgba(63,185,80,.15);color:var(--ok)}
+  .risk.medium{background:rgba(210,153,34,.15);color:var(--warn)}
+  .risk.high{background:rgba(248,81,73,.15);color:var(--bad)}
+  .risk.unknown{background:var(--panel);color:var(--muted)}
+  h3.sec{font-size:13px;color:var(--muted);font-weight:500;letter-spacing:.5px;margin-bottom:14px}
+  .timeline{position:relative;padding-left:26px}
+  .timeline::before{
+    content:"";position:absolute;left:7px;top:6px;bottom:6px;width:1px;background:var(--line);
+  }
+  .step{position:relative;margin-bottom:14px}
+  .step::before{
+    content:"";position:absolute;left:-24px;top:16px;width:9px;height:9px;border-radius:50%;
+    background:var(--bg);border:2px solid var(--accent);
+  }
+  .step-card{
+    background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    padding:13px 16px;cursor:pointer;transition:border-color .18s,transform .18s,background .18s;
+  }
+  .step-card:hover{border-color:#3b4a5f;background:#1a2130;transform:translateX(2px)}
+  .step-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .step-idx{font-family:var(--mono);font-size:12px;color:var(--muted)}
+  .step-action{font-family:var(--mono);font-size:13.5px;color:#7cb0ff;font-weight:500}
+  .step-meta{margin-left:auto;font-family:var(--mono);font-size:11.5px;color:var(--muted);display:flex;gap:12px}
+  .thought{color:#c2cede;font-size:13.5px;margin-top:8px}
+  .detail{display:none;margin-top:12px;border-top:1px dashed var(--line);padding-top:12px}
+  .step-card.open .detail{display:block}
+  .detail .label{margin-top:10px}
+  pre{
+    background:#0b0f15;border:1px solid var(--line);border-radius:7px;padding:10px 12px;
+    font-family:var(--mono);font-size:12.3px;color:#9fb3c8;overflow-x:auto;white-space:pre-wrap;word-break:break-word;
+  }
+  .chev{color:var(--muted);font-size:11px;transition:transform .2s}
+  .step-card.open .chev{transform:rotate(90deg)}
+  .import{margin-top:34px;border-top:1px solid var(--line);padding-top:20px}
+  .import-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+  textarea{
+    width:100%;min-height:110px;background:var(--panel);border:1px solid var(--line);border-radius:8px;
+    color:var(--text);padding:11px 13px;font-family:var(--mono);font-size:12.5px;resize:vertical;
+  }
+  textarea:focus{outline:none;border-color:var(--accent)}
+  button{
+    background:var(--accent);color:#fff;border:none;border-radius:7px;padding:8px 16px;
+    font-size:13px;font-weight:500;cursor:pointer;transition:filter .15s,transform .1s;
+  }
+  button:hover{filter:brightness(1.12)}
+  button:active{transform:scale(.97)}
+  button.ghost{background:var(--panel-2);border:1px solid var(--line);color:var(--text)}
+  button.ghost:hover{border-color:var(--accent)}
+  .err{color:var(--bad);font-size:12.5px;margin-top:8px;min-height:18px}
+  .hint{color:var(--muted);font-size:12px;margin-top:6px}
+  input[type=file]{display:none}
+  @media(max-width:700px){
+    .metrics{grid-template-columns:repeat(2,1fr)}
+    .step-meta{margin-left:0;width:100%}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>AIOps 诊断轨迹</h1>
+    <span class="badge" id="statusBadge">已得出结论</span>
+  </header>
+  <div class="sub" id="metaLine">run_id · model</div>
+
+  <div class="query" id="queryBox"></div>
+
+  <div class="metrics">
+    <div class="metric"><div class="k">取证步数</div><div class="v" id="mSteps">-</div></div>
+    <div class="metric"><div class="k">总耗时</div><div class="v" id="mElapsed">-</div></div>
+    <div class="metric"><div class="k">Token</div><div class="v" id="mTokens">-</div></div>
+    <div class="metric"><div class="k">成本</div><div class="v" id="mCost">-</div></div>
+  </div>
+
+  <div class="verdict">
+    <h2>诊断结论</h2>
+    <div class="root" id="rootCause">-</div>
+    <div class="conf-row">
+      <div class="conf-bar"><div class="conf-fill" id="confFill" style="width:0%"></div></div>
+      <div class="conf-num" id="confNum">0%</div>
+    </div>
+    <div class="label">支撑证据</div>
+    <ul class="evidence" id="evidenceList"></ul>
+    <div class="label">建议动作（需人工审批）</div>
+    <div class="action-box">
+      <span class="risk" id="riskTag">unknown</span>
+      <span id="actionText">-</span>
+    </div>
+  </div>
+
+  <h3 class="sec">决策轨迹（点击展开细节）</h3>
+  <div class="timeline" id="timeline"></div>
+
+  <div class="import">
+    <h3 class="sec">导入一次新的运行结果</h3>
+    <div class="import-row">
+      <button class="ghost" onclick="document.getElementById('fileInput').click()">选择 JSON 文件</button>
+      <input type="file" id="fileInput" accept=".json,application/json">
+      <span class="hint">或者把 <code>POST /diagnose</code> 的返回粘贴到下面</span>
+    </div>
+    <textarea id="jsonInput" placeholder='粘贴形如 {"run_id":"...","diagnosis":{...},"steps":[...]} 的 JSON'></textarea>
+    <div class="import-row" style="margin-top:10px">
+      <button onclick="applyJson()">渲染这份结果</button>
+      <button class="ghost" onclick="render(DEMO)">恢复示例</button>
+    </div>
+    <div class="err" id="errBox"></div>
+  </div>
+</div>
+
+<script>
+const DEMO = {
+  "run_id": "0fe10f4fdae4",
+  "query": "监控告警：node-exporter 所在主机疑似资源异常，请诊断",
+  "status": "answered",
+  "model": "scripted-demo",
+  "diagnosis": {
+    "root_cause": "主机资源整体正常，当前无 firing 告警",
+    "confidence": 0.75,
+    "evidence": [
+      "get_alerts 返回 0 条 firing 告警",
+      "CPU 使用率 2.13%，低于告警阈值 80%",
+      "内存可用率 58.97%，高于告警阈值 15%"
+    ],
+    "suggested_action": "无需处置，继续观察；若 5 分钟内 P99 上升再介入",
+    "risk": "low"
+  },
+  "steps": [
+    {
+      "index": 1,
+      "thought": "先确认系统自己认为哪里不对，也就是当前有无 firing 告警。",
+      "action": "get_alerts",
+      "action_input": {},
+      "observation_summary": "{\"ok\": true, \"latency_ms\": 182.26, \"data\": {\"count\": 0, \"alerts\": []}}",
+      "latency_ms": 182.26, "prompt_tokens": 300, "completion_tokens": 40, "cost_usd": 0.00005
+    },
+    {
+      "index": 2,
+      "thought": "没有告警，可能是采集侧问题或指标还没越界。先查 CPU 使用率。",
+      "action": "query_metrics",
+      "action_input": {"promql": "100-(avg(rate(node_cpu_seconds_total{mode=\"idle\"}[2m]))*100)"},
+      "observation_summary": "{\"ok\": true, \"data\": {\"result_type\": \"vector\", \"series\": [{\"metric\": {}, \"value\": [1793508600.551, \"2.13\"]}]}}",
+      "latency_ms": 94.35, "prompt_tokens": 300, "completion_tokens": 40, "cost_usd": 0.00005
+    },
+    {
+      "index": 3,
+      "thought": "CPU 正常，再看内存可用率，排除内存压力导致的隐性抖动。",
+      "action": "query_metrics",
+      "action_input": {"promql": "node_memory_MemAvailable_bytes/node_memory_MemTotal_bytes*100"},
+      "observation_summary": "{\"ok\": true, \"data\": {\"result_type\": \"vector\", \"series\": [{\"metric\": {\"instance\": \"node-exporter:9100\", \"job\": \"node\"}, \"value\": [1793508600.65, \"58.97\"]}]}}",
+      "latency_ms": 100.57, "prompt_tokens": 300, "completion_tokens": 40, "cost_usd": 0.00005
+    }
+  ],
+  "total_cost_usd": 0.00035,
+  "total_tokens": 1940,
+  "elapsed_ms": 377.79,
+  "notes": []
+};
+
+const STATUS_TEXT = {
+  answered: ["已得出结论", ""],
+  max_steps: ["步数用尽", "warn"],
+  no_progress: ["检测到原地打转", "warn"],
+  budget: ["预算闸门拦截", "bad"],
+  error: ["运行失败", "bad"]
+};
+
+function esc(s){
+  return String(s == null ? "" : s)
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+
+function fmtCost(v){
+  const n = Number(v || 0);
+  if (n === 0) return "$0";
+  if (n < 0.0001) return "$" + n.toExponential(2);
+  return "$" + n.toFixed(6).replace(/0+$/,"").replace(/\.$/,"");
+}
+
+function render(run){
+  if (!run || typeof run !== "object") throw new Error("数据格式不对");
+
+  document.getElementById("metaLine").textContent =
+    (run.run_id || "unknown") + "  ·  " + (run.model || "unknown model");
+
+  const badge = document.getElementById("statusBadge");
+  const [text, cls] = STATUS_TEXT[run.status] || [run.status || "未知", ""];
+  badge.textContent = text;
+  badge.className = "badge" + (cls ? " " + cls : "");
+
+  document.getElementById("queryBox").textContent = run.query || "（无问题描述）";
+
+  document.getElementById("mSteps").textContent = (run.steps || []).length;
+  document.getElementById("mElapsed").textContent = Math.round(run.elapsed_ms || 0) + " ms";
+  document.getElementById("mTokens").textContent = (run.total_tokens || 0).toLocaleString();
+  document.getElementById("mCost").textContent = fmtCost(run.total_cost_usd);
+
+  const d = run.diagnosis || {};
+  document.getElementById("rootCause").textContent = d.root_cause || "（模型未给出根因）";
+
+  const conf = Math.max(0, Math.min(1, Number(d.confidence || 0)));
+  document.getElementById("confFill").style.width = (conf * 100).toFixed(0) + "%";
+  document.getElementById("confNum").textContent = (conf * 100).toFixed(0) + "%";
+
+  const ev = Array.isArray(d.evidence) ? d.evidence : (d.evidence ? [d.evidence] : []);
+  document.getElementById("evidenceList").innerHTML = ev.length
+    ? ev.map(e => "<li>" + esc(e) + "</li>").join("")
+    : '<li style="color:#8b98a9">无证据（这是危险信号：没有证据的结论不可信）</li>';
+
+  const risk = (d.risk || "unknown").toLowerCase();
+  const riskTag = document.getElementById("riskTag");
+  riskTag.textContent = {low:"低风险", medium:"中风险", high:"高风险"}[risk] || "未标注";
+  riskTag.className = "risk " + (["low","medium","high"].includes(risk) ? risk : "unknown");
+  document.getElementById("actionText").textContent = d.suggested_action || "（无建议动作）";
+
+  const tl = document.getElementById("timeline");
+  const steps = run.steps || [];
+  if (!steps.length){
+    tl.innerHTML = '<div style="color:#8b98a9;padding-left:4px">这次运行没有调用任何工具。</div>';
+    return;
+  }
+
+  tl.innerHTML = steps.map(s => {
+    const obs = typeof s.observation_summary === "string"
+      ? s.observation_summary
+      : JSON.stringify(s.observation_summary || s.observation || {}, null, 2);
+    const input = JSON.stringify(s.action_input || {}, null, 2);
+    const tokens = (s.prompt_tokens || 0) + (s.completion_tokens || 0);
+    return '<div class="step"><div class="step-card" onclick="this.classList.toggle(\'open\')">' +
+      '<div class="step-head">' +
+        '<span class="chev">&#9654;</span>' +
+        '<span class="step-idx">#' + (s.index || "?") + '</span>' +
+        '<span class="step-action">' + esc(s.action || "final") + '</span>' +
+        '<span class="step-meta">' +
+          '<span>' + Math.round(s.latency_ms || 0) + ' ms</span>' +
+          '<span>' + tokens + ' tok</span>' +
+          '<span>' + fmtCost(s.cost_usd) + '</span>' +
+        '</span>' +
+      '</div>' +
+      '<div class="thought">' + esc(s.thought || "（无思考文本）") + '</div>' +
+      '<div class="detail">' +
+        '<div class="label">调用参数</div><pre>' + esc(input) + '</pre>' +
+        '<div class="label">观测结果</div><pre>' + esc(obs) + '</pre>' +
+      '</div>' +
+    '</div></div>';
+  }).join("");
+}
+
+function applyJson(){
+  const errBox = document.getElementById("errBox");
+  errBox.textContent = "";
+  const raw = document.getElementById("jsonInput").value.trim();
+  if (!raw){ errBox.textContent = "先粘贴一段 JSON"; return; }
+  try{
+    render(JSON.parse(raw));
+  }catch(e){
+    errBox.textContent = "解析失败：" + e.message;
+  }
+}
+
+document.getElementById("fileInput").addEventListener("change", function(ev){
+  const file = ev.target.files && ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(){
+    try{
+      render(JSON.parse(reader.result));
+      document.getElementById("errBox").textContent = "";
+    }catch(e){
+      document.getElementById("errBox").textContent = "文件解析失败：" + e.message;
+    }
+  };
+  reader.readAsText(file, "utf-8");
+});
+
+render(DEMO);
+</script>
+</body>
+</html>
