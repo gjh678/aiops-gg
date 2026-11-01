@@ -71,7 +71,8 @@ _ROLE_RULES = {
         "## 环境事实（必须遵守）\n"
         "- 被观测对象是单台 Linux 主机，容器由 Docker 管理，没有 Kubernetes、没有云厂商 API；\n"
         "- 命令只能用 docker / systemctl / journalctl / df / du / ss / ps / free 等本机命令；\n"
-        "- 诊断证据里没出现过的组件，一律不许出现在方案里；不确定就先说\"需人工确认\"，不要编造。",
+        "- 诊断证据里没出现过的组件，一律不许出现在方案里；不确定就先说\"需人工确认\"，不要编造。\n"
+        "- 若诊断为「未发现故障」，summary 写明无需处置，steps 可以是空数组。",
     (Role.REVIEW_DISPATCH, RolePhase.CLOSURE):
         "你汇总诊断、处置、审批与验证结果，生成复盘报告与知识候选。你没有任何工具。",
 }

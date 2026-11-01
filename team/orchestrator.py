@@ -92,7 +92,8 @@ class TeamCase:
 _REQUIRED_PAYLOAD: dict[tuple[Role, RolePhase | None], tuple[str, ...]] = {
     (Role.REVIEW_DISPATCH, RolePhase.INTAKE): ("priority", "affected_services"),
     (Role.DIAGNOSIS, None): ("root_cause",),
-    (Role.REMEDIATION, None): ("steps",),
+    # 处置岗只要求 summary：诊断结论是"无故障"时，steps 为空数组是合法结果
+    (Role.REMEDIATION, None): ("summary",),
     (Role.REVIEW_DISPATCH, RolePhase.CLOSURE): ("report",),
 }
 
@@ -254,7 +255,14 @@ class Orchestrator:
             return None
         missing = [k for k in _REQUIRED_PAYLOAD[(role, phase)]
                    if _missing(result.payload.get(k))]
+        steps = result.payload.get("steps")
+        if steps is not None and not isinstance(steps, list):
+            missing.append("steps_not_list")
         if missing:
+            # 失败也要留下现场：否则事后只能看到一句 missing_payload，没法复盘
+            result.ok = False
+            result.stop_reason = result.stop_reason or "missing_payload"
+            case.role_runs.append(result)
             self._abort(case, f"missing_payload:{','.join(missing)}")
             return None
 

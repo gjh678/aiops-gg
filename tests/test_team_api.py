@@ -60,7 +60,7 @@ def stub_registry() -> ToolRegistry:
 
 INTAKE = {"priority": "P1", "affected_services": ["catalogue"], "summary": "接口 5xx 抬头"}
 DIAG = {"root_cause": "catalogue-db 连接池耗尽", "confidence": 0.86, "summary": "连接池打满"}
-REM = {"steps": [{"id": "S1", "title": "扩容连接池"}], "requires_approval": True}
+REM = {"summary": "扩容连接池", "steps": [{"id": "S1", "title": "扩容连接池"}], "requires_approval": True}
 CLOSE = {"report": "复盘：扩容后恢复", "knowledge_candidate": {"title": "连接池耗尽"}}
 
 

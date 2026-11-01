@@ -76,6 +76,24 @@ def scope_registry(pool: ToolRegistry, names: tuple[str, ...]) -> ToolRegistry:
     return scoped
 
 
+_STEP_ALIASES = ("actions", "plan", "remediation_steps", "steps_plan")
+
+
+def _normalize(payload: dict) -> dict:
+    """模型偶尔不按 schema 写字段名：把常见的步骤别名归一到 steps。"""
+    if isinstance(payload.get("steps"), list):
+        return payload
+    for key in _STEP_ALIASES:
+        if isinstance(payload.get(key), list):
+            payload["steps"] = payload[key]
+            return payload
+    for value in payload.values():
+        if isinstance(value, dict) and isinstance(value.get("steps"), list):
+            payload["steps"] = value["steps"]
+            break
+    return payload
+
+
 def _summarize(payload: dict) -> str:
     """岗位摘要：优先 summary/report；处置岗没有 summary 时退回到前几条步骤标题。"""
     text = payload.get("summary") or payload.get("report") or ""
@@ -158,6 +176,7 @@ class ReactRoleRunner:
         payload = parse_payload(result.diagnosis.raw_answer)
         if payload is None:
             return self._failed(request, result, "invalid_payload")
+        payload = _normalize(payload)
 
         return RoleResult(
             role=request.role,

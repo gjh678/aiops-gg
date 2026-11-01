@@ -72,6 +72,7 @@ DIAG = {
     "unverified": [],
 }
 REM = {
+    "summary": "扩容连接池并观察 30 分钟",
     "steps": [
         {
             "id": "S1", "title": "扩容连接池", "action": "调整 max_pool_size",
@@ -197,3 +198,28 @@ async def test_remediation_summary_falls_back_to_first_step():
     )
     assert result.ok is True
     assert result.summary == "扩容连接池；观察 30 分钟"
+
+
+async def test_empty_steps_allowed_when_no_action_needed():
+    """诊断结论是无故障时，处置岗返回空 steps 属于合法结果，不能整单中止。"""
+    no_fault = dict(DIAG, root_cause="none", summary="未发现故障，无需处置")
+    rem = {"summary": "未发现故障，无需处置", "steps": [], "requires_approval": False}
+    llm = ScriptedLLM([payload_completion(x) for x in (INTAKE, no_fault, rem, CLOSE)])
+    case = await Orchestrator(ReactRoleRunner.build(llm, stub_registry())).start("主机疑似异常")
+
+    assert case.status is TeamStatus.AWAITING_APPROVAL
+    assert len(case.role_runs) == 3
+    assert case.remediation["steps"] == []
+    assert case.remediation["summary"].startswith("未发现故障")
+
+
+async def test_failed_role_run_is_recorded_in_case():
+    """岗失败也要把现场写进 role_runs，否则事后无法复盘。"""
+    llm = ScriptedLLM([payload_completion(INTAKE), payload_completion({"summary": "没有根因"})])
+    case = await Orchestrator(ReactRoleRunner.build(llm, stub_registry())).start("x")
+
+    assert case.status is TeamStatus.ABORTED
+    assert len(case.role_runs) == 2
+    failed = case.role_runs[-1]
+    assert failed.ok is False
+    assert failed.payload["summary"] == "没有根因"
