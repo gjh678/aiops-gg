@@ -1,0 +1,299 @@
+# -*- coding: utf-8 -*-
+"""三岗编排骨架（平台版）。
+
+只做内存状态机：按 intake → diagnosis → remediation →（人工审批）→ closure
+调用注入的 `RoleRunner`，生成三段 handoff，并把岗位结果挂到 `TeamCase` 上。
+不构造 LLM、不调用工具、不落工单文件——这些由 Runner 的实现负责。
+"""
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from enum import Enum
+from typing import Protocol
+
+from .roles import Handoff, Role, RolePhase, RoleResult
+
+
+class TeamStatus(str, Enum):
+    """工单在编排器里的生命周期。awaiting_approval 是人工介入点。"""
+
+    INTAKE = "intake"
+    DIAGNOSING = "diagnosing"
+    REMEDIATING = "remediating"
+    AWAITING_APPROVAL = "awaiting_approval"
+    CLOSING = "closing"
+    CLOSED = "closed"
+    ABORTED = "aborted"
+
+
+@dataclass(frozen=True)
+class RoleRequest:
+    """编排器发给 Runner 的一次岗位调用请求。
+
+    冻结字段保证 Runner 不能偷改请求；结构化上下文放在 `inputs` 里，
+    由 Runner 决定怎么转成提示词或内核参数。
+    """
+
+    role: Role
+    phase: RolePhase | None
+    run_id: str
+    parent_run_id: str | None
+    instruction: str
+    alert: str
+    input_refs: tuple[str, ...] = ()
+    inputs: dict = field(default_factory=dict)
+
+
+class RoleRunner(Protocol):
+    """岗位执行器接口。测试用 FakeRoleRunner，后续用 KernelRoleRunner 实现。"""
+
+    async def run(self, request: RoleRequest) -> RoleResult: ...
+
+
+@dataclass
+class TeamCase:
+    """一张工单在编排过程中的全部内存状态。``to_dict`` 可 JSON 序列化。"""
+
+    case_id: str
+    alert: str
+    status: TeamStatus = TeamStatus.INTAKE
+    priority: str = ""
+    affected_services: list[str] = field(default_factory=list)
+    role_runs: list[RoleResult] = field(default_factory=list)
+    handoffs: list[Handoff] = field(default_factory=list)
+    diagnosis: dict = field(default_factory=dict)
+    remediation: dict = field(default_factory=dict)
+    closure: dict = field(default_factory=dict)
+    stop_reason: str = ""
+    approval: dict = field(default_factory=dict)
+    verification: dict = field(default_factory=dict)
+
+    def to_dict(self) -> dict:
+        return {
+            "case_id": self.case_id,
+            "alert": self.alert,
+            "status": self.status.value,
+            "priority": self.priority,
+            "affected_services": list(self.affected_services),
+            "role_runs": [r.to_dict() for r in self.role_runs],
+            "handoffs": [h.to_dict() for h in self.handoffs],
+            "diagnosis": dict(self.diagnosis),
+            "remediation": dict(self.remediation),
+            "closure": dict(self.closure),
+            "stop_reason": self.stop_reason,
+            "approval": dict(self.approval),
+            "verification": dict(self.verification),
+        }
+
+
+# 每段岗位结果必须携带的最小字段；缺失即判定为失败，不把半成品当结论。
+_REQUIRED_PAYLOAD: dict[tuple[Role, RolePhase | None], tuple[str, ...]] = {
+    (Role.REVIEW_DISPATCH, RolePhase.INTAKE): ("priority", "affected_services"),
+    (Role.DIAGNOSIS, None): ("root_cause",),
+    (Role.REMEDIATION, None): ("steps",),
+    (Role.REVIEW_DISPATCH, RolePhase.CLOSURE): ("report",),
+}
+
+_EXPECTED_HANDOFFS = (
+    (Role.REVIEW_DISPATCH, Role.DIAGNOSIS),
+    (Role.DIAGNOSIS, Role.REMEDIATION),
+    (Role.REMEDIATION, Role.REVIEW_DISPATCH),
+)
+
+
+def _missing(value) -> bool:
+    return value is None or value == "" or value == [] or value == {}
+
+
+class Orchestrator:
+    """三岗状态机。只依赖注入的 Runner，自身不碰模型和工具。"""
+
+    def __init__(self, runner: RoleRunner) -> None:
+        self.runner = runner
+
+    async def start(self, alert: str, *, case_id: str | None = None) -> TeamCase:
+        """走完调度→诊断→处置，停在 awaiting_approval，绝不自动执行处置。"""
+        case = TeamCase(case_id=case_id or _new_case_id(), alert=alert)
+
+        case.status = TeamStatus.INTAKE
+        intake_run = f"{case.case_id}/intake"
+        intake = await self._call(
+            case, Role.REVIEW_DISPATCH, RolePhase.INTAKE,
+            run_id=intake_run, parent_run_id=None,
+            instruction=f"研判告警并派单：{alert}",
+            inputs={"alert": alert},
+        )
+        if intake is None:
+            return case
+        case.priority = str(intake.payload["priority"])
+        case.affected_services = list(intake.payload["affected_services"])
+        h1 = self._handoff(
+            case, Role.REVIEW_DISPATCH, Role.DIAGNOSIS,
+            instruction=f"定位根因：{alert}", result=intake,
+            parent_run_id=None, input_refs=[],
+        )
+
+        case.status = TeamStatus.DIAGNOSING
+        diag_run = f"{case.case_id}/diagnosis"
+        diagnosis = await self._call(
+            case, Role.DIAGNOSIS, None,
+            run_id=diag_run, parent_run_id=intake.run_id,
+            instruction=h1.instruction, input_refs=[h1.id],
+            inputs={"priority": case.priority,
+                    "affected_services": list(case.affected_services),
+                    "intake": dict(intake.payload)},
+        )
+        if diagnosis is None:
+            return case
+        case.diagnosis = dict(diagnosis.payload)
+        h2 = self._handoff(
+            case, Role.DIAGNOSIS, Role.REMEDIATION,
+            instruction="依据根因给出分级处置方案，标出需人工审批的步骤",
+            result=diagnosis, parent_run_id=intake.run_id,
+            input_refs=[h1.id],
+        )
+
+        case.status = TeamStatus.REMEDIATING
+        rem_run = f"{case.case_id}/remediation"
+        remediation = await self._call(
+            case, Role.REMEDIATION, None,
+            run_id=rem_run, parent_run_id=diagnosis.run_id,
+            instruction=h2.instruction, input_refs=[h2.id],
+            inputs={"diagnosis": dict(case.diagnosis)},
+        )
+        if remediation is None:
+            return case
+        case.remediation = dict(remediation.payload)
+        self._handoff(
+            case, Role.REMEDIATION, Role.REVIEW_DISPATCH,
+            instruction="审批与验证完成后汇总全过程并归档",
+            result=remediation, parent_run_id=diagnosis.run_id,
+            input_refs=[h2.id],
+        )
+
+        if not self._validate(case, expected_runs=3):
+            return case
+        case.status = TeamStatus.AWAITING_APPROVAL
+        case.stop_reason = "awaiting_approval"
+        return case
+
+    async def approve(
+        self, case: TeamCase, *, approved_by: str, verification: dict, note: str = "",
+    ) -> TeamCase:
+        """人工审批 + 验证结果到位后，才跑 closure 并关单。"""
+        if case.status is not TeamStatus.AWAITING_APPROVAL:
+            raise ValueError(f"当前状态不可审批：{case.status.value}")
+        if not approved_by or not verification:
+            raise ValueError("approval 与 verification 均为必需输入")
+
+        case.approval = {
+            "approved": True,
+            "approved_by": approved_by,
+            "at": datetime.now(timezone.utc).astimezone().isoformat(),
+            "note": note,
+        }
+        case.verification = dict(verification)
+        case.status = TeamStatus.CLOSING
+
+        closure_run = f"{case.case_id}/closure"
+        closure = await self._call(
+            case, Role.REVIEW_DISPATCH, RolePhase.CLOSURE,
+            run_id=closure_run, parent_run_id=case.handoffs[-1].run_id,
+            instruction=case.handoffs[-1].instruction,
+            input_refs=[h.id for h in case.handoffs],
+            inputs={
+                "diagnosis": dict(case.diagnosis),
+                "remediation": dict(case.remediation),
+                "approval": dict(case.approval),
+                "verification": dict(case.verification),
+            },
+        )
+        if closure is None:
+            return case
+        case.closure = dict(closure.payload)
+
+        if not self._validate(case, expected_runs=4):
+            return case
+        case.status = TeamStatus.CLOSED
+        case.stop_reason = "closed"
+        return case
+
+    # ------------------------------------------------------------------
+    async def _call(
+        self, case: TeamCase, role: Role, phase: RolePhase | None, *,
+        run_id: str, parent_run_id: str | None,
+        instruction: str, inputs: dict, input_refs: list[str] | None = None,
+    ) -> RoleResult | None:
+        """调一次 Runner，校验身份与最小 payload；任何不符都中止并保留已有结果。"""
+        request = RoleRequest(
+            role=role, phase=phase, run_id=run_id, parent_run_id=parent_run_id,
+            instruction=instruction, alert=case.alert,
+            input_refs=tuple(input_refs or []), inputs=inputs,
+        )
+        try:
+            result = await self.runner.run(request)
+        except Exception as e:  # noqa: BLE001 - Runner 失败是预期状态之一
+            self._abort(case, f"runner_error:{type(e).__name__}")
+            return None
+
+        if result.role is not role:
+            self._abort(case, f"role_mismatch:{result.role.value}")
+            return None
+        if result.run_id != run_id:
+            self._abort(case, f"run_id_mismatch:{result.run_id}")
+            return None
+        if result.phase != phase:
+            got = result.phase.value if result.phase else "none"
+            self._abort(case, f"phase_mismatch:{got}")
+            return None
+        if not result.ok:
+            suffix = f":{result.stop_reason}" if result.stop_reason else ""
+            self._abort(case, f"role_failed:{role.value}{suffix}")
+            return None
+        missing = [k for k in _REQUIRED_PAYLOAD[(role, phase)]
+                   if _missing(result.payload.get(k))]
+        if missing:
+            self._abort(case, f"missing_payload:{','.join(missing)}")
+            return None
+
+        case.role_runs.append(result)
+        return result
+
+    def _handoff(
+        self, case: TeamCase, from_role: Role, to_role: Role, *,
+        instruction: str, result: RoleResult,
+        parent_run_id: str | None, input_refs: list[str],
+    ) -> Handoff:
+        h = Handoff(
+            id=f"H{len(case.handoffs) + 1}",
+            from_role=from_role, to_role=to_role,
+            instruction=instruction,
+            artifact_ref=result.output_refs[0] if result.output_refs else None,
+            run_id=result.run_id, parent_run_id=parent_run_id,
+            input_refs=list(input_refs), output_refs=list(result.output_refs),
+        )
+        case.handoffs.append(h)
+        return h
+
+    def _validate(self, case: TeamCase, *, expected_runs: int) -> bool:
+        """校验 handoff 顺序与角色结果条数；缺一不可，否则整单中止。"""
+        pairs = [(h.from_role, h.to_role) for h in case.handoffs]
+        ok = (
+            pairs == list(_EXPECTED_HANDOFFS[:len(pairs)])
+            and len(case.handoffs) == 3
+            and len(case.role_runs) == expected_runs
+        )
+        if not ok:
+            self._abort(case, "missing_handoff_or_result")
+        return ok
+
+    @staticmethod
+    def _abort(case: TeamCase, reason: str) -> None:
+        case.status = TeamStatus.ABORTED
+        case.stop_reason = reason
+
+
+def _new_case_id() -> str:
+    return f"C{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:4]}"
