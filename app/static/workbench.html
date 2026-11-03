@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" data-page-node-id="JJsyCjoq6srQtfbO9uzcwv">
 <title>AIOps 控制台</title>
 <meta name="description" content="状态总览、告警接入、多岗与单岗诊断、人工审批执行、轨迹回放，全部在单页内完成。" data-page-node-id="cDVa3qbyok5gpjaSq8N7T4">
-<link rel="stylesheet" href="/static/wb-theme.css?v=26">
+<link rel="stylesheet" href="/static/wb-theme.css?v=27">
 <style>/* 页面特有覆盖：其余样式见 wb-theme.css */</style>
 <script>
 /* 主题初始化必须早于渲染，否则会先闪一下默认色再变 */
@@ -1031,7 +1031,7 @@ function renderOverview(){
   var g=GRADE[d.grade]||GRADE.unknown;
   var h=d.host||{},t=d.targets||{};
   var alerts=d.alerts||[];
-  m.innerHTML='<span class="tag '+g[1]+'">'+esc(g[0])+'</span> <span class="mono">'+esc(fmtTime(new Date(d.ts*1000).toISOString()))+'</span>';
+  m.innerHTML='<span class="tag '+g[1]+'">'+esc(g[0])+'</span> <span class="mono" id="ovAgo">刚刚更新</span>';
   var html='<div class="group-label">主机资源</div><div class="stats stats--resource">'+
     metric("CPU",pct(h.cpu_percent))+
     metric("内存",pct(h.mem_percent))+
@@ -1118,16 +1118,75 @@ function load(){
   Promise.all(jobs).then(function(){
     loading=false;
     renderStats();renderAlerts();renderCases();renderActions();renderOverview();renderTraceRegion();
-    $("ts").textContent="更新于 "+fmtTime(new Date().toISOString());
+    RT.lastAt=Date.now();
   });
 }
-$("refresh").onclick=function(){loadMeta();load();toast("已刷新");};
+$("refresh").onclick=function(){loadMeta();load();RT.lastAt=Date.now();toast("已刷新");};
+
+/* ---------- 实时刷新 ----------
+   时钟每秒走；数据每 15 秒拉一次。
+   两条规矩：
+   1) 页面不可见时不拉（省流量、省 Prometheus 查询）
+   2) 输入框有焦点时不重渲染列表（否则打字打到一半就被刷新打断） */
+var RT = {
+  dataMs: 15000,
+  lastAt: 0,
+  _dt: null,
+  _ct: null,
+
+  start: function(){
+    var self = this;
+    this.lastAt = Date.now();
+    this.tickClock();
+    clearInterval(this._ct);
+    this._ct = setInterval(function(){self.tickClock();}, 1000);
+    this.loop();
+  },
+
+  loop: function(){
+    var self = this;
+    clearTimeout(this._dt);
+    this._dt = setTimeout(function(){
+      self.refresh();
+      self.loop();
+    }, this.dataMs);
+  },
+
+  busy: function(){
+    var a = document.activeElement;
+    return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||""));
+  },
+
+  refresh: function(){
+    if (document.hidden) return;
+    loadMeta();
+    if (!this.busy()) load();
+    this.lastAt = Date.now();
+  },
+
+  tickClock: function(){
+    var d = new Date();
+    var pad = function(x){return ("0"+x).slice(-2);};
+    var ts = $("ts");
+    if (ts) ts.textContent = pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds());
+    var ago = $("ovAgo");
+    if (ago && this.lastAt){
+      var s = Math.max(0, Math.round((Date.now()-this.lastAt)/1000));
+      ago.textContent = s < 3 ? "刚刚更新" : (s+" 秒前更新");
+    }
+  }
+};
+
+document.addEventListener("visibilitychange", function(){
+  if (!document.hidden){ RT.refresh(); }
+});
 
 /* ---------- 启动 ---------- */
 readFilters();
 setView((location.hash||"").replace("#/","")||"desk",false);
 loadMeta();
 load();
+RT.start();
 // 深链：?trace=<工单号> 直接打开轨迹抽屉（分享与答辩用）
 (function(){
   var tid=new URLSearchParams(location.search).get("trace");
