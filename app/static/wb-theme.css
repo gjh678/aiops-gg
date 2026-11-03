@@ -181,10 +181,10 @@ a:hover { color: var(--primary-hover); }
 }
 
 .content {
-  padding: var(--s6);
+  padding: 18px var(--s5);
   display: flex;
   flex-direction: column;
-  gap: var(--s5);
+  gap: var(--s4);
   min-width: 0;
   max-width: 1480px;
   width: 100%;
@@ -374,7 +374,7 @@ a:hover { color: var(--primary-hover); }
   align-items: center;
   gap: var(--s3);
   flex-wrap: wrap;
-  padding: 15px var(--s5);
+  padding: 12px var(--s5);
   border-bottom: 1px solid var(--border-2);
 }
 .card-head h2 { font-size: 15.5px; font-weight: 600; letter-spacing: .1px; }
@@ -399,7 +399,7 @@ a:hover { color: var(--primary-hover); }
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
-  padding: 18px var(--s5) 16px;
+  padding: 14px var(--s5) 13px;
   min-width: 0;
   overflow: hidden;
   transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease);
@@ -424,8 +424,8 @@ a:hover { color: var(--primary-hover); }
 
 .stat .label { font-size: 13px; color: var(--text-2); letter-spacing: .1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stat .value {
-  margin-top: 6px;
-  font-size: 32px;
+  margin-top: 4px;
+  font-size: 28px;
   font-weight: 650;
   line-height: 1.1;
   letter-spacing: -.8px;
@@ -443,7 +443,7 @@ a:hover { color: var(--primary-hover); }
   background: var(--bg-fill);
   border: 1px solid transparent;
   border-radius: var(--radius);
-  padding: 13px var(--s4) 12px;
+  padding: 10px var(--s4) 9px;
   min-width: 0;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
@@ -469,7 +469,7 @@ a:hover { color: var(--primary-hover); }
   display: flex;
   align-items: center;
   gap: var(--s2);
-  margin: 0 0 10px;
+  margin: 0 0 7px;
   font-size: var(--fs-sm);
   color: var(--text-3);
   letter-spacing: .3px;
@@ -834,7 +834,8 @@ html[data-theme="dark"] .theme-btn .ic-moon { display: none; }
    只在视口够高时启用；矮屏退回原来的整页滚动
    ============================================================ */
 
-@media (min-height: 860px) {
+/* 始终启用：笔记本浏览器视口常只有 700~800px，用 min-height 门槛会直接失效 */
+@media (min-height: 0px) {
   html, body { height: 100%; }
 
   /* 头部 58px 固定，body 吃掉剩余高度 */
@@ -866,11 +867,11 @@ html[data-theme="dark"] .theme-btn .ic-moon { display: none; }
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: var(--s5);
+    gap: var(--s4);
   }
   #view-desk > .card { flex: none; }
   /* 340px 是"表格至少露出 4 行 + 表头"的下限 */
-  #view-desk > .grid-2 { flex: 1; min-height: 340px; }
+  #view-desk > .grid-2 { flex: 1; min-height: 260px; }
 
   /* 两栏等高 */
   #view-desk .grid-2 > .card {
@@ -906,4 +907,13 @@ html[data-theme="dark"] .theme-btn .ic-moon { display: none; }
     background-clip: content-box;
   }
   #view-desk .grid-2 > .card > .card-body--flush::-webkit-scrollbar-thumb:hover { background: var(--text-3); background-clip: content-box; }
+}
+
+/* 矮视口（笔记本 800px 上下）：图表压缩，把高度让给下面的表格 */
+@media (max-height: 900px) {
+  .chart-box .card-body { padding: 6px 8px; }
+  .chart-box svg { height: 38px !important; }
+  .chart-box .note { display: none; }
+  .metric .value { font-size: 20px; }
+  .stat .value { font-size: 26px; }
 }
