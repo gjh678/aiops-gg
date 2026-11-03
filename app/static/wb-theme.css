@@ -1050,3 +1050,63 @@ thead th::after {
   .chart-box .card-body { padding: 2px 10px 0; }
   .chart-box svg { height: 62px !important; }
 }
+
+/* ============================================================
+   趋势图：SVG 拉伸填满 + HTML 坐标标签（文字不会被拉伸变形）
+   ============================================================ */
+.chart-box { padding: 0; }
+.chart-box .card-body { padding: 8px 12px 6px; }
+
+.spark {
+  display: flex;
+  gap: 7px;
+  height: 94px;
+  align-items: stretch;
+}
+.spark-y {
+  width: 30px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 1px 0 17px;
+  font-size: 9.5px;
+  line-height: 1;
+  color: var(--text-3);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.spark-plot {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.spark-plot svg {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: block;
+  color: var(--primary);
+  overflow: visible;
+}
+.spark-x {
+  height: 17px;
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  font-size: 9.5px;
+  line-height: 1;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 矮屏压缩 */
+@media (max-height: 900px) {
+  .spark { height: 74px; }
+  .chart-box .card-body { padding: 6px 10px 4px; }
+  .spark-y, .spark-x { font-size: 9px; }
+  .spark-y { padding-bottom: 15px; }
+  .spark-x { height: 15px; }
+}
