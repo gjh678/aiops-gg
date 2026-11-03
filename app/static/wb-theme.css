@@ -931,11 +931,17 @@ html[data-theme="dark"] .theme-btn .ic-moon { display: none; }
    12 个卡片 + 两栏表格装不进一屏，隐藏趋势图把高度让给表格。
    注意这 12 个卡片一个没少——图表是额外的可视化块，不是卡片。 */
 @media (max-height: 900px) {
-  #resourceHistory { display: none !important; }
+  /* 趋势图保留（用户明确要），只压矮高度并去掉说明行 */
+  #resourceHistory { display: grid !important; }
+  .chart-box svg { height: 40px !important; }
+  .chart-box .card-body { padding: 4px 8px 2px; }
+  .chart-box .note { display: none; }
   .metric .value { font-size: 20px; }
   .stat .value { font-size: 26px; }
   .stat { padding: 12px var(--s5) 11px; }
-  .metric { padding: 9px var(--s4) 8px; }
+  .metric { padding: 8px var(--s4) 7px; }
+  /* 图表在指标卡下方，留一点贴合感 */
+  #resourceHistory { gap: 10px; margin-top: -4px; }
 }
 
 /* 关键修复：ID 选择器的 display 会盖掉 .view[hidden] 的 display:none，
