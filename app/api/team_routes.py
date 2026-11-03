@@ -189,6 +189,47 @@ async def approve_case(
     return _payload(case, store)
 
 
+class CloseRequest(BaseModel):
+    actor: str = Field(min_length=1, max_length=64)
+    reason: str = Field(min_length=1, max_length=200, description="关单理由，如：诊断为误报，无需处置")
+
+
+@router.post("/{case_id}/close")
+async def close_case(
+    case_id: str,
+    req: CloseRequest,
+    store: TicketStore = Depends(get_store),
+) -> dict:
+    """「无需处置」关单。
+
+    处置岗判定误报时 steps 为空、requires_approval 为 false，
+    走不了执行流程；但工单必须有出路，否则永远卡在 approved，
+    告警也永远不恢复。这里只允许「已批准 + 无处置步骤」的工单走这条路。
+    """
+    case = _fetch(case_id, store)
+    if case.status is not TeamStatus.APPROVED:
+        raise HTTPException(
+            status_code=409,
+            detail=f"只有已批准的工单可以按「无需处置」关单，当前状态：{case.status.value}",
+        )
+    steps = ((case.remediation or {}).get("steps") or [])
+    if steps:
+        raise HTTPException(
+            status_code=422,
+            detail="该工单存在处置方案，请走「执行 → 验证」流程，不要直接关单",
+        )
+
+    workflow.record(case, TeamStatus.CLOSING, actor=req.actor,
+                    action="close_without_action", detail=req.reason)
+    workflow.record(case, TeamStatus.CLOSED, actor=req.actor,
+                    action="closed", detail=req.reason,
+                    verification={"result": req.reason, "basis": "处置岗判定无需处置"})
+    _remember(case)
+    store.save(case)
+    logger.info("team case closed without action", extra={"run_id": case.case_id})
+    return _payload(case, store)
+
+
 class ApprovalRequest(BaseModel):
     actor: str = Field(min_length=1, max_length=64)
     note: str = Field(default="", max_length=2000)

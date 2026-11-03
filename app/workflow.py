@@ -25,7 +25,9 @@ from team.orchestrator import TeamCase, TeamStatus
 ALLOWED: dict[TeamStatus, set[TeamStatus]] = {
     TeamStatus.AWAITING_APPROVAL: {TeamStatus.APPROVED, TeamStatus.REJECTED, TeamStatus.CANCELLED},
     # 允许跳过执行直接验证：命令在页外已执行（如人工在服务器上操作），但验证依据仍必需
-    TeamStatus.APPROVED: {TeamStatus.EXECUTING, TeamStatus.VERIFYING, TeamStatus.CANCELLED},
+    # CLOSING：处置岗判定「无需处置」（steps 为空）时必须有关闭出路，
+    # 否则工单永远卡在 approved、告警永远不恢复
+    TeamStatus.APPROVED: {TeamStatus.EXECUTING, TeamStatus.VERIFYING, TeamStatus.CLOSING, TeamStatus.CANCELLED},
     TeamStatus.EXECUTING: {TeamStatus.VERIFYING, TeamStatus.FAILED},
     TeamStatus.VERIFYING: {TeamStatus.CLOSING, TeamStatus.FAILED},
     TeamStatus.FAILED: {TeamStatus.EXECUTING},  # 允许重试一次

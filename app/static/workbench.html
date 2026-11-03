@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" data-page-node-id="JJsyCjoq6srQtfbO9uzcwv">
 <title>AIOps 控制台</title>
 <meta name="description" content="状态总览、告警接入、多岗与单岗诊断、人工审批执行、轨迹回放，全部在单页内完成。" data-page-node-id="cDVa3qbyok5gpjaSq8N7T4">
-<link rel="stylesheet" href="/static/wb-theme.css?v=36">
+<link rel="stylesheet" href="/static/wb-theme.css?v=37">
 <style>/* 页面特有覆盖：其余样式见 wb-theme.css */</style>
 <script>
 /* 主题初始化必须早于渲染，否则会先闪一下默认色再变 */
@@ -809,7 +809,11 @@ function renderWorkflow(c){
     var st=(((c.remediation||{}).steps||[])[0])||{};
     var cmd=st.command||"";
     if(!cmd){
-      html+='<div class="wf-banner">该工单没有可执行的处置命令（处置方案为空或未生成），暂时无法执行。</div>';
+      /* 处置岗判定「无需处置」（误报/已恢复）时 steps 为空，走不了执行流程。
+         这里必须给关闭出路，否则工单永远卡在 approved、告警一直红着。 */
+      html+='<div class="wf-banner ok">处置岗判定：无需处置（误报或已自行恢复），没有可执行命令。</div>'
+        +'<div class="form-row"><button class="btn btn--primary" type="button" id="wfClose">确认无需处置并关单</button></div>'
+        +'<div class="note">确认后工单关闭，并记录关单理由。若你认为仍需要处置，请拒绝本工单重新诊断。</div>';
     }else{
       html+='<div class="form-row"><button class="btn btn--primary" type="button" id="wfExec" data-cmd="'+esc(cmd)+'">'+
         (c.status==="failed"?"重试执行":"执行处置命令")+'</button>'+
@@ -902,6 +906,7 @@ function showTrace(caseId){
     if($("wfReject"))$("wfReject").onclick=function(){wfDecide(caseId,"rejected");};
     if($("wfCancel"))$("wfCancel").onclick=function(){wfDecide(caseId,"cancelled");};
     if($("wfExec"))$("wfExec").onclick=function(){wfExec(caseId,$("wfExec").getAttribute("data-cmd"));};
+    if($("wfClose"))$("wfClose").onclick=function(){wfCloseNoAction(caseId);};
     if($("wfPass"))$("wfPass").onclick=function(){wfVerify(caseId,true);};
     if($("wfFail"))$("wfFail").onclick=function(){wfVerify(caseId,false);};
   }).catch(function(e){
@@ -909,22 +914,6 @@ function showTrace(caseId){
   });
 }
 
-function showTrace(caseId){
-  openDrawer("工单轨迹 · "+caseId,'<div class="empty"><div><span class="spin"></span>正在载入工单</div></div>');
-  api("/api/team/"+encodeURIComponent(caseId)).then(function(c){
-    openDrawer("工单轨迹 · "+caseId,renderTrace(c));
-    if($("wfApprove"))$("wfApprove").onclick=function(){wfApprove(caseId);};
-    if($("wfReject"))$("wfReject").onclick=function(){wfDecide(caseId,"rejected");};
-    if($("wfCancel"))$("wfCancel").onclick=function(){wfDecide(caseId,"cancelled");};
-    if($("wfExec"))$("wfExec").onclick=function(){wfExec(caseId,$("wfExec").getAttribute("data-cmd"));};
-    if($("wfPass"))$("wfPass").onclick=function(){wfVerify(caseId,true);};
-    if($("wfFail"))$("wfFail").onclick=function(){wfVerify(caseId,false);};
-  }).catch(function(e){
-    openDrawer("工单轨迹 · "+caseId,'<div class="alert-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><div><b>工单载入失败</b><div class="desc">'+esc(e.message)+'</div></div></div>');
-  });
-}
-
-/* ---------- 单岗诊断 ---------- */
 function yuan(usd){return "￥"+(Number(usd||0)*7.2).toFixed(4);}
 function renderSingleResult(d){
   var dg=d.diagnosis||{};
