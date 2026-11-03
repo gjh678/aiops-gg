@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" data-page-node-id="JJsyCjoq6srQtfbO9uzcwv">
 <title>AIOps 控制台</title>
 <meta name="description" content="状态总览、告警接入、多岗与单岗诊断、人工审批执行、轨迹回放，全部在单页内完成。" data-page-node-id="cDVa3qbyok5gpjaSq8N7T4">
-<link rel="stylesheet" href="/static/wb-theme.css?v=27">
+<link rel="stylesheet" href="/static/wb-theme.css?v=28">
 <style>/* 页面特有覆盖：其余样式见 wb-theme.css */</style>
 <script>
 /* 主题初始化必须早于渲染，否则会先闪一下默认色再变 */
@@ -355,75 +355,123 @@ function setBadge(id,v){
   if(v==null){el.textContent="?";el.setAttribute("data-zero","1");return;}
   el.textContent=v;el.setAttribute("data-zero",v?"0":"1");
 }
-function sparkline(points){
+function sparkGeom(points){
   var valid=points.filter(function(p){return p[1]!=null&&Number.isFinite(p[1]);});
-  if(valid.length<2)return '<span class="note">无足够历史数据</span>';
-
+  if(valid.length<2)return null;
   var lo=Math.min.apply(null,valid.map(function(p){return p[1];}));
   var hi=Math.max.apply(null,valid.map(function(p){return p[1];}));
   var pad=(hi-lo)*0.15||1;
   var y0=lo-pad, y1=hi+pad;
-
-  /* 只画图：viewBox 用固定宽高 + preserveAspectRatio=none 让它拉伸填满。
-     文字全部放到 HTML 层，避免被拉伸变形。 */
   var W=300,H=100;
   var t0=points[0][0], t1=points[points.length-1][0]||t0+1;
   var sx=function(ts){return (ts-t0)/(t1-t0)*W;};
   var sy=function(v){return (1-(v-y0)/(y1-y0))*H;};
-
   var segs=[],cur=[];
-  points.forEach(function(p){
-    if(p[1]==null){if(cur.length){segs.push(cur);cur=[];}return;}
-    cur.push([sx(p[0]),sy(p[1])]);
+  points.forEach(function(pt){
+    if(pt[1]==null){if(cur.length){segs.push(cur);cur=[];}return;}
+    cur.push([sx(pt[0]),sy(pt[1])]);
   });
-  if(!cur.length&&!segs.length)return '<span class="note">无足够历史数据</span>';
+  if(!cur.length&&!segs.length)return null;
   if(cur.length)segs.push(cur);
-
   var line=segs.map(function(s){
-    return s.map(function(pt,i){return (i?'L':'M')+pt[0].toFixed(1)+' '+pt[1].toFixed(1);}).join(' ');
+    return s.map(function(q,i){return (i?'L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1);}).join(' ');
   }).join(' ');
-
   var s0=segs[0];
-  var area=s0.map(function(pt,i){return (i?'L':'M')+pt[0].toFixed(1)+' '+pt[1].toFixed(1);}).join(' ')
+  var area=s0.map(function(q,i){return (i?'L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1);}).join(' ')
     +' L'+s0[s0.length-1][0].toFixed(1)+' '+H+' L'+s0[0][0].toFixed(1)+' '+H+' Z';
-
-  var yTicks=[hi,(hi+lo)/2,lo];
-  var grid=yTicks.map(function(v){
-    var y=sy(v).toFixed(1);
-    return '<line x1="0" y1="'+y+'" x2="'+W+'" y2="'+y+'" stroke="currentColor" stroke-opacity=".14" stroke-width="1" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>';
-  }).join('');
-
-  var lp=s0[s0.length-1];
-
   var fmt=function(ts){var d=new Date(ts*1000);return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);};
-  var xT=[t0,(t0+t1)/2,t1];
-  var yHtml=yTicks.map(function(v){return '<span>'+(Math.abs(v)>=10?v.toFixed(0):v.toFixed(1))+'</span>';}).join('');
-  var xHtml=xT.map(function(ts){return '<span>'+fmt(ts)+'</span>';}).join('');
+  return {
+    W:W,H:H,line:line,area:area,
+    cx:s0[s0.length-1][0], cy:s0[s0.length-1][1],
+    yTicks:[hi,(hi+lo)/2,lo],
+    xTicks:[fmt(t0),fmt((t0+t1)/2),fmt(t1)]
+  };
+}
 
+function sparkline(points){
+  var g=sparkGeom(points);
+  if(!g)return '<span class="note">无足够历史数据</span>';
+  var yHtml=g.yTicks.map(function(v){return '<span>'+(Math.abs(v)>=10?v.toFixed(0):v.toFixed(1))+'</span>';}).join('');
+  var xHtml=g.xTicks.map(function(s){return '<span>'+s+'</span>';}).join('');
+  var grid=g.yTicks.map(function(v,i){
+    var y = i===0 ? 0 : (i===1 ? (g.H/2) : g.H);
+    return '<line x1="0" y1="'+y+'" x2="'+g.W+'" y2="'+y+'" stroke="currentColor" stroke-opacity=".14" stroke-width="1" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>';
+  }).join('');
   return '<div class="spark">'
     +'<div class="spark-y">'+yHtml+'</div>'
     +'<div class="spark-plot">'
-      +'<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" aria-label="最近一小时真实指标趋势">'
+      +'<svg viewBox="0 0 '+g.W+' '+g.H+'" preserveAspectRatio="none" aria-label="最近一小时真实指标趋势">'
         +grid
-        +'<path d="'+area+'" fill="currentColor" fill-opacity=".13" stroke="none"/>'
-        +'<path d="'+line+'" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>'
-        +'<circle cx="'+lp[0].toFixed(1)+'" cy="'+lp[1].toFixed(1)+'" r="3" fill="currentColor" vector-effect="non-scaling-stroke"/>'
+        +'<path class="sp-area" d="'+g.area+'" fill="currentColor" fill-opacity=".13" stroke="none"/>'
+        +'<path class="sp-line" d="'+g.line+'" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>'
+        +'<circle class="sp-dot" cx="'+g.cx.toFixed(1)+'" cy="'+g.cy.toFixed(1)+'" r="3" fill="currentColor"/>'
       +'</svg>'
       +'<div class="spark-x">'+xHtml+'</div>'
     +'</div>'
   +'</div>';
 }
+
+/* 增量更新：不重建 DOM，只改属性。圆点靠 CSS transition 滑过去，
+   折线整体做一次极短的淡入，避免"整块图闪一下"。 */
+function updateSpark(slot, points){
+  var g=sparkGeom(points);
+  if(!g)return false;
+  var svg=slot.querySelector("svg");
+  if(!svg)return false;
+  var area=svg.querySelector(".sp-area");
+  var line=svg.querySelector(".sp-line");
+  var dot=svg.querySelector(".sp-dot");
+  if(!area||!line||!dot)return false;
+  area.setAttribute("d",g.area);
+  line.setAttribute("d",g.line);
+  dot.setAttribute("cx",g.cx.toFixed(1));
+  dot.setAttribute("cy",g.cy.toFixed(1));
+  var yS=slot.querySelectorAll(".spark-y span");
+  g.yTicks.forEach(function(v,i){if(yS[i])yS[i].textContent=(Math.abs(v)>=10?v.toFixed(0):v.toFixed(1));});
+  var xS=slot.querySelectorAll(".spark-x span");
+  g.xTicks.forEach(function(s,i){if(xS[i])xS[i].textContent=s;});
+  /* 折线淡入一次，掩盖大跨度跳变 */
+  if(line){
+    line.style.transition="none";
+    line.style.opacity=".35";
+    requestAnimationFrame(function(){
+      line.style.transition="opacity .28s ease";
+      line.style.opacity="1";
+    });
+  }
+  return true;
+}
+var _sparkReady=false;
 async function loadResourceHistory(){
   var box=$("resourceHistory");if(!box)return;
-  try{var d=await api("/api/overview/history");
-    box.innerHTML=["cpu","memory","disk"].map(function(k){
+  try{
+    var d=await api("/api/overview/history");
+    var keys=["cpu","memory","disk"];
+    /* 首次建骨架，之后只更新，避免整块重绘造成"图片刷新"感 */
+    if(!_sparkReady){
+      box.innerHTML=keys.map(function(k){
+        return '<div class="chart-box" data-k="'+k+'"><div class="card-body"><div class="spark-slot"></div></div></div>';
+      }).join("");
+      _sparkReady=true;
+    }
+    keys.forEach(function(k){
       var m=d.metrics[k]||{},series=(m.series||[]);
-      var body=series.map(function(row){
-        var multi=series.length>1;
-        return (multi?'<div class="note" style="margin-bottom:2px">'+esc(row.labels.instance||"全局汇总")+'</div>':'')+sparkline(row.points);
-      }).join("")||'<div class="note">暂无历史数据</div>';
-      return '<div class="chart-box"><div class="card-body" style="padding:10px 12px">'+body+'</div></div>';
-    }).join("");
+      var slot=box.querySelector('.chart-box[data-k="'+k+'"] .spark-slot');
+      if(!slot)return;
+      if(!series.length){slot.innerHTML='<span class="note">暂无历史数据</span>';return;}
+      var pts=series[0].points||[];
+      var multi=series.length>1;
+      if(!slot.querySelector("svg")){
+        slot.innerHTML=sparkline(pts);
+      }else if(!updateSpark(slot,pts)){
+        slot.innerHTML=sparkline(pts);
+      }
+      if(multi){
+        var note=slot.querySelector(".note");
+        var label=series[0].labels&&series[0].labels.instance;
+        if(label&&!note)slot.insertAdjacentHTML("afterbegin",'<div class="note">'+esc(label)+'</div>');
+      }
+    });
   }catch(e){box.textContent="历史趋势暂不可用";}
 }
 function renderStats(){

@@ -1160,3 +1160,12 @@ thead th::after {
 @media (max-width: 520px) {
   #view-desk .stats { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* 圆点滑动过去（cx/cy 作为 CSS 属性可过渡），线条本身淡入遮跳变 */
+.spark-plot svg .sp-dot {
+  transition: cx .5s cubic-bezier(.4, 0, .2, 1), cy .5s cubic-bezier(.4, 0, .2, 1);
+}
+.spark-plot svg .sp-area,
+.spark-plot svg .sp-line {
+  transition: opacity .28s ease;
+}
