@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" data-page-node-id="JJsyCjoq6srQtfbO9uzcwv">
 <title>AIOps 控制台</title>
 <meta name="description" content="状态总览、告警接入、多岗与单岗诊断、人工审批执行、轨迹回放，全部在单页内完成。" data-page-node-id="cDVa3qbyok5gpjaSq8N7T4">
-<link rel="stylesheet" href="/static/wb-theme.css?v=35">
+<link rel="stylesheet" href="/static/wb-theme.css?v=36">
 <style>/* 页面特有覆盖：其余样式见 wb-theme.css */</style>
 <script>
 /* 主题初始化必须早于渲染，否则会先闪一下默认色再变 */
@@ -757,7 +757,7 @@ function renderTrace(c){
     html+='<div class="block"><h4>处置方案</h4>';
     (rm.steps||[]).forEach(function(s,i){
       html+='<div class="step"><div class="cell-title">'+esc(s.id||("S"+(i+1)))+' · '+esc(s.title||s.action||"")+'</div>'+
-        '<div class="code" style="margin-top:4px">'+esc(s.command||"")+'</div>'+
+        '<div class="code" style="margin-top:4px">'+esc((s&&s.command)||"（未提供命令）")+'</div>'+
         (s.why?'<div class="sm">理由：'+esc(s.why)+'</div>':'')+
         '<div class="sm">回滚：'+esc(s.rollback||"未填写")+'</div></div>';
     });
@@ -803,10 +803,18 @@ function renderWorkflow(c){
       '<button class="btn" type="button" id="wfCancel">取消工单</button></div>'+
       '<div class="note">批准只记录审批，不会执行任何命令。</div>';
   }else if(c.status==="approved"||c.status==="failed"){
-    var cmd=((c.remediation||{}).steps||[{}])[0].command||"";
-    html+='<div class="form-row"><button class="btn btn--primary" type="button" id="wfExec" data-cmd="'+esc(cmd)+'">'+
-      (c.status==="failed"?"重试执行":"执行处置命令")+'</button>'+
-      '<span class="note">只允许白名单动作；未开执行开关时为演练模式</span></div>';
+    /* steps 为空数组时 [] 是 truthy，|| [{}] 兜不住，[0] 会拿到 undefined，
+       再读 .command 就是 "Cannot read properties of undefined" —— 之前工单
+       抽屉整块载入失败就是这个原因 */
+    var st=(((c.remediation||{}).steps||[])[0])||{};
+    var cmd=st.command||"";
+    if(!cmd){
+      html+='<div class="wf-banner">该工单没有可执行的处置命令（处置方案为空或未生成），暂时无法执行。</div>';
+    }else{
+      html+='<div class="form-row"><button class="btn btn--primary" type="button" id="wfExec" data-cmd="'+esc(cmd)+'">'+
+        (c.status==="failed"?"重试执行":"执行处置命令")+'</button>'+
+        '<span class="note">只允许白名单动作；未开执行开关时为演练模式</span></div>';
+    }
   }else if(c.status==="verifying"){
     html+='<div class="note" style="margin-bottom:6px">命令跑完不等于故障恢复：请填监控或接口结果作为验证依据，缺依据不允许关单。</div>'+
       '<div class="form-row"><div class="field"><label for="verRate">错误率</label><input class="input input--sm" id="verRate" placeholder="如 0.2%"></div>'+
