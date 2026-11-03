@@ -54,24 +54,72 @@ def _grade(cpu: float | None, mem: float | None, disk: float | None, down: int) 
     return "ok"
 
 
+# 按 instance 分组：一台机器一条序列。
+# 用 `by (instance)` 而不是不带聚合，是因为 node_exporter 还有 cpu 分核、磁盘多挂载点，
+# 不分组会返回一堆序列，前端无法直接对上"一台机器一行"。
+CPU_BY_HOST = '100-(avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[1m]))*100)'
+# 内存/磁盘/uptime 这两个指标本身就带 instance label，向量运算会自然保留，不需要 by。
+MEM_BY_HOST = "100 * (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes))"
+DISK_BY_HOST = (
+    '(1 - node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}'
+    ' / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}) * 100'
+)
+UPTIME_BY_HOST = "time() - node_boot_time_seconds"
+
+
+async def _vector(client: PrometheusClient, promql: str) -> dict[str, float]:
+    """查询一个按 instance 分组的表达式，返回 {instance: 数值}。
+
+    与 `_scalar` 的区别：那个只取第一条，多主机场景下会把不同机器混成一个数。
+    """
+    try:
+        payload = await client.query(promql)
+        result = (payload.get("data") or {}).get("result") or []
+        out: dict[str, float] = {}
+        for row in result:
+            inst = (row.get("metric") or {}).get("instance")
+            if not inst:
+                continue
+            try:
+                out[inst] = round(float(row["value"][1]), 2)
+            except (KeyError, IndexError, ValueError, TypeError):
+                continue
+        return out
+    except Exception:
+        return {}
+
+
 async def build_overview() -> dict[str, Any]:
     settings = get_settings()
     client = PrometheusClient()
 
-    cpu, mem, disk, uptime, targets_payload, alerts_payload = await asyncio.gather(
-        _scalar(client, CPU_Q),
-        _scalar(client, MEM_Q),
-        _scalar(client, DISK_Q),
-        _scalar(client, UPTIME_Q),
+    cpu_map, mem_map, disk_map, uptime_map, targets_payload, alerts_payload = await asyncio.gather(
+        _vector(client, CPU_BY_HOST),
+        _vector(client, MEM_BY_HOST),
+        _vector(client, DISK_BY_HOST),
+        _vector(client, UPTIME_BY_HOST),
         client.targets(),
         client.alerts(),
         return_exceptions=True,
     )
+    for name, val in (("cpu", cpu_map), ("mem", mem_map), ("disk", disk_map), ("uptime", uptime_map)):
+        if not isinstance(val, dict):
+            if name == "cpu":
+                cpu_map = {}
+            elif name == "mem":
+                mem_map = {}
+            elif name == "disk":
+                disk_map = {}
+            else:
+                uptime_map = {}
 
     targets_raw = []
     if isinstance(targets_payload, dict):
         targets_raw = (targets_payload.get("data") or {}).get("activeTargets", [])
-    down = [t for t in targets_raw if t.get("health") != "up"]
+    down_targets = [t for t in targets_raw if t.get("health") != "up"]
+    down_instances = {
+        t.get("labels", {}).get("instance") for t in down_targets if t.get("labels", {}).get("instance")
+    }
 
     alerts_raw = []
     if isinstance(alerts_payload, dict):
@@ -83,29 +131,74 @@ async def build_overview() -> dict[str, Any]:
             "severity": a.get("labels", {}).get("severity", "unknown"),
             "summary": (a.get("annotations") or {}).get("summary", ""),
             "state": a.get("state"),
+            "instance": a.get("labels", {}).get("instance", ""),
         }
         for a in alerts_raw
     ]
 
-    grade = _grade(cpu, mem, disk, len(down))
+    # 主机集合 = 有指标的 ∪ 已知的 node target（后者保证 down 的机器也能显示出来）
+    node_instances = {
+        t.get("labels", {}).get("instance")
+        for t in targets_raw
+        if t.get("labels", {}).get("job") in {"node", "node-exporter", "node_exporter"}
+        and t.get("labels", {}).get("instance")
+    }
+    all_instances = set(cpu_map) | set(mem_map) | set(disk_map) | set(uptime_map) | node_instances
+
+    hosts = []
+    for inst in sorted(all_instances):
+        cpu = cpu_map.get(inst)
+        mem = mem_map.get(inst)
+        disk = disk_map.get(inst)
+        up = uptime_map.get(inst)
+        is_down = inst in down_instances
+        hosts.append(
+            {
+                "instance": inst,
+                "hostname": inst.split(":")[0],
+                "cpu_percent": cpu,
+                "mem_percent": mem,
+                "disk_percent": disk,
+                "uptime_s": int(up) if isinstance(up, (int, float)) else None,
+                "grade": "critical" if is_down else _grade(cpu, mem, disk, 0),
+                "down": is_down,
+                "alert_count": sum(1 for a in alerts if a.get("instance") == inst),
+            }
+        )
+
+    # 总体健康度取最差的
+    order = {"critical": 3, "warning": 2, "ok": 1, "unknown": 0}
+    if not hosts:
+        overall = "unknown"
+    else:
+        worst = max(hosts, key=lambda h: order.get(h["grade"], 0))
+        overall = worst["grade"]
+    if down_targets:
+        overall = "critical"
+
+    # 单机平均（向后兼容：老前端只读 host / grade）
+    def _avg(key: str) -> float | None:
+        vals = [h[key] for h in hosts if h[key] is not None]
+        return round(sum(vals) / len(vals), 2) if vals else None
 
     return {
         "ts": int(time.time()),
-        "grade": grade,
-        "online_hosts": len({t.get("labels", {}).get("instance") for t in targets_raw if t.get("health") == "up" and t.get("labels", {}).get("job") in {"node", "node-exporter"}}) if isinstance(targets_payload, dict) else None,
+        "grade": overall,
+        "host_count": len(hosts),
+        "hosts": hosts,
         "alerts_available": isinstance(alerts_payload, dict),
         "host": {
-            "cpu_percent": cpu,
-            "mem_percent": mem,
-            "disk_percent": disk,
-            "uptime_s": int(uptime) if isinstance(uptime, (int, float)) else None,
+            "cpu_percent": _avg("cpu_percent"),
+            "mem_percent": _avg("mem_percent"),
+            "disk_percent": _avg("disk_percent"),
+            "uptime_s": hosts[0]["uptime_s"] if len(hosts) == 1 else None,
         },
         "targets": {
             "total": len(targets_raw),
-            "down": len(down),
+            "down": len(down_targets),
             "down_list": [
                 {"job": t.get("labels", {}).get("job"), "instance": t.get("labels", {}).get("instance")}
-                for t in down
+                for t in down_targets
             ],
         },
         "alerts": alerts,
@@ -113,7 +206,6 @@ async def build_overview() -> dict[str, Any]:
             "prometheus": settings.prometheus_url,
             "grafana": "见 SSH 隧道 127.0.0.1:3000",
         },
-        # 值班台侧栏展示真实落盘目录，避免前端写死
         "tickets_dir": settings.tickets_dir,
     }
 
