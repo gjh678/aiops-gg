@@ -1,0 +1,52 @@
+{
+  "case_id": "C20261101-224319-f5d9",
+  "alert": "【告警】InstanceDown（critical）\n实例：47.99.2.222:9100\n服务：node-exporter\n摘要：抓取目标不可达\n详情：node-exporter 已 2 分钟无响应，up{job=node} == 0。\n请定位根因并给出可回滚的处置方案。",
+  "status": "aborted",
+  "priority": "P1",
+  "affected_services": [
+    "host:47.99.2.222"
+  ],
+  "role_runs": [
+    {
+      "role": "review_dispatch",
+      "run_id": "C20261101-224319-f5d9/intake",
+      "phase": "intake",
+      "ok": true,
+      "stop_reason": "answered",
+      "summary": "node-exporter 实例不可达，优先排查目标主机网络连通性、进程存活状态及端口监听情况；若主机失联则属基础设施层问题，需协同基础设施岗；若进程异常则属监控组件自身故障，需派单至诊断岗进一步确认根因。",
+      "output_refs": [],
+      "handoffs": [],
+      "payload": {
+        "priority": "P1",
+        "affected_services": [
+          "host:47.99.2.222"
+        ],
+        "summary": "node-exporter 实例不可达，优先排查目标主机网络连通性、进程存活状态及端口监听情况；若主机失联则属基础设施层问题，需协同基础设施岗；若进程异常则属监控组件自身故障，需派单至诊断岗进一步确认根因。"
+      },
+      "trace_path": "",
+      "elapsed_ms": 2535.4,
+      "tokens": 625,
+      "cost_usd": 0.0003284
+    }
+  ],
+  "handoffs": [
+    {
+      "id": "H1",
+      "from_role": "review_dispatch",
+      "to_role": "diagnosis",
+      "instruction": "定位根因：【告警】InstanceDown（critical）\n实例：47.99.2.222:9100\n服务：node-exporter\n摘要：抓取目标不可达\n详情：node-exporter 已 2 分钟无响应，up{job=node} == 0。\n请定位根因并给出可回滚的处置方案。",
+      "artifact_ref": null,
+      "at": "2026-11-01T22:43:21.637716+08:00",
+      "run_id": "C20261101-224319-f5d9/intake",
+      "parent_run_id": null,
+      "input_refs": [],
+      "output_refs": []
+    }
+  ],
+  "diagnosis": {},
+  "remediation": {},
+  "closure": {},
+  "stop_reason": "role_failed:diagnosis:no_progress",
+  "approval": {},
+  "verification": {}
+}

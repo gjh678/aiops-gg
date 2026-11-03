@@ -125,6 +125,7 @@ class ReactAgent:
         *,
         run_id: str | None = None,
         max_steps: int | None = None,
+        on_step: StepCallback | None = None,
     ) -> RunResult:
         self.reset_budget()
         run_id = run_id or uuid.uuid4().hex[:12]
@@ -190,7 +191,8 @@ class ReactAgent:
                         prompt_tokens=completion.usage.prompt_tokens,
                         completion_tokens=completion.usage.completion_tokens,
                         cost_usd=completion.cost_usd,
-                    )
+                    ),
+                    on_step,
                 )
                 break
 
@@ -236,7 +238,7 @@ class ReactAgent:
                     cost_usd=completion.cost_usd,
                 )
                 steps.append(step)
-                await self._emit(step)
+                await self._emit(step, on_step)
 
                 obs_hash = hash(json.dumps(result.data, sort_keys=True, ensure_ascii=False, default=str))
                 if obs_hash == last_obs_hash:
@@ -291,9 +293,10 @@ class ReactAgent:
             notes=notes,
         )
 
-    async def _emit(self, step: Step) -> None:
-        if self.on_step is None:
+    async def _emit(self, step: Step, callback: StepCallback | None = None) -> None:
+        emit = callback or self.on_step
+        if emit is None:
             return
-        result = self.on_step(step)
+        result = emit(step)
         if inspect.isawaitable(result):
             await result
