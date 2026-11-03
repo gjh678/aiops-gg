@@ -1110,3 +1110,53 @@ thead th::after {
   .spark-y { padding-bottom: 15px; }
   .spark-x { height: 15px; }
 }
+
+/* ============================================================
+   主机资源行：CPU/内存/磁盘 三个均分剩余宽度，运行时长收窄成方块
+   副作用（也是好处）：下面 #resourceHistory 的三张图会自动对齐到前 3 列，
+   每张图变宽，第 4 列留空正好在运行时长下方
+   ============================================================ */
+/* 只作用于「主机资源」这一排 + 下方图表行，别影响平台状态和数字卡 */
+#view-desk .stats--resource,
+#view-desk #resourceHistory {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 96px;
+  align-items: stretch;
+}
+/* 这一行的高度由运行时长卡决定（96px），四张卡等高 */
+#view-desk .stats--resource > .metric:nth-child(4) { min-height: 96px; }
+
+/* 运行时长：内容垂直居中 + 内边距收紧，视觉上更像一个方块 */
+#view-desk .stats--resource > .metric:nth-child(4) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+#view-desk .stats--resource > .metric:nth-child(4) .label {
+  font-size: 10.5px;
+  width: 100%;
+  overflow: visible;
+}
+#view-desk .stats--resource > .metric:nth-child(4) .value {
+  font-size: 13px;
+  letter-spacing: -.2px;
+  margin-top: 2px;
+  white-space: nowrap;
+}
+#view-desk .stats--resource > .metric:nth-child(4) .sub { display: none; }
+
+/* 窄屏退回均分，别把运行时长挤成一条缝 */
+@media (max-width: 1100px) {
+  #view-desk .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #view-desk .stats--resource > .metric:nth-child(4) { padding-left: var(--s4); padding-right: var(--s4); }
+  #view-desk .stats--resource > .metric:nth-child(4) .value { font-size: 20px; }
+}
+@media (max-width: 760px) {
+  #view-desk .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  #view-desk .stats { grid-template-columns: minmax(0, 1fr); }
+}

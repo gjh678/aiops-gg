@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" data-page-node-id="JJsyCjoq6srQtfbO9uzcwv">
 <title>AIOps 控制台</title>
 <meta name="description" content="状态总览、告警接入、多岗与单岗诊断、人工审批执行、轨迹回放，全部在单页内完成。" data-page-node-id="cDVa3qbyok5gpjaSq8N7T4">
-<link rel="stylesheet" href="/static/wb-theme.css?v=23">
+<link rel="stylesheet" href="/static/wb-theme.css?v=26">
 <style>/* 页面特有覆盖：其余样式见 wb-theme.css */</style>
 <script>
 /* 主题初始化必须早于渲染，否则会先闪一下默认色再变 */
@@ -1032,7 +1032,7 @@ function renderOverview(){
   var h=d.host||{},t=d.targets||{};
   var alerts=d.alerts||[];
   m.innerHTML='<span class="tag '+g[1]+'">'+esc(g[0])+'</span> <span class="mono">'+esc(fmtTime(new Date(d.ts*1000).toISOString()))+'</span>';
-  var html='<div class="group-label">主机资源</div><div class="stats">'+
+  var html='<div class="group-label">主机资源</div><div class="stats stats--resource">'+
     metric("CPU",pct(h.cpu_percent))+
     metric("内存",pct(h.mem_percent))+
     metric("磁盘",pct(h.disk_percent))+
