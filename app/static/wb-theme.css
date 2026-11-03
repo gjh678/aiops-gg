@@ -835,12 +835,21 @@ html[data-theme="dark"] .theme-btn .ic-moon { display: none; }
    ============================================================ */
 
 /* 始终启用：笔记本浏览器视口常只有 700~800px，用 min-height 门槛会直接失效 */
-@media (min-height: 0px) {
+@media all {
+  /* 用 flex 撑满，不用 calc(100dvh)：dvh 在部分环境（含 headless）算不准，
+     会出现内容只到半屏、下面一大片空白 */
   html, body { height: 100%; }
-
-  /* 头部 58px 固定，body 吃掉剩余高度 */
+  body {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+  }
+  .header { flex: 0 0 auto; }
   .body {
-    height: calc(100dvh - 58px);
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto;
     overflow: hidden;
     align-items: stretch;
   }
@@ -917,3 +926,9 @@ html[data-theme="dark"] .theme-btn .ic-moon { display: none; }
   .metric .value { font-size: 20px; }
   .stat .value { font-size: 26px; }
 }
+
+/* 关键修复：ID 选择器的 display 会盖掉 .view[hidden] 的 display:none，
+   导致切换页面时上一个 view 的内容仍然显示（告警中心上方出现状态总览就是这个原因） */
+.view[hidden], #view-desk[hidden], #view-alerts[hidden],
+#view-multi[hidden], #view-single[hidden], #view-trace[hidden],
+#view-actions[hidden], #view-settings[hidden] { display: none !important; }
