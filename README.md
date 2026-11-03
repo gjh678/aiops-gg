@@ -15,19 +15,24 @@
 
 | 模块 | 状态 |
 |---|---|
-| 自研 ReAct 内核 | 已实现最小可用版本 |
-| 工具风险闸门、并发、重试、MCP | 已实现并通过测试 |
-| 单 Agent 真实诊断 | 已对同一个 `carts-db` 案例跑通两次 |
-| 三岗协同（P0/P1/P2/P2.5） | 契约、编排、离线 fixture 演示、单文件 HTML 复盘页均已完成 |
-| Kernel 岗位执行（P3-local） | 三岗可改由自研 ReAct 内核执行，含岗位提示词与工具白名单；真实服务器工具仍未接入 |
-| 本地 RAG（MVP） | **已完成**：Markdown 切块 + BM25 + hashing 向量 + RRF + rerank，带引用；只读工具 `search_knowledge` 已接入 MCP，不接 LLM/网络；生产向量后端未接入 |
-| 离线评测 harness | **已完成**：读取 trace 与 case manifest，输出成功率、Avg@1、步数/成本、工具失败率、护栏与 stop_reason；正式批量实验、N≥10 方差与 RCAEval 回测未完成 |
-| 影子模式 | 尚未完成 |
-| Alloy/Loki、cAdvisor、Alertmanager | 尚未完成 |
+| 自研 ReAct 内核 | **已完成**：四重终止（显式结束/步数/预算超时/重复动作）+ 步数用尽兜底总结，均有测试 |
+| 工具风险闸门、并发、重试、MCP | **已完成**：9 个只读工具，风险等级与幂等均已实现 |
+| 单 Agent 真实诊断 | **已完成**：`/diagnose` 多次真实运行，含真实 Prometheus/Docker 工具 |
+| 三岗协同 | **已完成（本地可跑）**：13 态状态机 + `RoleRunner` 协议；`ops/tickets/` 有 4 个真实工单归档 |
+| 处置审批 | **已完成**：显式状态机，要求验证依据才能关单（命令成功 ≠ 故障恢复） |
+| 本地 RAG | **已完成**：20 篇语料 / 123 chunk；DashScope embedding + BM25 + RRF + LLM 重排；检索评测 Hit@1 91% / MRR 0.947 |
+| 评测 harness | **已完成**：故障案例（5 个）、稳定性（重复跑方差）、检索（66 条 QA × 4 模式）三套 |
+| 消融实验 | 脚本就绪（`eval/ablation.py`），**正式批量对照未跑** |
+| 监控栈 | **部分部署**（2026-11-03 实查服务器）：prometheus v2.53.0 / grafana 11.1.0 / node-exporter v1.8.2 在跑；**alertmanager、cAdvisor、loki、promtail 配置齐全但未部署** |
+| 被观测业务系统（Sock Shop） | 配置就绪（`deploy/docker-compose.yml` 含 13 服务），**当前未在服务器启动** |
+| 影子模式 | 计划 |
 
-> 当前三岗演示使用 `kernel/fixtures/carts-db-500/` 的**离线 fixture**，
-> 不代表真实线上诊断；`KernelRoleRunner` 已能在 FakeLLM 下驱动三岗，
-> 但真实 Prometheus/Docker/日志/SSH 工具接入仍属 P3 剩余部分与 P4。
+> **关于离线 fixture 与真实工具的边界**：
+> `kernel/fixtures/` 下的离线 fixture 只用于**无网络、无模型的回归演示**；
+> 平台路径（`/diagnose`、`/api/team/run`）已接入真实 Prometheus / Docker / 主机工具，
+> 三岗由 `team/runner.py` 驱动真实 `ReactAgent` 执行。
+> 但**真实故障注入实验目前仍是小样本**（`eval/harness.py` 跑过 5 个案例），
+> 不能据此推断总体准确率，正式实验见 `docs/04-实验设计与评测.md`。
 
 当前最权威的项目文字基线见 [文档导航](docs/README.md)。
 最近一次阶段验收见 [验收报告 v0](docs/reports/验收报告-v0.md)。
