@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" data-page-node-id="JJsyCjoq6srQtfbO9uzcwv">
 <title>AIOps 控制台</title>
 <meta name="description" content="状态总览、告警接入、多岗与单岗诊断、人工审批执行、轨迹回放，全部在单页内完成。" data-page-node-id="cDVa3qbyok5gpjaSq8N7T4">
-<link rel="stylesheet" href="/static/wb-theme.css?v=28">
+<link rel="stylesheet" href="/static/wb-theme.css?v=31">
 <style>/* 页面特有覆盖：其余样式见 wb-theme.css */</style>
 <script>
 /* 主题初始化必须早于渲染，否则会先闪一下默认色再变 */
@@ -380,10 +380,14 @@ function sparkGeom(points){
   var area=s0.map(function(q,i){return (i?'L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1);}).join(' ')
     +' L'+s0[s0.length-1][0].toFixed(1)+' '+H+' L'+s0[0][0].toFixed(1)+' '+H+' Z';
   var fmt=function(ts){var d=new Date(ts*1000);return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);};
+  /* 刻度精度跟着数据范围走：磁盘长期 22.9~23.1，用整数会三行全写 23 */
+  var span=hi-lo;
+  var dec=span<1?2:(span<10?1:0);
   return {
     W:W,H:H,line:line,area:area,
     cx:s0[s0.length-1][0], cy:s0[s0.length-1][1],
     yTicks:[hi,(hi+lo)/2,lo],
+    yText:[hi,(hi+lo)/2,lo].map(function(v){return v.toFixed(dec);}),
     xTicks:[fmt(t0),fmt((t0+t1)/2),fmt(t1)]
   };
 }
@@ -391,7 +395,7 @@ function sparkGeom(points){
 function sparkline(points){
   var g=sparkGeom(points);
   if(!g)return '<span class="note">无足够历史数据</span>';
-  var yHtml=g.yTicks.map(function(v){return '<span>'+(Math.abs(v)>=10?v.toFixed(0):v.toFixed(1))+'</span>';}).join('');
+  var yHtml=g.yText.map(function(s){return '<span>'+s+'</span>';}).join('');
   var xHtml=g.xTicks.map(function(s){return '<span>'+s+'</span>';}).join('');
   var grid=g.yTicks.map(function(v,i){
     var y = i===0 ? 0 : (i===1 ? (g.H/2) : g.H);
@@ -427,7 +431,7 @@ function updateSpark(slot, points){
   dot.setAttribute("cx",g.cx.toFixed(1));
   dot.setAttribute("cy",g.cy.toFixed(1));
   var yS=slot.querySelectorAll(".spark-y span");
-  g.yTicks.forEach(function(v,i){if(yS[i])yS[i].textContent=(Math.abs(v)>=10?v.toFixed(0):v.toFixed(1));});
+  g.yText.forEach(function(s,i){if(yS[i])yS[i].textContent=s;});
   var xS=slot.querySelectorAll(".spark-x span");
   g.xTicks.forEach(function(s,i){if(xS[i])xS[i].textContent=s;});
   /* 折线淡入一次，掩盖大跨度跳变 */

@@ -1123,7 +1123,10 @@ thead th::after {
   align-items: stretch;
 }
 /* 这一行的高度由运行时长卡决定（96px），四张卡等高 */
-#view-desk .stats--resource > .metric:nth-child(4) { min-height: 96px; }
+/* 四张卡统一 96px 高，运行时长自然成为 96x96 正方形
+   （只设 nth-child(4) 没用：grid 的 align-items:stretch 会把它拉到
+     和旁边一样高，旁边被 label+value+sub 撑到 113px） */
+#view-desk .stats--resource > .metric { height: 96px; }
 
 /* 运行时长：内容垂直居中 + 内边距收紧，视觉上更像一个方块 */
 #view-desk .stats--resource > .metric:nth-child(4) {
