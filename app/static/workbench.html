@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" data-page-node-id="JJsyCjoq6srQtfbO9uzcwv">
 <title>AIOps 控制台</title>
 <meta name="description" content="状态总览、告警接入、多岗与单岗诊断、人工审批执行、轨迹回放，全部在单页内完成。" data-page-node-id="cDVa3qbyok5gpjaSq8N7T4">
-<link rel="stylesheet" href="/static/wb-theme.css?v=13">
+<link rel="stylesheet" href="/static/wb-theme.css?v=15">
 <style>/* 页面特有覆盖：其余样式见 wb-theme.css */</style>
 <script>
 /* 主题初始化必须早于渲染，否则会先闪一下默认色再变 */
@@ -992,11 +992,23 @@ function renderOverview(){
     '</div>';
   html+='<div id="resourceHistory" class="stats">历史趋势加载中…</div>';
   var down=t.down_list||[];
+  /* 平台状态 4 项：互不重叠的四个维度
+     ① 主机（基础设施） ② 采集链路 ③ 规则告警 ④ agent 工作量
+     原来「接入告警未恢复」与下方数字卡「未恢复告警」是同一个数，已删除 */
+  var hs=(d.hosts||[]);
+  var hsUp=hs.filter(function(x){return !x.down;}).length;
+  var hsTotal=hs.length||d.host_count||0;
+  var today=new Date();today.setHours(0,0,0,0);
+  var todayCases=state.cases.filter(function(c){
+    var ts=c.created_at||c.updated_at||c.started_at;
+    return ts&&new Date(ts)>=today;
+  }).length;
+  var targetsUp=(t.total==null)?null:(t.total-(t.down||0));
   html+='<div class="group-label" style="margin-top:18px">平台状态</div><div class="stats">'+
-    metric("抓取目标",(t.total==null?"—":t.total),t.total===0?"Prometheus 无目标":(t.down>0?(t.down+" 个失联"):"全部在线"))+
-    metric("Prometheus 活跃告警",d.alerts_available===false?"未知":alerts.filter(function(a){return a.state==="firing";}).length,"实时监控规则")+
-    metric("接入告警未恢复",state.alerts.filter(function(a){return a.source!=="synthetic_fixture"&&(a.status||"firing")==="firing";}).length,"接入告警未恢复")+
-    metric("在线主机",(function(){var v=(d.online_hosts!=null)?d.online_hosts:(d.hosts?d.hosts.filter(function(x){return !x.down;}).length:null);return v==null?"未知":v;})(),"node-exporter 目标去重")+
+    metric("在线主机",hsTotal?(hsUp+" / "+hsTotal):"—",hsTotal?(hsUp===hsTotal?"全部在线":(hsTotal-hsUp)+" 台失联"):"无采集")+
+    metric("采集目标",(t.total==null?"—":(targetsUp+" / "+t.total+" up")),t.total===0?"Prometheus 无目标":(t.down>0?(t.down+" 个失联"):"含 Prometheus 自身"))+
+    metric("规则告警",d.alerts_available===false?"未知":alerts.filter(function(a){return a.state==="firing";}).length+" 条","Prometheus 规则触发")+
+    metric("今日诊断",todayCases+" 次","三岗 + 单岗工单合计")+
     '</div>';
   if(down.length){
     html+='<div style="margin-top:12px"><div class="note" style="margin-bottom:4px">失联目标</div><div class="table-wrap"><table><thead><tr><th>job</th><th>instance</th></tr></thead><tbody>'+
