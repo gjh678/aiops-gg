@@ -185,6 +185,9 @@ async def build_overview() -> dict[str, Any]:
         "ts": int(time.time()),
         "grade": overall,
         "host_count": len(hosts),
+        # 兼容字段：老页面（工作台）读的是 online_hosts，
+        # 我改成 hosts 数组时把它删了，导致工作台显示「在线主机 未知」。
+        "online_hosts": sum(1 for h in hosts if not h["down"]),
         "hosts": hosts,
         "alerts_available": isinstance(alerts_payload, dict),
         "host": {
