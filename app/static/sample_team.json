@@ -1,0 +1,466 @@
+{
+  "synthetic_fixture": true,
+  "fixture": "carts-db-500",
+  "disclaimer": "离线 fixture 演示，不是真实线上诊断",
+  "case": {
+    "case_id": "T20261101-202938",
+    "alert": "告警：/cart 接口 5 分钟错误率 100%，全部返回 500",
+    "status": "closed",
+    "priority": "P1",
+    "affected_services": [
+      "carts",
+      "carts-db"
+    ],
+    "role_runs": [
+      {
+        "role": "review_dispatch",
+        "run_id": "T20261101-202938/intake",
+        "phase": "intake",
+        "ok": true,
+        "stop_reason": "fixture",
+        "summary": "告警：/cart 接口 5 分钟错误率 100%，全部返回 500",
+        "output_refs": [
+          "01-dispatch.md"
+        ],
+        "handoffs": [],
+        "payload": {
+          "synthetic_fixture": true,
+          "fixture": "carts-db-500",
+          "priority": "P1",
+          "affected_services": [
+            "carts",
+            "carts-db"
+          ],
+          "summary": "carts-db 容器已退出；carts 因连接数据库被拒返回 500",
+          "evidence_refs": [
+            "fixture://telemetry.json"
+          ]
+        },
+        "trace_path": ""
+      },
+      {
+        "role": "diagnosis",
+        "run_id": "T20261101-202938/diagnosis",
+        "phase": null,
+        "ok": true,
+        "stop_reason": "fixture",
+        "summary": "carts-db（MongoDB）容器因磁盘写满退出，carts 连接数据库被拒后返回 500",
+        "output_refs": [
+          "02-diagnosis.md"
+        ],
+        "handoffs": [],
+        "payload": {
+          "synthetic_fixture": true,
+          "root_cause": "carts-db",
+          "confidence": 0.95,
+          "summary": "carts-db（MongoDB）容器因磁盘写满退出，carts 连接数据库被拒后返回 500",
+          "findings": [
+            {
+              "id": "F1",
+              "claim": "carts-db 容器处于 exited 状态",
+              "support_evidence_refs": [
+                "E2"
+              ],
+              "confidence": 0.95
+            },
+            {
+              "id": "F2",
+              "claim": "carts 日志出现 connection refused，指向 carts-db",
+              "support_evidence_refs": [
+                "E5"
+              ],
+              "confidence": 0.9
+            }
+          ],
+          "unverified": [
+            "磁盘空间是否已清理：fixture 不含实时文件系统数据"
+          ],
+          "evidence": [
+            {
+              "id": "E1",
+              "by_role": "诊断岗",
+              "at": "2026-10-29T21:00:00+08:00",
+              "source": "tool",
+              "tool": "fixture:container_status",
+              "command": null,
+              "summary": "carts 状态=running（退出码 -）",
+              "raw_ref": "fixture://telemetry.json#container_status",
+              "sha256": null
+            },
+            {
+              "id": "E2",
+              "by_role": "诊断岗",
+              "at": "2026-10-29T21:00:00+08:00",
+              "source": "tool",
+              "tool": "fixture:container_status",
+              "command": null,
+              "summary": "carts-db 状态=exited（退出码 1）",
+              "raw_ref": "fixture://telemetry.json#container_status",
+              "sha256": null
+            },
+            {
+              "id": "E3",
+              "by_role": "诊断岗",
+              "at": "2026-10-29T21:00:00+08:00",
+              "source": "tool",
+              "tool": "fixture:metrics",
+              "command": null,
+              "summary": "up {'job': 'carts-db'} = 0",
+              "raw_ref": "fixture://telemetry.json#metrics",
+              "sha256": null
+            },
+            {
+              "id": "E4",
+              "by_role": "诊断岗",
+              "at": "2026-10-29T21:00:00+08:00",
+              "source": "tool",
+              "tool": "fixture:metrics",
+              "command": null,
+              "summary": "http_requests_total {'service': 'carts', 'status': '500'} = 148",
+              "raw_ref": "fixture://telemetry.json#metrics",
+              "sha256": null
+            },
+            {
+              "id": "E5",
+              "by_role": "诊断岗",
+              "at": "2026-10-29T21:00:00+08:00",
+              "source": "tool",
+              "tool": "fixture:logs",
+              "command": null,
+              "summary": "carts 日志：GET /cart 500 12ms",
+              "raw_ref": "fixture://telemetry.json#logs.carts",
+              "sha256": null
+            },
+            {
+              "id": "E6",
+              "by_role": "诊断岗",
+              "at": "2026-10-29T21:00:00+08:00",
+              "source": "tool",
+              "tool": "fixture:logs",
+              "command": null,
+              "summary": "carts-db 日志：2026-10-29T21:00:00.000+0800 E STORAGE [initandlisten] WiredTiger error (28) [1698555600:1][12345:0x7f0a], __posix_open_file, 820: /data/db/WiredTiger.wt: handle-open: open: No space left on device",
+              "raw_ref": "fixture://telemetry.json#logs.carts-db",
+              "sha256": null
+            }
+          ]
+        },
+        "trace_path": ""
+      },
+      {
+        "role": "remediation",
+        "run_id": "T20261101-202938/remediation",
+        "phase": null,
+        "ok": true,
+        "stop_reason": "fixture",
+        "summary": "处置方案已生成，等待人工审批；未执行任何命令",
+        "output_refs": [
+          "03-remediation.md"
+        ],
+        "handoffs": [],
+        "payload": {
+          "synthetic_fixture": true,
+          "requires_approval": true,
+          "risk": "medium",
+          "steps": [
+            {
+              "id": "S1",
+              "title": "恢复 carts-db 容器",
+              "action": "清理磁盘后重启 carts-db 容器",
+              "command": "docker restart carts-db",
+              "why": "容器已退出，carts 无法建立数据库连接",
+              "expected": "carts-db 状态变为 running，/cart 恢复 200",
+              "rollback": "若重启后仍失败，保留退出日志并回滚到上一镜像版本",
+              "risk": "medium"
+            }
+          ],
+          "approval_items": [
+            {
+              "id": "A1",
+              "step_ref": "S1",
+              "command": "docker restart carts-db",
+              "impact": "购物车读写短暂不可用（约 30 秒）",
+              "precondition": "确认磁盘空间已释放",
+              "rollback": "保留容器与镜像，失败时回滚上一版本",
+              "residual_risk": "重启后仍因磁盘写满退出",
+              "risk": "medium"
+            }
+          ],
+          "followups": [
+            {
+              "id": "FU1",
+              "title": "增加磁盘水位监控",
+              "action": "为 carts-db 所在盘配置 80% 告警",
+              "why": "避免同类故障再次发生",
+              "risk": "low",
+              "blocking": false
+            }
+          ],
+          "excluded_actions": [
+            {
+              "id": "X1",
+              "action": "自动删除 /data/db 下的 WiredTiger 数据文件或 journal 以释放空间",
+              "reason": "可能破坏 MongoDB 数据一致性与副本集状态，必须先备份并由人工确认，禁止自动执行"
+            }
+          ],
+          "executed": false,
+          "summary": "处置方案已生成，等待人工审批；未执行任何命令"
+        },
+        "trace_path": ""
+      },
+      {
+        "role": "review_dispatch",
+        "run_id": "T20261101-202938/closure",
+        "phase": "closure",
+        "ok": true,
+        "stop_reason": "fixture",
+        "summary": "carts-db（MongoDB）容器因磁盘写满退出，carts 连接数据库被拒后返回 500；处置经人工审批并在 fixture 中验证通过。",
+        "output_refs": [
+          "05-report.md"
+        ],
+        "handoffs": [],
+        "payload": {
+          "synthetic_fixture": true,
+          "report": "carts-db（MongoDB）容器因磁盘写满退出，carts 连接数据库被拒后返回 500；处置经人工审批并在 fixture 中验证通过。",
+          "knowledge_candidate": {
+            "title": "carts-db 磁盘写满导致 /cart 500",
+            "root_cause": "carts-db",
+            "evidence_refs": [
+              "fixture://telemetry.json"
+            ]
+          }
+        },
+        "trace_path": ""
+      }
+    ],
+    "handoffs": [
+      {
+        "id": "H1",
+        "from_role": "review_dispatch",
+        "to_role": "diagnosis",
+        "instruction": "定位根因：告警：/cart 接口 5 分钟错误率 100%，全部返回 500",
+        "artifact_ref": "01-dispatch.md",
+        "at": "2026-11-01T20:29:38.147426+08:00",
+        "run_id": "T20261101-202938/intake",
+        "parent_run_id": null,
+        "input_refs": [],
+        "output_refs": [
+          "01-dispatch.md"
+        ]
+      },
+      {
+        "id": "H2",
+        "from_role": "diagnosis",
+        "to_role": "remediation",
+        "instruction": "依据根因给出分级处置方案，标出需人工审批的步骤",
+        "artifact_ref": "02-diagnosis.md",
+        "at": "2026-11-01T20:29:38.147481+08:00",
+        "run_id": "T20261101-202938/diagnosis",
+        "parent_run_id": "T20261101-202938/intake",
+        "input_refs": [
+          "H1"
+        ],
+        "output_refs": [
+          "02-diagnosis.md"
+        ]
+      },
+      {
+        "id": "H3",
+        "from_role": "remediation",
+        "to_role": "review_dispatch",
+        "instruction": "审批与验证完成后汇总全过程并归档",
+        "artifact_ref": "03-remediation.md",
+        "at": "2026-11-01T20:29:38.147500+08:00",
+        "run_id": "T20261101-202938/remediation",
+        "parent_run_id": "T20261101-202938/diagnosis",
+        "input_refs": [
+          "H2"
+        ],
+        "output_refs": [
+          "03-remediation.md"
+        ]
+      }
+    ],
+    "diagnosis": {
+      "synthetic_fixture": true,
+      "root_cause": "carts-db",
+      "confidence": 0.95,
+      "summary": "carts-db（MongoDB）容器因磁盘写满退出，carts 连接数据库被拒后返回 500",
+      "findings": [
+        {
+          "id": "F1",
+          "claim": "carts-db 容器处于 exited 状态",
+          "support_evidence_refs": [
+            "E2"
+          ],
+          "confidence": 0.95
+        },
+        {
+          "id": "F2",
+          "claim": "carts 日志出现 connection refused，指向 carts-db",
+          "support_evidence_refs": [
+            "E5"
+          ],
+          "confidence": 0.9
+        }
+      ],
+      "unverified": [
+        "磁盘空间是否已清理：fixture 不含实时文件系统数据"
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "by_role": "诊断岗",
+          "at": "2026-10-29T21:00:00+08:00",
+          "source": "tool",
+          "tool": "fixture:container_status",
+          "command": null,
+          "summary": "carts 状态=running（退出码 -）",
+          "raw_ref": "fixture://telemetry.json#container_status",
+          "sha256": null
+        },
+        {
+          "id": "E2",
+          "by_role": "诊断岗",
+          "at": "2026-10-29T21:00:00+08:00",
+          "source": "tool",
+          "tool": "fixture:container_status",
+          "command": null,
+          "summary": "carts-db 状态=exited（退出码 1）",
+          "raw_ref": "fixture://telemetry.json#container_status",
+          "sha256": null
+        },
+        {
+          "id": "E3",
+          "by_role": "诊断岗",
+          "at": "2026-10-29T21:00:00+08:00",
+          "source": "tool",
+          "tool": "fixture:metrics",
+          "command": null,
+          "summary": "up {'job': 'carts-db'} = 0",
+          "raw_ref": "fixture://telemetry.json#metrics",
+          "sha256": null
+        },
+        {
+          "id": "E4",
+          "by_role": "诊断岗",
+          "at": "2026-10-29T21:00:00+08:00",
+          "source": "tool",
+          "tool": "fixture:metrics",
+          "command": null,
+          "summary": "http_requests_total {'service': 'carts', 'status': '500'} = 148",
+          "raw_ref": "fixture://telemetry.json#metrics",
+          "sha256": null
+        },
+        {
+          "id": "E5",
+          "by_role": "诊断岗",
+          "at": "2026-10-29T21:00:00+08:00",
+          "source": "tool",
+          "tool": "fixture:logs",
+          "command": null,
+          "summary": "carts 日志：GET /cart 500 12ms",
+          "raw_ref": "fixture://telemetry.json#logs.carts",
+          "sha256": null
+        },
+        {
+          "id": "E6",
+          "by_role": "诊断岗",
+          "at": "2026-10-29T21:00:00+08:00",
+          "source": "tool",
+          "tool": "fixture:logs",
+          "command": null,
+          "summary": "carts-db 日志：2026-10-29T21:00:00.000+0800 E STORAGE [initandlisten] WiredTiger error (28) [1698555600:1][12345:0x7f0a], __posix_open_file, 820: /data/db/WiredTiger.wt: handle-open: open: No space left on device",
+          "raw_ref": "fixture://telemetry.json#logs.carts-db",
+          "sha256": null
+        }
+      ]
+    },
+    "remediation": {
+      "synthetic_fixture": true,
+      "requires_approval": true,
+      "risk": "medium",
+      "steps": [
+        {
+          "id": "S1",
+          "title": "恢复 carts-db 容器",
+          "action": "清理磁盘后重启 carts-db 容器",
+          "command": "docker restart carts-db",
+          "why": "容器已退出，carts 无法建立数据库连接",
+          "expected": "carts-db 状态变为 running，/cart 恢复 200",
+          "rollback": "若重启后仍失败，保留退出日志并回滚到上一镜像版本",
+          "risk": "medium"
+        }
+      ],
+      "approval_items": [
+        {
+          "id": "A1",
+          "step_ref": "S1",
+          "command": "docker restart carts-db",
+          "impact": "购物车读写短暂不可用（约 30 秒）",
+          "precondition": "确认磁盘空间已释放",
+          "rollback": "保留容器与镜像，失败时回滚上一版本",
+          "residual_risk": "重启后仍因磁盘写满退出",
+          "risk": "medium"
+        }
+      ],
+      "followups": [
+        {
+          "id": "FU1",
+          "title": "增加磁盘水位监控",
+          "action": "为 carts-db 所在盘配置 80% 告警",
+          "why": "避免同类故障再次发生",
+          "risk": "low",
+          "blocking": false
+        }
+      ],
+      "excluded_actions": [
+        {
+          "id": "X1",
+          "action": "自动删除 /data/db 下的 WiredTiger 数据文件或 journal 以释放空间",
+          "reason": "可能破坏 MongoDB 数据一致性与副本集状态，必须先备份并由人工确认，禁止自动执行"
+        }
+      ],
+      "executed": false,
+      "summary": "处置方案已生成，等待人工审批；未执行任何命令"
+    },
+    "closure": {
+      "synthetic_fixture": true,
+      "report": "carts-db（MongoDB）容器因磁盘写满退出，carts 连接数据库被拒后返回 500；处置经人工审批并在 fixture 中验证通过。",
+      "knowledge_candidate": {
+        "title": "carts-db 磁盘写满导致 /cart 500",
+        "root_cause": "carts-db",
+        "evidence_refs": [
+          "fixture://telemetry.json"
+        ]
+      }
+    },
+    "stop_reason": "closed",
+    "approval": {
+      "approved": true,
+      "approved_by": "离线人工演示（模拟）",
+      "at": "2026-11-01T20:29:38.147512+08:00",
+      "note": "离线 fixture 演示中的模拟人工审批，不是真实操作。"
+    },
+    "verification": {
+      "checks": [
+        {
+          "id": "V1",
+          "what": "/cart 返回码",
+          "expected": "200",
+          "actual": "200",
+          "passed": true
+        },
+        {
+          "id": "V2",
+          "what": "carts-db 容器状态",
+          "expected": "running",
+          "actual": "running",
+          "passed": true
+        }
+      ],
+      "verified_by": "离线人工演示（模拟）",
+      "verified_at": "2026-11-01T20:29:38.147506+08:00"
+    }
+  },
+  "data_class": "synthetic_fixture"
+}

@@ -108,3 +108,11 @@ async def diagnose(req: DiagnoseRequest) -> dict[str, Any]:
         },
     )
     return result.to_dict()
+
+
+@router.get("/api/overview/history", dependencies=[Depends(require_access)])
+async def overview_history(instance: str = "") -> dict:
+    from app.overview import build_history
+    if len(instance) > 256:
+        raise HTTPException(status_code=422, detail="实例名称过长")
+    return await build_history(instance)

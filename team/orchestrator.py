@@ -11,7 +11,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Protocol
+from typing import Callable, Protocol
 
 from .roles import Handoff, Role, RolePhase, RoleResult
 
@@ -23,8 +23,14 @@ class TeamStatus(str, Enum):
     DIAGNOSING = "diagnosing"
     REMEDIATING = "remediating"
     AWAITING_APPROVAL = "awaiting_approval"
+    APPROVED = "approved"
+    EXECUTING = "executing"
+    VERIFYING = "verifying"
     CLOSING = "closing"
     CLOSED = "closed"
+    FAILED = "failed"
+    REJECTED = "rejected"
+    CANCELLED = "cancelled"
     ABORTED = "aborted"
 
 
@@ -52,6 +58,10 @@ class RoleRunner(Protocol):
     async def run(self, request: RoleRequest) -> RoleResult: ...
 
 
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+
+
 @dataclass
 class TeamCase:
     """一张工单在编排过程中的全部内存状态。``to_dict`` 可 JSON 序列化。"""
@@ -59,6 +69,10 @@ class TeamCase:
     case_id: str
     alert: str
     status: TeamStatus = TeamStatus.INTAKE
+    created_at: str = field(default_factory=_now_iso)
+    updated_at: str = field(default_factory=_now_iso)
+    current_role: str = ""
+    alert_id: str = ""
     priority: str = ""
     affected_services: list[str] = field(default_factory=list)
     role_runs: list[RoleResult] = field(default_factory=list)
@@ -69,12 +83,18 @@ class TeamCase:
     stop_reason: str = ""
     approval: dict = field(default_factory=dict)
     verification: dict = field(default_factory=dict)
+    # 审批执行闭环的状态迁移审计：每次迁移都留操作人、时间、动作、结果、验证依据
+    transitions: list[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
             "case_id": self.case_id,
             "alert": self.alert,
             "status": self.status.value,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+            "current_role": self.current_role,
+            "alert_id": self.alert_id,
             "priority": self.priority,
             "affected_services": list(self.affected_services),
             "role_runs": [r.to_dict() for r in self.role_runs],
@@ -85,6 +105,7 @@ class TeamCase:
             "stop_reason": self.stop_reason,
             "approval": dict(self.approval),
             "verification": dict(self.verification),
+            "transitions": [dict(t) for t in self.transitions],
         }
 
 
@@ -111,12 +132,43 @@ def _missing(value) -> bool:
 class Orchestrator:
     """三岗状态机。只依赖注入的 Runner，自身不碰模型和工具。"""
 
-    def __init__(self, runner: RoleRunner) -> None:
+    def __init__(
+        self,
+        runner: RoleRunner,
+        *,
+        event_sink: Callable[[dict], None] | None = None,
+    ) -> None:
         self.runner = runner
+        self.event_sink = event_sink
 
-    async def start(self, alert: str, *, case_id: str | None = None) -> TeamCase:
+    def _event(self, case: TeamCase, event_type: str, **data) -> None:
+        """向实时观察者广播进度；观察者异常不能影响工单执行。"""
+        case.updated_at = _now_iso()
+        if self.event_sink is None:
+            return
+        event = {
+            "type": event_type,
+            "case_id": case.case_id,
+            "at": case.updated_at,
+            "status": case.status.value,
+            **data,
+        }
+        try:
+            self.event_sink(event)
+        except Exception:  # noqa: BLE001 - 可视化失败不能拖垮处置主链路
+            pass
+
+    async def start(
+        self,
+        alert: str,
+        *,
+        case_id: str | None = None,
+        alert_id: str = "",
+    ) -> TeamCase:
         """走完调度→诊断→处置，停在 awaiting_approval，绝不自动执行处置。"""
-        case = TeamCase(case_id=case_id or _new_case_id(), alert=alert)
+        case = TeamCase(case_id=case_id or _new_case_id(), alert=alert, alert_id=alert_id)
+        case.current_role = "review_dispatch"
+        self._event(case, "case_started", alert=alert, alert_id=alert_id)
 
         case.status = TeamStatus.INTAKE
         intake_run = f"{case.case_id}/intake"
@@ -184,7 +236,7 @@ class Orchestrator:
         self, case: TeamCase, *, approved_by: str, verification: dict, note: str = "",
     ) -> TeamCase:
         """人工审批 + 验证结果到位后，才跑 closure 并关单。"""
-        if case.status is not TeamStatus.AWAITING_APPROVAL:
+        if case.status not in {TeamStatus.AWAITING_APPROVAL, TeamStatus.VERIFYING}:
             raise ValueError(f"当前状态不可审批：{case.status.value}")
         if not approved_by or not verification:
             raise ValueError("approval 与 verification 均为必需输入")
@@ -197,6 +249,11 @@ class Orchestrator:
         }
         case.verification = dict(verification)
         case.status = TeamStatus.CLOSING
+        case.current_role = "review_dispatch"
+        self._event(
+            case, "approval_recorded",
+            approved_by=approved_by, verification=dict(verification), note=note,
+        )
 
         closure_run = f"{case.case_id}/closure"
         closure = await self._call(
@@ -219,6 +276,8 @@ class Orchestrator:
             return case
         case.status = TeamStatus.CLOSED
         case.stop_reason = "closed"
+        case.current_role = ""
+        self._event(case, "case_closed", closure=dict(case.closure))
         return case
 
     # ------------------------------------------------------------------
@@ -233,11 +292,32 @@ class Orchestrator:
             instruction=instruction, alert=case.alert,
             input_refs=tuple(input_refs or []), inputs=inputs,
         )
+        case.current_role = role.value
+        self._event(
+            case, "role_started",
+            role=role.value, phase=phase.value if phase else None,
+            run_id=run_id, instruction=instruction,
+        )
         try:
             result = await self.runner.run(request)
         except Exception as e:  # noqa: BLE001 - Runner 失败是预期状态之一
             self._abort(case, f"runner_error:{type(e).__name__}")
+            self._event(
+                case, "role_failed", role=role.value,
+                phase=phase.value if phase else None,
+                run_id=run_id, error=f"{type(e).__name__}: {e}",
+            )
             return None
+
+        self._event(
+            case, "role_finished",
+            role=role.value, phase=phase.value if phase else None,
+            run_id=run_id, ok=result.ok, stop_reason=result.stop_reason,
+            summary=result.summary, model=result.model,
+            elapsed_ms=result.elapsed_ms, tokens=result.tokens,
+            cost_usd=result.cost_usd, step_count=len(result.steps),
+            error=result.error,
+        )
 
         if result.role is not role:
             self._abort(case, f"role_mismatch:{result.role.value}")
@@ -250,6 +330,7 @@ class Orchestrator:
             self._abort(case, f"phase_mismatch:{got}")
             return None
         if not result.ok:
+            case.role_runs.append(result)
             suffix = f":{result.stop_reason}" if result.stop_reason else ""
             self._abort(case, f"role_failed:{role.value}{suffix}")
             return None
@@ -297,11 +378,17 @@ class Orchestrator:
             self._abort(case, "missing_handoff_or_result")
         return ok
 
-    @staticmethod
-    def _abort(case: TeamCase, reason: str) -> None:
+    def _abort(self, case: TeamCase, reason: str) -> None:
         case.status = TeamStatus.ABORTED
         case.stop_reason = reason
+        case.current_role = ""
+        self._event(case, "case_aborted", reason=reason)
 
 
 def _new_case_id() -> str:
     return f"C{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:4]}"
+
+
+def new_case_id() -> str:
+    """供异步任务先分配工单号，便于创建实时进度通道。"""
+    return _new_case_id()

@@ -1,24 +1,59 @@
-# deploy
+# deploy · 本地可复现实验环境（VM Docker）
 
-部署编排。**当前为目录骨架，无实现代码。**
+## 结论
 
-## 计划职责
+已选定方案 1：**本地 Docker 化**。运行环境为 Ubuntu 24.04 VM（4C/7.7G/196G），
+Docker 29.6 + Compose v5.1。VM IP：`192.168.1.4`（桥接，宿主机可直接访问）。
 
-- 可复现的实验环境定义（容器编排、监控组件、被观测服务）
-- 环境重建脚本与环境自检
-- 不包含任何凭据；密文只从环境变量或本机文件注入
+## 架构
 
-## 待决问题
+```text
+Windows 宿主机（仓库源码，Codex 工作区）
+    └── scp/git 同步 → Ubuntu VM
+          └── docker compose
+               ├── Sock Shop 13 个微服务（被观测系统）
+               ├── Prometheus + cAdvisor + node-exporter（指标）
+               ├── Grafana（可视化）
+               ├── Alertmanager（告警）
+               └── [logs profile] Loki + Promtail（日志）
+```
 
-实验服务器已到期，环境方案尚未确定，三选一：
+## 文件
 
-1. 本地 Docker 化（零成本、可复现、答辩可当场演示）
-2. 离线回放（冻结已有真实数据，不依赖任何主机）
-3. 重新购买云主机（改动最小，但不可复现）
+| 文件 | 作用 |
+|---|---|
+| `docker-compose.yml` | 业务 + 观测全栈编排 |
+| `prometheus/prometheus.yml` | 抓取目标配置 |
+| `prometheus/alerts.yml` | SLO/容器存活告警规则 |
+| `alertmanager/alertmanager.yml` | 告警路由（落盘） |
+| `grafana/provisioning/` | 数据源自动配置 |
+| `loki/`、`promtail/` | 日志链路（`--profile logs` 启用） |
+| `chaos/chaos.sh` | 故障注入脚本（人工在 VM 内执行） |
 
-在方案确定前，本目录不写实现代码。
+## 使用
+
+```bash
+# 在 VM 上
+docker compose up -d              # 核心栈
+docker compose --profile logs up -d   # 加日志栈
+
+# 访问（宿主机浏览器）
+http://192.168.1.4:8080    # Sock Shop 前端
+http://192.168.1.4:3000    # Grafana（admin / aiops）
+http://192.168.1.4:9090    # Prometheus
+http://192.168.1.4:9093    # Alertmanager
+```
+
+## 故障注入（人工执行）
+
+```bash
+bash chaos/chaos.sh carts-stop      # 模拟 carts 服务故障
+bash chaos/chaos.sh carts-db-stop   # 模拟数据库故障（对应毕设 carts-db-500 案例）
+bash chaos/chaos.sh status
+```
 
 ## 边界
 
-- 不得写入明文密码、私钥或真实主机地址。
-- 示例配置一律使用占位符。
+- 这是**本地容器化实验环境**，不是生产环境；
+- cAdvisor/node-exporter 观测的是 VM，不代表真实服务器容量；
+- 故障注入命令一律人工执行，AIOps 内核只读不写。

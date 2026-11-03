@@ -208,6 +208,12 @@ class RoleResult:
     elapsed_ms: float = 0.0
     tokens: int = 0
     cost_usd: float = 0.0
+    model: str = ""
+    # 可视化所需：岗位收到了什么、模型做了哪些工具调用、最终输出了什么
+    input: dict = field(default_factory=dict)
+    steps: list[dict] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+    error: str = ""
 
     def to_dict(self) -> dict:
         return {
@@ -224,6 +230,11 @@ class RoleResult:
             "elapsed_ms": round(self.elapsed_ms, 2),
             "tokens": self.tokens,
             "cost_usd": round(self.cost_usd, 8),
+            "model": self.model,
+            "input": dict(self.input),
+            "steps": list(self.steps),
+            "notes": list(self.notes),
+            "error": self.error,
         }
 
 

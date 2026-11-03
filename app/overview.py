@@ -92,6 +92,8 @@ async def build_overview() -> dict[str, Any]:
     return {
         "ts": int(time.time()),
         "grade": grade,
+        "online_hosts": len({t.get("labels", {}).get("instance") for t in targets_raw if t.get("health") == "up" and t.get("labels", {}).get("job") in {"node", "node-exporter"}}) if isinstance(targets_payload, dict) else None,
+        "alerts_available": isinstance(alerts_payload, dict),
         "host": {
             "cpu_percent": cpu,
             "mem_percent": mem,
@@ -111,4 +113,32 @@ async def build_overview() -> dict[str, Any]:
             "prometheus": settings.prometheus_url,
             "grafana": "见 SSH 隧道 127.0.0.1:3000",
         },
+        # 值班台侧栏展示真实落盘目录，避免前端写死
+        "tickets_dir": settings.tickets_dir,
     }
+
+
+async def build_history(instance: str = "") -> dict:
+    """服务端查询真实时间序列；无数据不补点。"""
+    import json
+    import math
+    end = time.time()
+    client = PrometheusClient()
+    matcher = "instance=" + json.dumps(instance) if instance else ""
+    cpu = '100-avg(rate(node_cpu_seconds_total{mode="idle"' + ("," + matcher if matcher else "") + '}[5m]))*100'
+    mem = '(1-node_memory_MemAvailable_bytes{' + matcher + '}/node_memory_MemTotal_bytes{' + matcher + '})*100'
+    disk_match = 'mountpoint="/",fstype!~"tmpfs|overlay"' + ("," + matcher if matcher else "")
+    disk = '(1-node_filesystem_avail_bytes{' + disk_match + '}/node_filesystem_size_bytes{' + disk_match + '})*100'
+    queries = {"cpu": cpu, "memory": mem, "disk": disk, "up": "up{" + matcher + "}"}
+    values = await asyncio.gather(*(client.query_range(q, end-3600, end, "60s") for q in queries.values()), return_exceptions=True)
+    series = {}
+    for name, value in zip(queries, values):
+        if isinstance(value, Exception):
+            series[name] = {"available": False, "series": [], "reason": "监控查询失败"}
+            continue
+        rows = []
+        for row in value.get("data", {}).get("result", []):
+            points = [[float(t), float(v) if math.isfinite(float(v)) else None] for t, v in row.get("values", [])]
+            rows.append({"labels": row.get("metric", {}), "points": points})
+        series[name] = {"available": bool(rows), "series": rows}
+    return {"source": "prometheus", "instance": instance, "start": end-3600, "end": end, "metrics": series}

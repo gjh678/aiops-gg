@@ -45,12 +45,26 @@ def case_from_dict(d: dict) -> TeamCase:
             elapsed_ms=float(r.get("elapsed_ms") or 0.0),
             tokens=int(r.get("tokens") or 0),
             cost_usd=float(r.get("cost_usd") or 0.0),
+            model=r.get("model", ""),
+            input=dict(r.get("input") or {}),
+            steps=list(r.get("steps") or []),
+            notes=list(r.get("notes") or []),
+            error=r.get("error", ""),
         )
 
+    if not d.get("created_at") or not d.get("updated_at"):
+        # 旧工单没有时间字段，保留旧行为，页面显示“未知”而不是伪造时间
+        d = dict(d)
+        d["created_at"] = d.get("created_at", "")
+        d["updated_at"] = d.get("updated_at", "")
     return TeamCase(
         case_id=d["case_id"],
         alert=d["alert"],
         status=TeamStatus(d["status"]),
+        created_at=d.get("created_at", ""),
+        updated_at=d.get("updated_at", ""),
+        current_role=d.get("current_role", ""),
+        alert_id=d.get("alert_id", ""),
         priority=d.get("priority", ""),
         affected_services=list(d.get("affected_services") or []),
         role_runs=[_role_result(r) for r in d.get("role_runs") or []],
@@ -61,6 +75,7 @@ def case_from_dict(d: dict) -> TeamCase:
         stop_reason=d.get("stop_reason", ""),
         approval=dict(d.get("approval") or {}),
         verification=dict(d.get("verification") or {}),
+        transitions=[dict(t) for t in (d.get("transitions") or [])],
     )
 
 
@@ -140,6 +155,10 @@ class TicketStore:
                 "alert": data.get("alert", ""),
                 "status": data.get("status", ""),
                 "stop_reason": data.get("stop_reason", ""),
+                "created_at": data.get("created_at", ""),
+                "updated_at": data.get("updated_at", ""),
+                "current_role": data.get("current_role", ""),
+                "alert_id": data.get("alert_id", ""),
                 "mtime": path.stat().st_mtime,
             })
         items.sort(key=lambda x: x["mtime"], reverse=True)
@@ -161,7 +180,14 @@ class TicketStore:
             f"- 告警：{case.alert}\n"
             f"- 岗位运行：`{result.run_id}`\n"
             f"- 状态：{'成功' if result.ok else '失败'}（{result.stop_reason}）\n"
+            f"- 模型：{result.model or '未记录'}\n"
             f"- 耗时：{result.elapsed_ms:.0f} ms / 令牌：{result.tokens} / 成本：${result.cost_usd:.4f}\n"
         )
+        if result.input:
+            head += f"\n## 岗位输入\n\n```json\n{_json(result.input)}\n```\n"
         body = f"\n## 结论摘要\n\n{result.summary or '（无）'}\n\n## 结构化产出\n\n```json\n{_json(result.payload)}\n```\n"
+        if result.steps:
+            body += f"\n## ReAct 过程\n\n```json\n{_json(result.steps)}\n```\n"
+        if result.notes:
+            body += "\n## 运行备注\n\n" + "\n".join(f"- {n}" for n in result.notes) + "\n"
         return head + body

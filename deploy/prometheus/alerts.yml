@@ -1,0 +1,37 @@
+groups:
+  - name: aiops-slo
+    rules:
+      - alert: FrontendDown
+        expr: up{job="front-end"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: front-end
+        annotations:
+          summary: "front-end /metrics 不可达"
+
+      - alert: CartServiceDown
+        expr: container_last_seen{name="carts"} < time() - 60
+        for: 1m
+        labels:
+          severity: critical
+          service: carts
+        annotations:
+          summary: "carts 容器超过 60 秒无心跳"
+
+      - alert: CartsDbDown
+        expr: container_last_seen{name="carts-db"} < time() - 60
+        for: 1m
+        labels:
+          severity: critical
+          service: carts-db
+        annotations:
+          summary: "carts-db 容器超过 60 秒无心跳"
+
+      - alert: ContainerHighCpu
+        expr: sum by (name) (rate(container_cpu_usage_seconds_total{name!=""}[2m])) > 1.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "容器 {{ $labels.name }} CPU 持续过高"

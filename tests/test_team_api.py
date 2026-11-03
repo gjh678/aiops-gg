@@ -167,3 +167,22 @@ def test_cases_limit_is_bounded(tmp_path):
     client, _ = make_client(tmp_path)
     assert client.get("/api/team/cases?limit=0").status_code == 422
     assert client.get("/api/team/cases?limit=1000").status_code == 422
+
+def test_background_job_persists_result(tmp_path):
+    import time
+    client, store = make_client(tmp_path)
+    with client:
+        response = client.post("/api/team/jobs", json={"query": "catalogue 5xx"})
+        assert response.status_code == 202
+        case_id = response.json()["case_id"]
+        for _ in range(100):
+            job = client.get(f"/api/team/jobs/{case_id}").json()
+            if job["state"] != "running":
+                break
+            time.sleep(0.01)
+        assert job["state"] == "completed"
+        assert job["result"]["status"] == "awaiting_approval"
+        restored = store.load(case_id)
+        assert restored is not None
+        assert restored.role_runs[0].model == "fake-model"
+        assert restored.role_runs[0].input["alert"] == "catalogue 5xx"
