@@ -382,7 +382,7 @@ a:hover { color: var(--primary-hover); }
 .card-body { padding: var(--s4) var(--s5); }
 .card-body--flush { padding: 0; }
 
-.grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: var(--s4); align-items: start; }
+.grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: var(--s4); align-items: stretch; }
 
 /* ============================================================
    指标：两层权重
@@ -872,23 +872,32 @@ html[data-theme="dark"] .theme-btn .ic-moon { display: none; }
 
   /* 状态总览：不整体滚，交给内部两栏 */
   #view-desk {
-    /* 空间不够时整体滚，别把两栏压成两行 */
+    /* 允许整体滑动：视口装不下时用户滚一下能看到完整两栏，
+       而不是把两栏裁在屏幕边上 */
     overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: var(--s4);
   }
   #view-desk > .card { flex: none; }
-  /* 340px 是"表格至少露出 4 行 + 表头"的下限 */
-  #view-desk > .grid-2 { flex: 1; min-height: 260px; }
+  /* flex-basis:0 + min-height:0 才能让两栏精确吃掉剩余空间；
+     120px 只是极小视口的兜底 */
+  /* 两栏固定 420px（约 7 行），完整可见、等高、各自滚动。
+     不参与 flex 分配——12 个卡片 + 两栏本来就超一屏，
+     硬塞只会把两栏裁在屏幕边上，不如让整页滑。 */
+  #view-desk > .grid-2 { flex: 0 0 auto; height: 260px; }
 
   /* 两栏等高 */
   #view-desk .grid-2 > .card {
     display: flex;
     flex-direction: column;
     min-height: 0;
+    /* 关键：不让自己被内容撑开，否则 card-body 没有可滚余量、滚动条长在外层 */
+    max-height: 100%;
     overflow: hidden;
   }
+  /* 两栏等高由 grid 行拉伸保证 */
+  #view-desk .grid-2 { align-items: stretch; }
   #view-desk .grid-2 > .card > .card-head { flex: none; }
 
   /* 栏内滚动：表头跟着吸顶 */
@@ -918,13 +927,15 @@ html[data-theme="dark"] .theme-btn .ic-moon { display: none; }
   #view-desk .grid-2 > .card > .card-body--flush::-webkit-scrollbar-thumb:hover { background: var(--text-3); background-clip: content-box; }
 }
 
-/* 矮视口（笔记本 800px 上下）：图表压缩，把高度让给下面的表格 */
+/* 矮视口（笔记本 800px 上下）：
+   12 个卡片 + 两栏表格装不进一屏，隐藏趋势图把高度让给表格。
+   注意这 12 个卡片一个没少——图表是额外的可视化块，不是卡片。 */
 @media (max-height: 900px) {
-  .chart-box .card-body { padding: 6px 8px; }
-  .chart-box svg { height: 38px !important; }
-  .chart-box .note { display: none; }
+  #resourceHistory { display: none !important; }
   .metric .value { font-size: 20px; }
   .stat .value { font-size: 26px; }
+  .stat { padding: 12px var(--s5) 11px; }
+  .metric { padding: 9px var(--s4) 8px; }
 }
 
 /* 关键修复：ID 选择器的 display 会盖掉 .view[hidden] 的 display:none，
