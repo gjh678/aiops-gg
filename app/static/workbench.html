@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" data-page-node-id="JJsyCjoq6srQtfbO9uzcwv">
 <title>AIOps 控制台</title>
 <meta name="description" content="状态总览、告警接入、多岗与单岗诊断、人工审批执行、轨迹回放，全部在单页内完成。" data-page-node-id="cDVa3qbyok5gpjaSq8N7T4">
-<link rel="stylesheet" href="/static/wb-theme.css?v=31">
+<link rel="stylesheet" href="/static/wb-theme.css?v=35">
 <style>/* 页面特有覆盖：其余样式见 wb-theme.css */</style>
 <script>
 /* 主题初始化必须早于渲染，否则会先闪一下默认色再变 */
@@ -248,9 +248,24 @@ function api(path,opt){
   var o=opt||{},headers={};
   for(var k in (o.headers||{}))headers[k]=o.headers[k];
   if(TOKEN)headers["X-Access-Token"]=TOKEN;
-  return fetch(path,{method:o.method||"GET",headers:headers,body:o.body}).then(function(r){
+  /* 10 秒超时：不给超时的话，请求一旦挂住，界面就永远停在「加载中」，
+     用户完全看不出是网络问题还是代码问题 */
+  var ctrl=null,tid=null;
+  try{ctrl=new AbortController();}catch(e){}
+  var opts={method:o.method||"GET",headers:headers,body:o.body};
+  if(ctrl){
+    opts.signal=ctrl.signal;
+    tid=setTimeout(function(){try{ctrl.abort();}catch(e){}},10000);
+  }
+  function done(){if(tid)clearTimeout(tid);}
+  return fetch(path,opts).then(function(r){
+    done();
     if(r.status===401||r.status===403)throw new Error("鉴权失败（401）：令牌不对或已失效");
     return r.json().then(function(d){if(!r.ok)throw new Error(d.detail||("HTTP "+r.status));return d;});
+  }).catch(function(e){
+    done();
+    if(e && (e.name==="AbortError"||/abort/i.test(e.message||"")))throw new Error("请求超时（10 秒无响应）："+path);
+    throw e;
   });
 }
 
@@ -415,69 +430,24 @@ function sparkline(points){
   +'</div>';
 }
 
-/* 增量更新：不重建 DOM，只改属性。圆点靠 CSS transition 滑过去，
-   折线整体做一次极短的淡入，避免"整块图闪一下"。 */
-function updateSpark(slot, points){
-  var g=sparkGeom(points);
-  if(!g)return false;
-  var svg=slot.querySelector("svg");
-  if(!svg)return false;
-  var area=svg.querySelector(".sp-area");
-  var line=svg.querySelector(".sp-line");
-  var dot=svg.querySelector(".sp-dot");
-  if(!area||!line||!dot)return false;
-  area.setAttribute("d",g.area);
-  line.setAttribute("d",g.line);
-  dot.setAttribute("cx",g.cx.toFixed(1));
-  dot.setAttribute("cy",g.cy.toFixed(1));
-  var yS=slot.querySelectorAll(".spark-y span");
-  g.yText.forEach(function(s,i){if(yS[i])yS[i].textContent=s;});
-  var xS=slot.querySelectorAll(".spark-x span");
-  g.xTicks.forEach(function(s,i){if(xS[i])xS[i].textContent=s;});
-  /* 折线淡入一次，掩盖大跨度跳变 */
-  if(line){
-    line.style.transition="none";
-    line.style.opacity=".35";
-    requestAnimationFrame(function(){
-      line.style.transition="opacity .28s ease";
-      line.style.opacity="1";
-    });
-  }
-  return true;
-}
-var _sparkReady=false;
 async function loadResourceHistory(){
   var box=$("resourceHistory");if(!box)return;
   try{
     var d=await api("/api/overview/history");
     var keys=["cpu","memory","disk"];
-    /* 首次建骨架，之后只更新，避免整块重绘造成"图片刷新"感 */
-    if(!_sparkReady){
-      box.innerHTML=keys.map(function(k){
-        return '<div class="chart-box" data-k="'+k+'"><div class="card-body"><div class="spark-slot"></div></div></div>';
-      }).join("");
-      _sparkReady=true;
-    }
-    keys.forEach(function(k){
+    box.innerHTML=keys.map(function(k){
       var m=d.metrics[k]||{},series=(m.series||[]);
-      var slot=box.querySelector('.chart-box[data-k="'+k+'"] .spark-slot');
-      if(!slot)return;
-      if(!series.length){slot.innerHTML='<span class="note">暂无历史数据</span>';return;}
-      var pts=series[0].points||[];
-      var multi=series.length>1;
-      if(!slot.querySelector("svg")){
-        slot.innerHTML=sparkline(pts);
-      }else if(!updateSpark(slot,pts)){
-        slot.innerHTML=sparkline(pts);
-      }
-      if(multi){
-        var note=slot.querySelector(".note");
-        var label=series[0].labels&&series[0].labels.instance;
-        if(label&&!note)slot.insertAdjacentHTML("afterbegin",'<div class="note">'+esc(label)+'</div>');
-      }
-    });
-  }catch(e){box.textContent="历史趋势暂不可用";}
+      var body=series.map(function(row){
+        var multi=series.length>1;
+        return (multi?'<div class="note" style="margin-bottom:2px">'+esc(row.labels.instance||"全局汇总")+'</div>':'')+sparkline(row.points);
+      }).join("")||'<div class="note">暂无历史数据</div>';
+      return '<div class="chart-box" data-k="'+k+'"><div class="card-body">'+body+'</div></div>';
+    }).join("");
+  }catch(e){
+    box.textContent="历史趋势暂不可用："+((e&&e.message)||e);
+  }
 }
+
 function renderStats(){
   var firing=state.alerts.filter(function(a){return (a.status||"firing")==="firing";}).length;
   var pending=state.cases.filter(function(c){return c.status==="awaiting_approval";}).length;
