@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" data-page-node-id="JJsyCjoq6srQtfbO9uzcwv">
 <title>AIOps 控制台</title>
 <meta name="description" content="状态总览、告警接入、多岗与单岗诊断、人工审批执行、轨迹回放，全部在单页内完成。" data-page-node-id="cDVa3qbyok5gpjaSq8N7T4">
-<link rel="stylesheet" href="/static/wb-theme.css?v=21">
+<link rel="stylesheet" href="/static/wb-theme.css?v=22">
 <style>/* 页面特有覆盖：其余样式见 wb-theme.css */</style>
 <script>
 /* 主题初始化必须早于渲染，否则会先闪一下默认色再变 */
@@ -358,12 +358,67 @@ function setBadge(id,v){
 function sparkline(points){
   var valid=points.filter(function(p){return p[1]!=null&&Number.isFinite(p[1]);});
   if(valid.length<2)return '<span class="note">无足够历史数据</span>';
-  var lo=Math.min.apply(null,valid.map(function(p){return p[1];})),hi=Math.max.apply(null,valid.map(function(p){return p[1];}));
-  var start=points[0][0],span=points[points.length-1][0]-start||1;
-  var paths=[],part=[];
-  points.forEach(function(p){if(p[1]==null){if(part.length)paths.push(part.join(" "));part=[];}else part.push(((p[0]-start)/span*280).toFixed(1)+","+(56-(p[1]-lo)/(hi-lo||1)*48).toFixed(1));});
-  if(part.length)paths.push(part.join(" "));
-  return '<svg viewBox="0 0 280 64" role="img" aria-label="最近一小时真实指标趋势" style="width:100%;height:52px">'+paths.map(function(p){return '<polyline fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="'+p+'"/>';}).join("")+'</svg><div class="note">'+lo.toFixed(1)+' ～ '+hi.toFixed(1)+' · 最近一小时</div>';
+
+  var lo=Math.min.apply(null,valid.map(function(p){return p[1];}));
+  var hi=Math.max.apply(null,valid.map(function(p){return p[1];}));
+  var pad=(hi-lo)*0.15||1;
+  var y0=lo-pad, y1=hi+pad;
+
+  /* 画布：左侧留 32px 给 Y 轴刻度，底部留 16px 给时间 */
+  var W=300,H=96,L=32,R=8,T=8,B=16;
+  var pw=W-L-R, ph=H-T-B;
+  var t0=points[0][0], t1=points[points.length-1][0]||t0+1;
+  var sx=function(ts){return L+(ts-t0)/(t1-t0)*pw;};
+  var sy=function(v){return T+(1-(v-y0)/(y1-y0))*ph;};
+
+  /* 遇到 null 断线，避免把断档连成假趋势 */
+  var segs=[],cur=[];
+  points.forEach(function(p){
+    if(p[1]==null){if(cur.length){segs.push(cur);cur=[];}return;}
+    cur.push([sx(p[0]),sy(p[1])]);
+  });
+  if(!cur.length&&!segs.length)return '<span class="note">无足够历史数据</span>';
+  if(cur.length)segs.push(cur);
+
+  var line=segs.map(function(s){
+    return s.map(function(pt,i){return (i?'L':'M')+pt[0].toFixed(1)+' '+pt[1].toFixed(1);}).join(' ');
+  }).join(' ');
+
+  var s0=segs[0];
+  var base=(T+ph).toFixed(1);
+  var area=s0.map(function(pt,i){return (i?'L':'M')+pt[0].toFixed(1)+' '+pt[1].toFixed(1);}).join(' ')
+    +' L'+s0[s0.length-1][0].toFixed(1)+' '+base
+    +' L'+s0[0][0].toFixed(1)+' '+base+' Z';
+
+  var yTicks=[hi,(hi+lo)/2,lo];
+  var grid=yTicks.map(function(v){
+    var y=sy(v).toFixed(1);
+    return '<line x1="'+L+'" y1="'+y+'" x2="'+(W-R)+'" y2="'+y+'" stroke="currentColor" stroke-opacity=".13" stroke-width="1" stroke-dasharray="2 3"/>';
+  }).join('');
+
+  var yLbl=yTicks.map(function(v){
+    var y=sy(v);
+    var txt=Math.abs(v)>=10?v.toFixed(0):v.toFixed(1);
+    return '<text x="'+(L-5)+'" y="'+(y+3).toFixed(1)+'" text-anchor="end" font-size="9" fill="currentColor" fill-opacity=".5">'+txt+'</text>';
+  }).join('');
+
+  var fmt=function(ts){var d=new Date(ts*1000);return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);};
+  var xT=[t0,(t0+t1)/2,t1];
+  var xLbl=xT.map(function(ts,i){
+    var x=sx(ts).toFixed(1);
+    var anchor=i===0?'start':(i===xT.length-1?'end':'middle');
+    return '<text x="'+x+'" y="'+(H-3)+'" text-anchor="'+anchor+'" font-size="9" fill="currentColor" fill-opacity=".45">'+fmt(ts)+'</text>';
+  }).join('');
+
+  var lp=s0[s0.length-1];
+
+  return '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="最近一小时真实指标趋势" style="width:100%;height:76px">'
+    +grid
+    +'<path d="'+area+'" fill="currentColor" fill-opacity=".1" stroke="none"/>'
+    +'<path d="'+line+'" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>'
+    +'<circle cx="'+lp[0].toFixed(1)+'" cy="'+lp[1].toFixed(1)+'" r="2.5" fill="currentColor"/>'
+    +yLbl+xLbl
+    +'</svg>';
 }
 async function loadResourceHistory(){
   var box=$("resourceHistory");if(!box)return;

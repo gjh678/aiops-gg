@@ -1041,3 +1041,12 @@ thead th::after {
   color: var(--text-3);
   font-size: var(--fs-sm);
 }
+
+/* 趋势图：给坐标轴留出空间（内联高度 76px，矮屏压到 62px 仍可读） */
+.chart-box { padding: 2px 0 0; }
+.chart-box .card-body { padding: 4px 12px 2px; }
+.chart-box svg { display: block; }
+@media (max-height: 900px) {
+  .chart-box .card-body { padding: 2px 10px 0; }
+  .chart-box svg { height: 62px !important; }
+}
