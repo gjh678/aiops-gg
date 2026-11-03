@@ -885,7 +885,7 @@ html[data-theme="dark"] .theme-btn .ic-moon { display: none; }
   /* 两栏固定 420px（约 7 行），完整可见、等高、各自滚动。
      不参与 flex 分配——12 个卡片 + 两栏本来就超一屏，
      硬塞只会把两栏裁在屏幕边上，不如让整页滑。 */
-  #view-desk > .grid-2 { flex: 0 0 auto; height: 260px; }
+  #view-desk > .grid-2 { flex: 0 0 auto; height: 520px; }
 
   /* 两栏等高 */
   #view-desk .grid-2 > .card {
