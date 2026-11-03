@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" data-page-node-id="JJsyCjoq6srQtfbO9uzcwv">
 <title>AIOps 控制台</title>
 <meta name="description" content="状态总览、告警接入、多岗与单岗诊断、人工审批执行、轨迹回放，全部在单页内完成。" data-page-node-id="cDVa3qbyok5gpjaSq8N7T4">
-<link rel="stylesheet" href="/static/wb-theme.css?v=37">
+<link rel="stylesheet" href="/static/wb-theme.css?v=38">
 <style>/* 页面特有覆盖：其余样式见 wb-theme.css */</style>
 <script>
 /* 主题初始化必须早于渲染，否则会先闪一下默认色再变 */
@@ -1209,7 +1209,15 @@ RT.start();
 // 深链：?trace=<工单号> 直接打开轨迹抽屉（分享与答辩用）
 (function(){
   var tid=new URLSearchParams(location.search).get("trace");
-  if(tid)setTimeout(function(){showTrace(tid);},600);
+  if(tid){
+    setTimeout(function(){showTrace(tid);},600);
+    /* 打开后把 trace 从地址栏摘掉：否则每次刷新都会重新弹同一个抽屉 */
+    try{
+      var q=new URLSearchParams(location.search);
+      q.delete("trace");
+      history.replaceState(null,"",location.pathname+(q.toString()?"?"+q.toString():"")+location.hash);
+    }catch(e){}
+  }
 })();
 })();
 </script>
