@@ -48,37 +48,46 @@ def create_app() -> FastAPI:
     app.include_router(action_router)
     app.include_router(alert_router)
 
+
+    # HTML 页面一律不缓存：改动频繁，浏览器按 last-modified 做的启发式缓存
+    # 会导致「改了但没生效」的假象（用户已经踩过一次）
+    def _html(name: str) -> FileResponse:
+        return FileResponse(
+            STATIC_DIR / name,
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache"},
+        )
+
     # 状态页由后端托管：部署到服务器后，打开一个网址就能看，不需要本地文件
     @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
     async def index() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html")
+        return _html("index.html")
 
     @app.api_route("/console", methods=["GET", "HEAD"], include_in_schema=False)
     async def console() -> FileResponse:
-        return FileResponse(STATIC_DIR / "console.html")
+        return _html("console.html")
 
     @app.api_route("/team", methods=["GET", "HEAD"], include_in_schema=False)
     async def team() -> FileResponse:
-        return FileResponse(STATIC_DIR / "team.html")
+        return _html("team.html")
 
     @app.api_route("/viewer", methods=["GET", "HEAD"], include_in_schema=False)
     async def viewer() -> FileResponse:
-        return FileResponse(STATIC_DIR / "viewer.html")
+        return _html("viewer.html")
 
     @app.api_route("/trace", methods=["GET", "HEAD"], include_in_schema=False)
     async def trace() -> FileResponse:
         """统一轨迹回放：单岗 trace 与三岗 team_trace 同一页面。"""
-        return FileResponse(STATIC_DIR / "trace.html")
+        return _html("trace.html")
 
     @app.api_route("/alerts", methods=["GET", "HEAD"], include_in_schema=False)
     async def alerts_page() -> FileResponse:
         """告警中心：告警落地 → 选择是否唤起 agent 诊断。"""
-        return FileResponse(STATIC_DIR / "alerts.html")
+        return _html("alerts.html")
 
     @app.api_route("/workbench", methods=["GET", "HEAD"], include_in_schema=False)
     async def workbench() -> FileResponse:
         """工作台：浅色 app 屏，左侧导航 + 指标 + 告警流 / 工单队列 / 动作白名单。"""
-        return FileResponse(STATIC_DIR / "workbench.html")
+        return _html("workbench.html")
 
     if STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
