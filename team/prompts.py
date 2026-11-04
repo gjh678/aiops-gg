@@ -36,7 +36,8 @@ DIAGNOSIS_SCHEMA = """\
   "summary": "结论与证据链",
   "findings": [{"id": "F1", "claim": "结论", "support_evidence_refs": ["E1"], "confidence": 0.0}],
   "evidence": [{"id": "E1", "tool": "工具名",
-                "metric": "指标名或检查项", "value": 0.0, "unit": "%",
+                "metric": "指标名或检查项", "value": "8.7 或 exited",
+                "unit": "单位（状态类填「状态」）",
                 "source": "prometheus|docker|loki|host|knowledge",
                 "at": "2026-11-04T15:00:00+08:00",
                 "summary": "观测摘要", "raw_ref": "原始引用（PromQL / 容器名 / 日志路径）"}],
@@ -74,7 +75,9 @@ _ROLE_RULES = {
         "取不到的字段如实写 \"未知\"，禁止编造观测值；\n"
         "- metric 写指标名或检查项（如 node_cpu_seconds_total、容器状态）；"
         "source 只能是 prometheus / docker / loki / host / knowledge；\n"
-        "- value 与 unit 必须来自同一次观测；summary 只做补充说明，不能成为唯一信息源。",
+        "- value 与 unit 必须来自同一次观测；summary 只做补充说明，不能成为唯一信息源；\n"
+        "- 状态类证据（容器 exited、target down、NTP 未同步）value 填状态字符串，unit 填「状态」；"
+        "不要把 0.0 当成默认值。",
     (Role.REMEDIATION, None):
         "你只依据诊断证据生成分级处置方案，标出需人工审批的步骤。你没有任何工具，"
         "绝不能声称已执行、已重启或已恢复。\n"
@@ -82,7 +85,12 @@ _ROLE_RULES = {
         "- 被观测对象是单台 Linux 主机，容器由 Docker 管理，没有 Kubernetes、没有云厂商 API；\n"
         "- 命令只能用 docker / systemctl / journalctl / df / du / ss / ps / free 等本机命令；\n"
         "- 诊断证据里没出现过的组件，一律不许出现在方案里；不确定就先说\"需人工确认\"，不要编造。\n"
-        "- 若诊断为「未发现故障」，summary 写明无需处置，steps 可以是空数组。",
+        "- 若诊断为「未发现故障」，summary 写明无需处置，steps 可以是空数组。\n"
+        "## 命令格式（强制）\n"
+        "- 每条 command 只能是一条可直接执行的单命令；禁止 `||`、`&&`、`|`、`;`、重定向。\n"
+        "- 需要兜底或备选方案时，拆成独立步骤，并在 title 标注「备选」；不要把多条命令塞进一行。\n"
+        "- 能用平台白名单动作时，必须写成纯命令：`docker restart <容器>` / `docker start <容器>` / "
+        "`docker stop <容器>`。",
     (Role.REVIEW_DISPATCH, RolePhase.CLOSURE):
         "你汇总诊断、处置、审批与验证结果，生成复盘报告与知识候选。你没有任何工具。\n"
         "## 事实纪律（违反即废稿）\n"

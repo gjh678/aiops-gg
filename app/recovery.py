@@ -263,6 +263,7 @@ def parse_rule_threshold(expr: str) -> tuple[Direction, float] | None:
     `... > 5`  → 恢复条件是 `< 5`  → ("below", 5)
     `... >= 10` → 恢复条件是 `< 10` → ("below", 10)
     `... < 1`  → 恢复条件是 `>= 1` → ("at_least", 1)
+    `... > 0`  → 事件计数型，恢复条件是 `< 1` → ("below", 1)
 
     解析不出来就返回 None，调用方回退到探针表里的默认阈值。
     这是为了避免「规则写 >5%，探针却按 50% 判恢复」这种假通过。
@@ -273,6 +274,11 @@ def parse_rule_threshold(expr: str) -> tuple[Direction, float] | None:
     op = match.group("op")
     value = float(match.group("value"))
     direction: Direction = "below" if op in {">", ">="} else "at_least"
+    if direction == "below" and value == 0:
+        # `increase(node_vmstat_oom_kill[10m]) > 0` 这类事件计数规则：
+        # 恢复条件是「窗口内没有新事件」，即计数回到 0（< 1）。
+        # 若直接返回 `< 0`，任何非负计数都不可能满足，工单会永久卡住。
+        value = 1.0
     return direction, value
 
 

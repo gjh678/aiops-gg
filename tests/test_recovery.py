@@ -276,6 +276,7 @@ def test_verification_auto_check_refuses_when_symptom_still_bad(seeded, monkeypa
     ("up < 1", ("at_least", 1.0)),
     ("max(scrape_duration_seconds) > 2.5", ("below", 2.5)),
     ("node_load5 > 4", ("below", 4.0)),
+    ("increase(node_vmstat_oom_kill[10m]) > 0", ("below", 1.0)),
     ("sum(rate(x[5m]))", None),
 ])
 def test_parse_rule_threshold(expr, expected):
