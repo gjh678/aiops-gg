@@ -1,0 +1,202 @@
+groups:
+  - name: host-critical
+    rules:
+      - alert: InstanceDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "抓取目标不可达：{{ $labels.job }}"
+          description: "{{ $labels.instance }} 持续 1 分钟无法抓取"
+
+      - alert: NodeExporterDown
+        expr: up{job="node"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "主机指标采集器不可用"
+          description: "node-exporter {{ $labels.instance }} 已 1 分钟无法抓取，主机级指标全部失明"
+
+      - alert: DiskUsageCritical
+        expr: (1 - node_filesystem_avail_bytes{fstype="ext4",mountpoint="/"} / node_filesystem_size_bytes{fstype="ext4",mountpoint="/"}) * 100 > 85
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "根分区使用率高于 85%"
+          description: "挂载点 {{ $labels.mountpoint }} 已用 {{ printf \"%.1f\" $value }}%，写入随时可能失败"
+
+      - alert: CpuSaturationCritical
+        expr: 100 - (avg(rate(node_cpu_seconds_total{mode="idle"}[2m])) * 100) > 95
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "CPU 饱和（>95%）"
+          description: "主机 {{ $labels.instance }} CPU 使用率 {{ printf \"%.1f\" $value }}%，业务响应已受影响"
+
+      - alert: MemoryPressureCritical
+        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 88
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "内存压力临界（>88%）"
+          description: "内存已用 {{ printf \"%.1f\" $value }}%，可用不足 12%，存在 OOM 风险"
+
+      - alert: LoadAverageCritical
+        expr: node_load5 > 8
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "系统负载过高（load5 > 8）"
+          description: "{{ $labels.instance }} 5 分钟平均负载 {{ printf \"%.2f\" $value }}，任务已大量排队"
+
+      - alert: SwapExhaustion
+        expr: (1 - node_memory_SwapFree_bytes / node_memory_SwapTotal_bytes) * 100 > 80
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "交换分区接近耗尽（>80%）"
+          description: "swap 已用 {{ printf \"%.1f\" $value }}%，内存不足已大量换页，性能将断崖下跌"
+
+      - alert: FilesystemReadOnly
+        expr: node_filesystem_readonly{fstype="vfat"} == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "文件系统变为只读"
+          description: "挂载点 {{ $labels.mountpoint }}（{{ $labels.device }}）进入只读状态，所有写入将失败"
+
+      - alert: PrometheusConfigReloadFailed
+        expr: prometheus_config_last_reload_successful == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Prometheus 配置重载失败"
+          description: "最近一次配置重载未生效，监控规则可能仍是旧版本"
+
+      - alert: ScrapeTargetTimeout
+        expr: scrape_duration_seconds > 5
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "抓取超时（>5s）"
+          description: "目标 {{ $labels.instance }} 抓取耗时 {{ printf \"%.1f\" $value }}s，指标已出现空档"
+
+  - name: host-warning
+    rules:
+      - alert: CpuUsageHigh
+        expr: 100 - (avg(rate(node_cpu_seconds_total{mode="idle"}[2m])) * 100) > 60
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CPU 使用率偏高（>60%）"
+          description: "当前 {{ printf \"%.1f\" $value }}%，尚未影响业务，需关注是否持续上升"
+
+      - alert: MemoryUsageHigh
+        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 75
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "内存使用率偏高（>75%）"
+          description: "当前 {{ printf \"%.1f\" $value }}%，建议排查是否有进程内存持续增长"
+
+      - alert: DiskUsageHigh
+        expr: (1 - node_filesystem_avail_bytes{fstype="ext4",mountpoint="/"} / node_filesystem_size_bytes{fstype="ext4",mountpoint="/"}) * 100 > 70
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "根分区使用率偏高（>70%）"
+          description: "挂载点 {{ $labels.mountpoint }} 已用 {{ printf \"%.1f\" $value }}%，按当前写入速度需尽快清理"
+
+      - alert: LoadAverageHigh
+        expr: node_load5 > 3
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "系统负载偏高（load5 > 3）"
+          description: "5 分钟平均负载 {{ printf \"%.2f\" $value }}，2 核机器已超配"
+
+      - alert: SwapUsageHigh
+        expr: (1 - node_memory_SwapFree_bytes / node_memory_SwapTotal_bytes) * 100 > 50
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "交换分区使用率偏高（>50%）"
+          description: "swap 已用 {{ printf \"%.1f\" $value }}%，内存已开始外溢"
+
+      - alert: SocketExhaustion
+        expr: node_sockstat_sockets_used > 3000
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "套接字使用量偏高（>3000）"
+          description: "当前 {{ $value }} 个 socket 在用，接近文件句柄上限时新连接会被拒绝"
+
+      - alert: NtpSyncLost
+        expr: node_timex_sync_status == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "系统时钟失步（NTP 未同步）"
+          description: "{{ $labels.instance }} 时钟未与上游同步，可能导致证书校验、日志时间线错乱"
+
+      - alert: IowaitHigh
+        expr: avg(rate(node_cpu_seconds_total{mode="iowait"}[2m])) * 100 > 10
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "IO 等待偏高（>10%）"
+          description: "iowait {{ printf \"%.1f\" $value }}%，磁盘可能成为瓶颈"
+
+      - alert: ContextSwitchHigh
+        expr: rate(node_context_switches_total[2m]) > 15000
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "上下文切换频繁（>15000/s）"
+          description: "当前 {{ printf \"%.0f\" $value }}/s，进程争抢 CPU 严重"
+
+      - alert: DiskUtilizationHigh
+        expr: rate(node_disk_io_time_seconds_total{device=~"vd.*"}[2m]) > 0.8
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "磁盘 IO 利用率偏高（>80%）"
+          description: "设备 {{ $labels.device }} 有 {{ humanizePercentage $value }} 的时间在处理 IO，读写请求开始排队"
+
+      - alert: ScrapeTargetSlow
+        expr: scrape_duration_seconds > 2
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "抓取耗时偏高（>2s）"
+          description: "目标 {{ $labels.instance }} 抓取耗时 {{ printf \"%.1f\" $value }}s"
+
+      - alert: OOMKillDetected
+        expr: increase(node_vmstat_oom_kill[10m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "10 分钟内发生过 OOM Kill"
+          description: "内核已因内存不足杀掉进程，请确认被杀的是否为关键服务"

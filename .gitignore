@@ -49,3 +49,6 @@ pytest-cache-files-*/
 ac.json
 ap.json
 ov.json
+
+# 监控栈真实配置：由 alertmanager.yml.tmpl 渲染，含平台访问 Token
+deploy/monitoring/alertmanager.yml

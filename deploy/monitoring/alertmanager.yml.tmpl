@@ -1,0 +1,17 @@
+global:
+  resolve_timeout: 1m
+
+route:
+  group_by: ['alertname', 'instance']
+  group_wait: 5s
+  group_interval: 30s
+  repeat_interval: 5m
+  receiver: aiops-platform
+
+receivers:
+  - name: aiops-platform
+    webhook_configs:
+      # 平台用 X-Access-Token 鉴权；Alertmanager 的 webhook 不支持自定义头，
+      # 所以走 ?token= 查询参数（服务端两种都认）
+      - url: 'http://host.docker.internal:8000/api/alerts/webhook?token=__AIOPS_ACCESS_TOKEN__'
+        send_resolved: true

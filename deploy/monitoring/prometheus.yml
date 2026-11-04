@@ -1,0 +1,43 @@
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+rule_files:
+  - /etc/prometheus/rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+  - job_name: node
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+  # 演示/联调用：故意指向一个没有服务的端口，让 InstanceDown 真实触发。
+  # 不想要这条告警时，删掉这个 job 并重启 prometheus 即可。
+  - job_name: demo-unreachable
+    scrape_interval: 15s
+    static_configs:
+      - targets: ["demo-unreachable:9999"]
+        labels:
+          service: demo-unreachable
+          severity: critical
+    # 演示目标用的是 node-exporter 镜像，会重复暴露 node_* 指标，污染主机资源曲线；
+    # 抓取端直接丢弃，目标本身仍然 up（InstanceDown 演示不受影响）
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: 'node_.*'
+        action: drop
+
+  # 真实慢目标：宿主机上的 slow-probe 每次响应睡 3 秒。
+  # 用来验证"抓取耗时"这类真实告警能否被规则捕获（非伪造数据）。
+  - job_name: slow-probe
+    scrape_interval: 30s
+    scrape_timeout: 10s
+    static_configs:
+      - targets: ["172.18.0.1:18080"]
