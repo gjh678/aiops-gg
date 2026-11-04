@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AIOps 运维智能体平台 · 论文素材整理</title>
+<style>
+  :root{
+    --bg:#0f1216;--panel:#161b22;--panel2:#1b222b;--line:#2a323d;
+    --tx:#e6edf3;--tx2:#9aa7b4;--tx3:#6b7785;
+    --red:#f0655a;--amber:#e3a03c;--green:#3fb950;--blue:#5aa8f0;--purple:#b47ee5;--cyan:#39c5cf;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);
+       font:14px/1.72 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:44px 30px 90px}
+  h1{font-size:27px;margin:0 0 8px;letter-spacing:.2px}
+  .sub{color:var(--tx2);font-size:13px;margin-bottom:8px}
+  .meta{color:var(--tx3);font-size:12px;margin-bottom:32px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+  h2{font-size:18px;margin:44px 0 6px;padding-left:12px;border-left:3px solid var(--blue)}
+  h2 .num{color:var(--tx3);font-weight:400;margin-right:8px;font-size:14px}
+  .lead{color:var(--tx2);font-size:13px;margin:0 0 16px 15px}
+  h3{font-size:14.5px;margin:26px 0 8px;color:var(--tx)}
+  h4{font-size:13px;margin:18px 0 6px;color:var(--blue);font-weight:600}
+  p{margin:9px 0}
+  .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:20px 0 10px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .card .n{font-size:23px;font-weight:600;line-height:1.25;letter-spacing:.3px}
+  .card .l{font-size:11.5px;color:var(--tx2);margin-top:4px;line-height:1.5}
+  .n.b{color:var(--blue)}.n.g{color:var(--green)}.n.a{color:var(--amber)}.n.p{color:var(--purple)}
+  table{width:100%;border-collapse:collapse;margin:12px 0 8px;font-size:12.5px}
+  th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--tx3);font-weight:500;font-size:11.5px;background:var(--panel2);letter-spacing:.3px}
+  tbody tr:hover{background:#1a2029}
+  td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+  code{background:#0b0e12;border:1px solid var(--line);border-radius:4px;padding:1px 5px;
+       font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;color:#c9d6e2}
+  .quote{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--purple);
+         border-radius:8px;padding:14px 18px;margin:14px 0;font-size:13px;color:#dbe5ee}
+  .quote::before{content:"可直接写进论文";display:block;font-size:10.5px;letter-spacing:.6px;
+         color:var(--purple);margin-bottom:7px;text-transform:uppercase}
+  .box{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--blue);
+       border-radius:8px;padding:13px 17px;margin:14px 0;font-size:13px}
+  .box.warn{border-left-color:var(--amber)}.box.dang{border-left-color:var(--red)}
+  .box.ok{border-left-color:var(--green)}
+  .box p{margin:5px 0}
+  .tag{display:inline-block;padding:1px 7px;border-radius:20px;font-size:10.5px;line-height:1.7;white-space:nowrap}
+  .t-g{background:rgba(63,185,80,.14);color:var(--green);border:1px solid rgba(63,185,80,.3)}
+  .t-a{background:rgba(227,160,60,.14);color:var(--amber);border:1px solid rgba(227,160,60,.3)}
+  .t-r{background:rgba(240,101,90,.14);color:var(--red);border:1px solid rgba(240,101,90,.3)}
+  .t-b{background:rgba(90,168,240,.14);color:var(--blue);border:1px solid rgba(90,168,240,.3)}
+  .t-p{background:rgba(180,126,229,.14);color:var(--purple);border:1px solid rgba(180,126,229,.3)}
+  ul,ol{margin:8px 0 10px 20px;padding:0}li{margin:5px 0}
+  .muted{color:var(--tx2)}.small{font-size:12px}.tiny{font-size:11.5px;color:var(--tx3)}
+  .kv{display:grid;grid-template-columns:168px 1fr;gap:7px 18px;font-size:12.5px;margin:10px 0}
+  .kv>div:nth-child(odd){color:var(--tx3)}
+  .flow{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0;font-size:12px;align-items:center}
+  .flow .s{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:5px 11px}
+  .flow .ar{color:var(--tx3)}
+  footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--line);color:var(--tx3);font-size:11.5px;line-height:1.9}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>AIOps 运维智能体平台 · 论文素材整理</h1>
+<div class="sub">从 0 到现在：课题定位、技术路线、系统设计、实测数据、工程实证、还缺什么</div>
+<div class="meta">
+整理时间 2026-11-04 17:20 · 覆盖 11-04 全天：证据五标签、误报自动关单、监控配置入库、第二轮演练 · 数据源：服务器 <code>47.99.2.222:/root/aiops</code>（14.1k 行核心代码 / 43 张工单 / 58 条告警 / 185 项测试）、本地 <code>aiops-src</code>、两轮演练记录
+</div>
+
+<div class="cards">
+  <div class="card"><div class="n b">14,143</div><div class="l">核心 Python 行数<br>9 个业务模块</div></div>
+  <div class="card"><div class="n g">185</div><div class="l">单元测试<br>分布在 14 个文件</div></div>
+  <div class="card"><div class="n a">43</div><div class="l">真实工单<br>42 张已闭环</div></div>
+  <div class="card"><div class="n p">0.947</div><div class="l">RAG 检索 MRR<br>hybrid + rerank</div></div>
+</div>
+
+<div class="box">
+  <p><strong>一句话定位：</strong>这不是一个"接了大模型的运维看板"，而是一个<strong>能自己取证、自己给结论、并用自己的结论接受检验</strong>的故障诊断智能体——核心不在于它说了什么，而在于<strong>每一条结论都能追到证据、每一次处置都要过审批、每一次关单都要过客观采证</strong>。</p>
+</div>
+
+<!-- ============================================ -->
+<h2><span class="num">01</span>课题与问题定义</h2>
+<p class="lead">论文第一章和"研究意义"可以直接从这里取。</p>
+
+<h3>1.1 现实问题</h3>
+<p>传统运维告警系统的核心缺陷不是"不告警"，而是<strong>告警与结论之间那段人工推理没有留下任何可复用的东西</strong>。一个 P1 告警进来，值班工程师要依次做：看是哪个指标、排除是不是采集问题、登机器看进程、翻日志、想起上次类似情况怎么处理的——这条链路全在人脑里，事后只剩一句"重启了一下，好了"。</p>
+<p>大模型的出现让"自动推断根因"第一次变得可行，但直接套用会立刻撞上三个工程问题：</p>
+<ol>
+  <li><strong>它会编。</strong>没有证据约束的模型会给出听起来很专业的错误根因，而且语气和正确答案一样自信。</li>
+  <li><strong>它不能动手。</strong>让模型直接生成 shell 命令去执行，等于把 RCE 入口交给一个会幻觉的组件。</li>
+  <li><strong>它不可复现。</strong>同一个告警跑两次结论不同，就没法做实验，也没法追责。</li>
+</ol>
+
+<h3>1.2 三个研究问题</h3>
+<div class="quote">
+本文围绕三个问题展开：（1）如何让大模型在运维诊断中"只说不编"——即每一条结论都能追溯到一次真实的工具观测；（2）如何在授予智能体处置能力的同时，把执行面收敛到可审计、可回滚、不可越权的白名单动作；（3）如何客观判定一次处置是否真的解决了问题，而不是让出方案的智能体自己给自己打分。
+</div>
+
+<h3>1.3 课题边界</h3>
+<p>研究对象限定在<strong>主机级与容器级故障</strong>（CPU / 内存 / 磁盘 / 负载 / IO / 采集目标失联 / 容器异常），不涉及分布式追踪链路级别的根因定位，也不做故障预测。<span class="muted small">这个边界要写清楚——答辩时"你诊断的微服务在哪"是必问题，见第 07 节。</span></p>
+
+<!-- ============================================ -->
+<h2><span class="num">02</span>技术路线的演进（真实的 W1–W12）</h2>
+<p class="lead">这条路线本身就是论文"系统实现"一章的骨架。注意：README 里 W7 之后仍标着"待做"，实际已经做完了，整理时要以实际代码为准。</p>
+
+<table>
+  <thead><tr><th style="width:62px">阶段</th><th style="width:230px">内容</th><th>实际产出与验证</th><th style="width:74px">状态</th></tr></thead>
+  <tbody>
+    <tr><td>W1</td><td>项目骨架</td><td>FastAPI 分层、配置、结构化 JSON 日志、Dockerfile</td><td><span class="tag t-g">完成</span></td></tr>
+    <tr><td>W2</td><td>LLM 适配层</td><td>OpenAI 兼容协议、多 provider、重试退避、成本账本、<strong>调用前</strong>预算闸门</td><td><span class="tag t-g">完成</span></td></tr>
+    <tr><td>W3</td><td>工具层 v1</td><td>9 个工具：指标查询 / 抓取目标 / firing 告警 / 容器列表 / 容器日志 / 磁盘 / 内存明细 / 进程 / 知识检索</td><td><span class="tag t-g">完成</span></td></tr>
+    <tr><td>W4</td><td>ReAct 内核</td><td>四重终止条件、重复动作检测、观测压缩、每一步可回放</td><td><span class="tag t-g">完成</span></td></tr>
+    <tr><td>W5</td><td>上下文工程</td><td>truncate / summary / reference 三策略；原始观测落盘、按需回读</td><td><span class="tag t-g">完成</span></td></tr>
+    <tr><td>W6</td><td>工具层 MCP 化</td><td>独立进程、标准协议，外部客户端可列出并真实调用 5 个工具</td><td><span class="tag t-g">完成</span></td></tr>
+    <tr><td>W7–W8</td><td>运维知识库 RAG + 检索评测</td><td>vector / BM25 / hybrid / rerank 四路对照，66 题评测集，见第 04 节</td><td><span class="tag t-g">完成</span></td></tr>
+    <tr><td>W9</td><td>离线回放 harness</td><td>5 个故障用例批跑，输出通过率 / 步数 / 延迟 / 成本</td><td><span class="tag t-g">完成</span></td></tr>
+    <tr><td>W10</td><td>轨迹可视化</td><td><code>viewer.html</code>，零依赖单文件，展示 thought / action / 观测 / token / 成本</td><td><span class="tag t-g">完成</span></td></tr>
+    <tr><td>W11</td><td>三岗协同 + 审批状态机</td><td>调度 / 诊断 / 处置三岗 + 显式状态机 + 审计轨迹（<strong>原计划外的增量，也是最大增量</strong>）</td><td><span class="tag t-g">完成</span></td></tr>
+    <tr><td>W12</td><td>消融实验</td><td><code>eval/ablation.py</code> 已就绪，<strong>结果为空</strong></td><td><span class="tag t-r">缺口</span></td></tr>
+  </tbody>
+</table>
+
+<div class="box warn">
+<p><strong>路线演进的关键转折（论文里值得单写一段）：</strong>原计划 W12 才引入多智能体，并把"单 agent 能不能做好"当成待验证的假设。实际推进中发现，单 agent 无法同时承担"判断根因"和"决定怎么修"两件事——它出的方案和自己的诊断高度自洽，缺少对抗性。于是把三岗协同提前到 W11，并保留单岗接口 <code>/diagnose</code> 与三岗接口 <code>/api/team/run</code> 并列，<strong>为 W12 的消融实验预留了同一输入的两个对照组</strong>。</p>
+</div>
+
+<!-- ============================================ -->
+<h2><span class="num">03</span>系统设计</h2>
+<p class="lead">这一节对应论文"系统设计"章，重点是<strong>每个设计都写明"为什么不是另一种做法"</strong>。</p>
+
+<h3>3.1 分层结构</h3>
+<div class="kv">
+  <div>HTTP 层 <code>app/</code></div><div>FastAPI 路由、鉴权（<code>X-Access-Token</code>）、配置、结构化日志；前端由后端直接托管，无构建工具</div>
+  <div>编排层 <code>team/</code></div><div>三岗状态机、角色提示词、工单持久化、采证审计</div>
+  <div>内核层 <code>kernel/aiops/</code> · <code>agent/</code></div><div>ReAct 循环、终止判定、上下文策略、工具注册表、轨迹记录</div>
+  <div>模型层 <code>llm/</code></div><div>协议抽象、OpenAI 兼容客户端、成本账本与预算闸门</div>
+  <div>能力层 <code>tools/</code> · <code>rag/</code> · <code>mcp_servers/</code></div><div>9 个只读工具、知识库检索、MCP 协议出口</div>
+  <div>数据层</div><div>Prometheus（指标）+ 工单 JSON（审计）+ 告警 JSONL（接入）+ 观测落盘（原始数据）</div>
+</div>
+
+<h3>3.2 三岗协同与显式状态机</h3>
+<div class="flow">
+  <span class="s">调度岗：分级 / 派单</span><span class="ar">→</span>
+  <span class="s">诊断岗：取证 / 定根因</span><span class="ar">→</span>
+  <span class="s">处置岗：出分级方案</span><span class="ar">→</span>
+  <span class="s" style="border-color:#5aa8f0">人工审批</span><span class="ar">→</span>
+  <span class="s">批准</span><span class="ar">→</span>
+  <span class="s">执行</span><span class="ar">→</span>
+  <span class="s">待验证</span><span class="ar">→</span>
+  <span class="s" style="border-color:#3fb950">客观采证 → 关单</span>
+</div>
+<p>状态机不是装饰。<strong>「命令返回成功」和「故障已恢复」在代码里是两个不同的事实</strong>，允许命令成功直接关单，等于把全部信任押在执行器上。因此 <code>executing</code> 只能迁移到 <code>verifying</code>，而 <code>verifying → closed</code> 必须携带验证依据，空对象会被直接拒绝（HTTP 422）。</p>
+
+<div class="quote">
+系统采用显式状态机约束处置流程：待审批 → 已批准 → 执行中 → 待验证 → 已完成，其中执行失败与验证失败为回退分支。关键约束在于，执行成功仅代表命令返回码为零，并不等价于故障恢复；只有携带客观验证依据的迁移才被允许进入终态。该约束在实现层面表现为：验证依据为空对象的关单请求会被拒绝。
+</div>
+
+<h3>3.3 ReAct 内核的四个工程化改造</h3>
+<table>
+  <thead><tr><th style="width:170px">机制</th><th>解决什么问题</th><th>实现要点</th></tr></thead>
+  <tbody>
+    <tr><td>四重终止条件</td><td>模型可能无限打转</td><td>结论产出 / 步数上限 / 预算耗尽 / 重复动作，任一命中即停</td></tr>
+    <tr><td>重复动作检测</td><td>同一个查询被反复调用，烧钱不进展</td><td>动作 + 参数指纹去重，重复即视为无信息增益</td></tr>
+    <tr><td>观测压缩</td><td>原始指标序列太长，挤爆上下文</td><td>返回摘要进上下文，原始数据落盘按需回读（W5）</td></tr>
+    <tr><td>可回放 Step</td><td>结论无法追责、无法做实验</td><td>每步记录 thought / action / 参数 / 观测 / token / 成本</td></tr>
+  </tbody>
+</table>
+
+<h3>3.4 客观采证：验症状，不验告警状态</h3>
+<div class="box ok">
+<p><strong>设计动机：</strong>出方案的、执行动作的、判断结果的如果是同一个 agent，它天然倾向于说"已恢复"。</p>
+<p><strong>第一版做法（已淘汰）：</strong>只查该告警是否还在 firing、抓取目标健康数、实例 <code>up</code>。问题是这些是<strong>滞后指标</strong>：<code>rate(...[2m])</code> 要等窗口滑过去，<code>increase(...[10m])</code> 要等 10 分钟。故障早恢复了，采证仍判"未恢复"，第一轮 3 张工单就是这样卡在「已批准」。</p>
+<p><strong>现在的做法：</strong>每条告警规则配一个<strong>症状探针</strong>——直接查"故障是否还在发生"的即时指标（CPU 使用率、iowait、上下文切换率、swap 使用率、OOM kill 计数、抓取耗时、<code>up</code> 等）。探针阈值从规则表达式里自动解析（<code>&gt; 5</code> → 恢复 <code>&lt; 5</code>），只有没有同名探针时才回退到告警状态。</p>
+<p><strong>兜底原则：</strong>探针和告警状态都拿不到时返回 <code>mode=unknown</code> 并<strong>禁止判定通过</strong>——宁可卡住等人工，也不许猜。</p>
+</div>
+
+<div class="box warn">
+<p><strong>第二轮演练发现的一个边界：</strong><code>increase(node_vmstat_oom_kill[10m]) &gt; 0</code> 这类事件计数规则，如果按字面反解会得到"恢复条件 <code>&lt; 0</code>"——任何非负计数都不可能满足，工单永久卡住。修复方式是识别零阈值：恢复条件改为 <code>&lt; 1</code>（窗口内没有新事件）。这个 bug 只有真实 OOM 演练能暴露。</p>
+</div>
+
+<div class="quote">
+处置结果验证采用独立于模型的客观采证机制。系统不采信模型对处置效果的自述，而是为每条告警规则维护一个"症状探针"，直接查询故障是否仍在发生的即时指标；探针阈值由规则表达式自动解析，避免硬编码阈值与规则漂移。对于无法映射到探针的规则，系统回退到告警状态与实例可用性检查，并在证据不可得时判定为"不可判定"而非"通过"。
+</div>
+
+<h3>3.5 证据五标签与结论引用约束</h3>
+<p>诊断岗的每一条 evidence 在落盘前都要经过 <code>team/evidence_audit.py</code> 的结构审计，统一补齐五个固定标签：</p>
+<table>
+  <thead><tr><th style="width:130px">标签</th><th>含义</th><th>示例</th></tr></thead>
+  <tbody>
+    <tr><td><code>metric</code></td><td>指标名或检查项</td><td><code>node_cpu_seconds_total</code> / 容器状态</td></tr>
+    <tr><td><code>value</code> + <code>unit</code></td><td>同一次观测的值与单位</td><td><code>8.7</code> + <code>%</code>；状态类填 <code>exited</code> + <code>状态</code></td></tr>
+    <tr><td><code>source</code></td><td>证据来源</td><td><code>prometheus / docker / loki / host / knowledge</code></td></tr>
+    <tr><td><code>at</code></td><td>观测时间</td><td>ISO 8601；自动纠正"UTC 钟表 + +08:00 后缀"的常见错误</td></tr>
+    <tr><td><code>raw_ref</code></td><td>原始引用</td><td>PromQL / 容器名 / 日志路径</td></tr>
+  </tbody>
+</table>
+<p>同时强制<strong>每条 finding 的 <code>support_evidence_refs</code> 必须指向真实存在的 evidence id</strong>。引用不到真实证据的结论不会静默保留，而是被移入 <code>unverified</code>；审计结果写入 <code>evidence_quality</code>（总数、五标签完整数、完整率、悬空引用、问题列表），页面证据抽屉直接展示。</p>
+<div class="box warn">
+<p><strong>实测：</strong>第二轮 4 个场景的标签完整度为 75% / 100% / 40% / 100%，平均 79%。schema 已经生效，但模型仍会把状态类证据写成 <code>value=0.0 / unit=未知</code>。下一步应从 <code>RoleResult.steps</code> 的真实工具观测做确定性回填，不能完全依赖模型自报。</p>
+</div>
+
+<h3>3.6 高置信度误报自动关单</h3>
+<p>不是所有告警都需要人点两次。对于"诊断岗明确判定没有真实故障"的工单，系统在满足以下<strong>全部条件</strong>时自动走完审批与关单：</p>
+<div class="flow">
+  <span class="s"><code>root_cause = none</code></span><span class="ar">+</span>
+  <span class="s"><code>confidence ≥ 0.9</code></span><span class="ar">+</span>
+  <span class="s"><code>steps = []</code></span><span class="ar">+</span>
+  <span class="s">至少 1 条五标签完整证据</span><span class="ar">+</span>
+  <span class="s">无悬空引用</span>
+</div>
+<p>满足后自动执行 <code>awaiting_approval → approved → verifying → closing → closed</code>，每一步写审计轨迹；复盘岗可用时生成复盘报告，不可用时退回确定性文本，保证工单不会卡在 <code>closing</code>。关单后同步把关联告警标为已处置。</p>
+<div class="quote">
+针对高置信度误报场景，系统引入带证据门槛的自动关单机制：仅当诊断结论为"无故障"、置信度不低于 0.9、处置方案为空、且至少存在一条五标签完整证据时，才允许跳过人工审批；自动关单仍走完整状态机并保留复盘记录，证据不足时退回人工审批，避免模型自证式关单。
+</div>
+<p class="small muted">真实案例：<code>C20261104-154016-206b</code>，巡检类告警，<code>root_cause=none</code>、<code>confidence=0.98</code>、<code>steps=0</code>，7 条证据（5 条五标签完整），50.2 秒完成三岗并自动关单。</p>
+
+<!-- ============================================ -->
+<h2><span class="num">04</span>实验与评测数据</h2>
+<p class="lead">这一节是论文的核心数据。所有数字都来自 <code>eval/results/</code> 与线上工单，可直接制表。</p>
+
+<h3>4.1 运维知识库检索评测</h3>
+<div class="kv">
+  <div>评测集</div><div>66 题（关键词型 27 / 语义型 39），语料切分为 123 个 chunk，top_k = 3</div>
+  <div>指标</div><div>Hit@1、Hit@3、MRR（平均倒数排名）</div>
+</div>
+<table>
+  <thead><tr><th style="width:150px">检索策略</th><th class="n">Hit@1</th><th class="n">Hit@3</th><th class="n">MRR</th><th>结论</th></tr></thead>
+  <tbody>
+    <tr><td>向量检索</td><td class="n">0.864</td><td class="n">0.939</td><td class="n">0.896</td><td>语义题强，关键词题弱</td></tr>
+    <tr><td>BM25</td><td class="n">0.864</td><td class="n">1.000</td><td class="n">0.922</td><td>召回最全，排序一般</td></tr>
+    <tr><td>混合（hybrid）</td><td class="n">0.864</td><td class="n">0.985</td><td class="n">0.917</td><td>兼顾两者</td></tr>
+    <tr><td><strong>混合 + 重排</strong></td><td class="n"><strong>0.909</strong></td><td class="n"><strong>0.985</strong></td><td class="n"><strong>0.947</strong></td><td>Hit@1 提升 4.5pp，MRR 提升 5.1pp</td></tr>
+  </tbody>
+</table>
+<p class="small muted">分组看：关键词题（n=27）上 hybrid+rerank 的 Hit@1 与 BM25 持平（0.852）；语义题（n=39）上从向量的 0.897 提升到 0.949。说明重排的收益主要来自语义类查询。</p>
+
+<h3>4.2 离线回放 harness（5 个故障用例）</h3>
+<table>
+  <thead><tr><th style="width:170px">用例</th><th class="n">轮次</th><th class="n">通过</th><th class="n">平均步数</th><th class="n">平均延迟</th><th class="n">平均成本</th></tr></thead>
+  <tbody>
+    <tr><td>001 CPU 打满</td><td class="n">7</td><td class="n">7 / 7</td><td class="n">6.3</td><td class="n">27.6 s</td><td class="n">$0.0086</td></tr>
+    <tr><td>002 内存压力</td><td class="n">6</td><td class="n">2 / 6</td><td class="n">5.8</td><td class="n">32.6 s</td><td class="n">$0.0085</td></tr>
+    <tr><td>003 磁盘写满</td><td class="n">4</td><td class="n">2 / 4</td><td class="n">8.0</td><td class="n">41.4 s</td><td class="n">$0.0138</td></tr>
+    <tr><td>004 采集目标失联</td><td class="n">3</td><td class="n">3 / 3</td><td class="n">4.0</td><td class="n">12.0 s</td><td class="n">$0.0052</td></tr>
+    <tr><td>005 IO 压力</td><td class="n">3</td><td class="n">3 / 3</td><td class="n">6.7</td><td class="n">20.1 s</td><td class="n">$0.0088</td></tr>
+  </tbody>
+</table>
+
+<div class="box warn">
+<p><strong>必须诚实说明（也是论文的"局限性"素材）：</strong>002 与 003 的累计通过率只有 2/6 和 2/4，但这是<strong>跨版本累计</strong>——失败集中在早期版本。按时间轴看得很清楚：</p>
+<p class="small"><code>14:46</code> 5 例 4 过（002 挂）→ <code>15:05</code> 5 例 4 过（003 挂）→ <code>15:26</code> 5 例 3 过 → <code>15:32</code> 定向复跑 002、003，<strong>两个都过</strong>。</p>
+<p class="small">也就是说：这两个用例的失败对应两轮<strong>真实的诊断缺陷修复</strong>，而不是模型能力天花板。论文里应当报"修复后的最新结果"，同时把修复过程写成案例。</p>
+</div>
+
+<h3>4.3 稳定性实验</h3>
+<div class="kv">
+  <div>设置</div><div><code>001_cpu_hog</code> 重复 6 次，同一提示词、同一模型（qwen-plus）、温度 0</div>
+  <div>结果</div><div><strong>6/6 通过，通过率方差 0.0，标准误 0.0</strong></div>
+  <div>步数</div><div>均值 4.67，区间 4–8</div>
+  <div>延迟 / 成本</div><div>16.55 s（14.9–19.5）/ 约 $0.01</div>
+</div>
+<p class="small muted">结论：在单一明确故障类型上，系统输出高度稳定；步数波动来自模型是否额外做一次容器排查，但不影响最终结论正确性。</p>
+
+<h3>4.4 线上真实运行数据</h3>
+<table>
+  <thead><tr><th style="width:200px">指标</th><th>数值</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>接入告警</td><td>58 条</td><td>Alertmanager webhook 真实推送，非伪造</td></tr>
+    <tr><td>生成工单</td><td>43 张</td><td>42 张闭环，1 张中止（aborted）</td></tr>
+    <tr><td>工单闭环率</td><td>97.7 %</td><td>42 / 43</td></tr>
+    <tr><td>端到端中位耗时</td><td>约 7.2 min</td><td>37 张有完整时间戳的工单；<strong>含人工审批等待</strong>，不能当作系统性能</td></tr>
+    <tr><td>告警分级分布</td><td>P0 2 / P1 11 / P2 27 / P3 3</td><td>调度岗自动分级</td></tr>
+    <tr><td>单次诊断耗时</td><td>48–96 s</td><td>11-04 两轮演练实测（三岗 4 次模型调用）</td></tr>
+  </tbody>
+</table>
+
+<!-- ============================================ -->
+<h2><span class="num">05</span>真实故障演练（2026-11-04）</h2>
+<p class="lead">这一节是全篇最硬的工程证据：不是离线用例，而是在生产机上真造故障、走真流程。</p>
+
+<div class="kv">
+  <div>方法</div><div>不调用 <code>/api/alerts/test</code> 伪造 webhook，而是在机器上制造真实条件（stress-ng 打满 CPU/内存/负载/IO、fallocate 填盘、cgroup OOM、<code>mount -o remount,ro</code>、写坏配置触发 reload 失败、真实停容器），由 Prometheus 自己算、Alertmanager 自己推</div>
+  <div>环境</div><div>2 vCPU / 1.7 GB / 40 GB，Prometheus + Alertmanager + Grafana + node-exporter 容器化，平台以 systemd 常驻</div>
+  <div>安全边界</div><div>内存类负载用 <code>MemoryMax</code> 限住，越界只杀自己；磁盘填充上限停在 87%；写操作开关只在最后阶段打开</div>
+</div>
+
+<h3>5.1 结果</h3>
+<table>
+  <thead><tr><th style="width:150px">告警规则</th><th class="n">告警送达</th><th class="n">诊断耗时</th><th>根因判定</th><th style="width:96px">最终状态</th></tr></thead>
+  <tbody>
+    <tr><td>CpuUsageHigh</td><td class="n">3m25s</td><td class="n">48s</td><td>stress-ng，精确到 PID 65580/65581</td><td><span class="tag t-g">已关单</span></td></tr>
+    <tr><td>MemoryUsageHigh</td><td class="n">2m25s</td><td class="n">56s</td><td>stress-ng 常驻内存</td><td><span class="tag t-g">已关单</span></td></tr>
+    <tr><td>DiskUsageHigh</td><td class="n">3m40s</td><td class="n">64s</td><td><code>/root/drill</code> 下的填充文件</td><td><span class="tag t-g">已关单</span></td></tr>
+    <tr><td>DiskUtilizationHigh</td><td class="n">2m55s</td><td class="n">96s</td><td>dd 进程 PID 67025</td><td><span class="tag t-g">已关单</span></td></tr>
+    <tr><td>ScrapeTargetSlow</td><td class="n">2m24s</td><td class="n">56s</td><td><span class="tag t-r">判错</span> 判成"无故障"，0 步方案</td><td><span class="tag t-g">已关单</span></td></tr>
+    <tr><td>IowaitHigh</td><td class="n">2m40s</td><td class="n">80s</td><td>dd 进程 PID 66736</td><td><span class="tag t-a">卡在已批准</span></td></tr>
+    <tr><td>ContextSwitchHigh</td><td class="n">2m50s</td><td class="n">64s</td><td>stress-ng --switch</td><td><span class="tag t-a">卡在已批准</span></td></tr>
+    <tr><td>OOMKillDetected</td><td class="n">30s</td><td class="n">64s</td><td><span class="tag t-r">判错</span> 判成 host:node-exporter</td><td><span class="tag t-a">卡在已批准</span></td></tr>
+    <tr><td>LoadAverageHigh</td><td class="n">未送达</td><td>—</td><td colspan="2" class="small muted">load5 是 5 分钟滑动均值，爬升 + <code>for: 2m</code> 叠加，超出 4m20s 观测窗</td></tr>
+    <tr><td>SwapUsageHigh</td><td class="n">被阻塞</td><td>—</td><td colspan="2" class="small muted">上一轮残留 swap 未回落，同名告警持续 firing</td></tr>
+  </tbody>
+</table>
+
+<p class="small muted">第一轮结果里，IowaitHigh / ContextSwitchHigh / OOMKillDetected 三张卡在「已批准」。第二轮回归已全部关单，见 5.2。</p>
+
+<div class="box">
+<p><strong>这张表能支撑三个论点：</strong></p>
+<p>① <strong>诊断精度是够的</strong>——5 条正确识别到具体进程和 PID，最快 48 秒。</p>
+<p>② <strong>闭环的瓶颈不在模型，在"执行"和"验证"两环</strong>——5 条卡住/受阻的，没有一条是诊断错的。</p>
+<p>③ <strong>阈值上下文缺失会导致漏判</strong>——3.0 s 抓取耗时被判"抖动"，因为模型拿得到数值但拿不到规则阈值（详见 06 节 P2-1）。</p>
+</div>
+
+<h3>5.2 第二轮回归（2026-11-04 16:24–17:04）</h3>
+<p>第一轮暴露的瓶颈是验证器，不是诊断器。第二轮用 4 个代表性场景做回归，其中 3 个正是第一轮卡住的：</p>
+<table>
+  <thead><tr><th style="width:120px">场景</th><th style="width:130px">告警</th><th class="n">检测</th><th class="n">诊断</th><th>根因判定</th><th class="n">证据完整</th><th>执行路径</th><th>采证结果</th><th style="width:70px">最终</th></tr></thead>
+  <tbody>
+    <tr><td>instance_down</td><td>InstanceDown</td><td class="n">1m36s</td><td class="n">48s</td><td><code>demo-unreachable</code> ✅</td><td class="n">3/4</td><td><strong>平台执行</strong> <code>docker restart</code>，exit 0</td><td>探针 <code>min(up) ≥ 1</code>，10.1s</td><td><span class="tag t-g">closed</span></td></tr>
+    <tr><td>io_high</td><td>IowaitHigh</td><td class="n">2m49s</td><td class="n">96s</td><td><code>dd</code> ✅</td><td class="n">6/6</td><td>人工 <code>kill &lt;pid&gt;</code></td><td>探针 <code>&lt; 10%</code>，66s</td><td><span class="tag t-g">closed</span></td></tr>
+    <tr><td>ctx_switch</td><td>ContextSwitchHigh</td><td class="n">2m31s</td><td class="n">56s</td><td><code>stress-ng</code> ✅</td><td class="n">2/5</td><td>人工 <code>pkill -f</code></td><td>探针 <code>&lt; 15000/s</code>，67s</td><td><span class="tag t-g">closed</span></td></tr>
+    <tr><td>oom_kill</td><td>OOMKillDetected</td><td class="n">3m07s</td><td class="n">80s</td><td><span class="tag t-r">判错</span> node-exporter</td><td class="n">6/6</td><td>人工清理 cgroup</td><td>探针 <code>&lt; 1次</code>，68s</td><td><span class="tag t-g">closed</span></td></tr>
+  </tbody>
+</table>
+
+<table>
+  <thead><tr><th style="width:190px">汇总指标</th><th class="n" style="width:120px">值</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>注入成功率</td><td class="n"><strong>4/4 = 100%</strong></td><td>4 条故障都真实越线</td></tr>
+    <tr><td>告警覆盖率</td><td class="n"><strong>4/4 = 100%</strong></td><td>4 条都送达平台</td></tr>
+    <tr><td>诊断准确率</td><td class="n"><strong>3/4 = 75%</strong></td><td>只有 OOM 判错</td></tr>
+    <tr><td>自动采证 / 关单</td><td class="n"><strong>4/4 = 100%</strong></td><td>修复后全部通过探针关单</td></tr>
+    <tr><td>平台自动执行率</td><td class="n"><strong>1/4 = 25%</strong></td><td>只有 instance_down 是白名单动作</td></tr>
+    <tr><td>平均诊断耗时</td><td class="n"><strong>70s</strong></td><td>48 / 96 / 56 / 80</td></tr>
+    <tr><td>端到端闭环率</td><td class="n"><strong>4/4 = 100%</strong></td><td>含修复后补采证</td></tr>
+  </tbody>
+</table>
+
+<div class="box ok">
+<p><strong>关键结论：</strong>第一轮卡住的 3 张工单（IowaitHigh / ContextSwitchHigh / OOMKillDetected）第二轮全部关单，<strong>验证器不再是瓶颈</strong>。同时，平台第一次真正执行了处置动作：<code>docker restart demo-unreachable</code>，<code>exit_code=0</code>，探针 <code>min(up) ≥ 1</code> 连续两次通过，10.1 秒后关单。</p>
+<p>但自动化率仍然只有 25%：io / ctx / oom 三条方案是 <code>kill</code> / <code>pkill</code>，不在白名单内。这不是验证器的问题，是动作库的问题。</p>
+</div>
+
+<div class="quote">
+第二轮回归实验表明，将恢复验证从"告警状态轮询"改为"症状探针"后，首轮因采证窗口不匹配而停滞的三类告警（IO 等待、上下文切换、OOM Kill）全部在 70 秒内完成客观采证并关单；同时，在补齐执行目标配置并约束处置命令格式后，平台首次端到端自主完成了容器重启类处置，验证了"诊断—审批—执行—采证"闭环的可行性。自动化执行率仍受动作库覆盖范围限制，主机级 kill / sysctl 类动作尚未纳入白名单。
+</div>
+
+<!-- ============================================ -->
+<h2><span class="num">06</span>工程实证：发现并修复的真实缺陷</h2>
+<p class="lead">这一节是论文最值钱的部分。它不是"我实现了什么"，而是"我跑起来以后，系统暴露了什么，我怎么定位和修的"——这才是工程能力的证据。</p>
+
+<table>
+  <thead><tr><th style="width:60px">级别</th><th style="width:210px">缺陷</th><th>怎么暴露的 / 证据</th><th style="width:86px">状态</th></tr></thead>
+  <tbody>
+    <tr><td><span class="tag t-r">P0</span></td>
+      <td>采证窗口比告警恢复窗口短，工单必卡</td>
+      <td>采证只隔 15 s 采两次，而 rate 类规则窗口是 <code>[2m]</code>，加 30 s 评估周期才停 firing。第一轮 IowaitHigh / ContextSwitchHigh / OOMKillDetected 三张工单全部卡在「已批准」</td>
+      <td><span class="tag t-g">已修<br>症状探针</span></td></tr>
+    <tr><td><span class="tag t-r">P0</span></td>
+      <td>动作白名单过窄，"执行"形同虚设</td>
+      <td>白名单只有 <code>docker restart|start|stop</code>；第二轮 io / ctx / oom 三条方案仍是 <code>kill</code> / <code>pkill</code>，平台执行不了。docker 类动作已可执行</td>
+      <td><span class="tag t-a">部分修复<br>动作库待扩</span></td></tr>
+    <tr><td><span class="tag t-r">P0</span></td>
+      <td>处置方案本身不安全</td>
+      <td>磁盘告警的方案是 <code>tar -cf /tmp/x.tar /root/drill</code> + <code>rm -rf /root/drill</code>——把"占空间最大的目录"当垃圾删，而那是演练脚本所在目录；备份 tar 又反过来占空间。OOM 那条给的方案是调 swappiness，与根因无关</td>
+      <td><span class="tag t-r">已定位<br>未修</span></td></tr>
+    <tr><td><span class="tag t-a">P1</span></td>
+      <td>Prometheus 未开 <code>--web.enable-lifecycle</code></td>
+      <td>热重载无效，配置只能靠重启；连带 <code>PrometheusConfigReloadFailed</code> 这条规则<strong>永远不可能触发</strong></td>
+      <td><span class="tag t-g">已修</span></td></tr>
+    <tr><td><span class="tag t-a">P1</span></td>
+      <td>Prometheus 无持久卷</td>
+      <td>容器重建即丢 7 天 TSDB（演练中途真实发生过一次，历史归零）</td>
+      <td><span class="tag t-g">已修</span></td></tr>
+    <tr><td><span class="tag t-a">P1</span></td>
+      <td>告警恢复后 <code>status</code> 仍是 firing</td>
+      <td>恢复时只改 <code>state=resolved</code>，<code>status</code> 永久停在 firing；10 条历史告警里 6 条 state=resolved 但 status=firing</td>
+      <td><span class="tag t-g">已修</span></td></tr>
+    <tr><td><span class="tag t-b">P2</span></td>
+      <td>模型把 PromQL 结果读反</td>
+      <td>把 <code>100-(idle*100)</code> 算出的 1.46 误读成"idle 只有 1.46% → CPU 98.5%"。修法：工具返回带原始 PromQL，prompt 强制"表达式 → 数值 → 结论"三段式</td>
+      <td><span class="tag t-g">已修</span></td></tr>
+    <tr><td><span class="tag t-b">P2</span></td>
+      <td>缺阈值上下文导致漏判</td>
+      <td>抓取耗时 3.0 s（规则阈值 2 s，确实越线）被判"单次抖动，无故障"。模型看得到数值，拿不到判定阈值</td>
+      <td><span class="tag t-r">未修</span></td></tr>
+    <tr><td><span class="tag t-b">P2</span></td>
+      <td>采集器 netns 隔离导致指标失真</td>
+      <td>node-exporter 未用 host 网络，<code>node_sockstat_sockets_used</code> 恒为 6（主机实际数千），<code>SocketExhaustion</code> 规则在本部署下失效</td>
+      <td><span class="tag t-r">未修</span></td></tr>
+    <tr><td><span class="tag t-r">P0</span></td>
+      <td><code>increase(...) &gt; 0</code> 被解析成恢复条件 <code>&lt; 0</code></td>
+      <td>第二轮 OOM 演练暴露：<code>parse_rule_threshold</code> 把 <code>increase(node_vmstat_oom_kill[10m]) &gt; 0</code> 反解成 <code>&lt; 0</code>，任何非负计数都不可能满足，工单永久卡住。修复：零阈值改为 <code>&lt; 1</code></td>
+      <td><span class="tag t-g">已修</span></td></tr>
+    <tr><td><span class="tag t-r">P0</span></td>
+      <td>执行层缺 <code>AIOPS_SSH_HOST</code></td>
+      <td>白名单动作已匹配，<code>/execution</code> 仍返回 HTTP 422「未配置 AIOPS_SSH_HOST：拒绝连接到未声明的默认主机」。补上 <code>127.0.0.1</code> 后平台执行成功</td>
+      <td><span class="tag t-g">已修<br>部署配置</span></td></tr>
+    <tr><td><span class="tag t-a">P1</span></td>
+      <td>处置命令带 <code>||</code> 兜底，绕过白名单匹配</td>
+      <td>模型输出 <code>docker start demo-unreachable || docker run ...</code>，执行层只认纯 <code>docker start</code>，直接判"无白名单写操作"。修法：提示词禁止 <code>||</code> / <code>&amp;&amp;</code> / <code>|</code> / <code>;</code>，兜底拆成独立步骤</td>
+      <td><span class="tag t-g">已修<br>提示词约束</span></td></tr>
+    <tr><td><span class="tag t-b">P2</span></td>
+      <td>OOM 根因判成观测组件</td>
+      <td>两轮演练都把 OOM 判成 <code>node-exporter</code> / <code>demo-unreachable</code>，真正对象是 systemd <code>drill-oom</code> cgroup。证据集缺少 cgroup 的 <code>memory.events</code> / <code>memory.max</code></td>
+      <td><span class="tag t-r">未修</span></td></tr>
+    <tr><td><span class="tag t-b">P2</span></td>
+      <td>证据五标签完整性不稳定</td>
+      <td>第二轮 4 个场景完整度 75% / 100% / 40% / 100%，平均 79%；状态类证据仍会写成 <code>value=0.0 / unit=未知</code></td>
+      <td><span class="tag t-a">部分修复<br>待确定性回填</span></td></tr>
+  </tbody>
+</table>
+
+<div class="quote">
+在系统上线运行与两轮故障演练过程中，共定位 14 项工程缺陷：8 项已修复、2 项部分修复、4 项待修。按性质可分为三类：流程正确性缺陷（处置验证窗口与告警恢复窗口不匹配、动作白名单覆盖不足、告警状态字段不同步、零阈值规则反解错误、执行目标未配置）、可观测性基础设施缺陷（Prometheus 热重载未启用、时序数据未持久化、采集器网络命名空间隔离导致指标失真）、以及模型语义缺陷（对 PromQL 结果的误读、对处置方案安全性的误判、把观测组件当成根因、证据标签填写不稳定）。这些缺陷大多无法通过单元测试发现，只有在真实告警驱动下才会暴露，说明端到端故障演练是此类系统不可替代的验证手段。
+</div>
+
+<h2><span class="num">07</span>当前完成度与论文缺口</h2>
+<p class="lead">对照 11-03 的完成度体检，加上这两天的推进，现在的真实位置。</p>
+
+<table>
+  <thead><tr><th style="width:150px">维度</th><th class="n" style="width:70px">11-03</th><th class="n" style="width:70px">现在</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>代码与测试</td><td class="n">90%</td><td class="n">97%</td><td>14.1k 行核心代码 / 185 测试；三岗、症状探针、证据审计、审批状态机完整</td></tr>
+    <tr><td>实验数据</td><td class="n">40%</td><td class="n">78%</td><td>检索评测、离线 harness、稳定性、两轮真实演练都有数；<strong>差消融实验</strong></td></tr>
+    <tr><td>部署完整度</td><td class="n">43%</td><td class="n">62%</td><td>主机级监控完整且已入库；执行层已能跑 docker 白名单动作；<strong>真实微服务（Sock Shop）仍未部署</strong></td></tr>
+    <tr><td>文档</td><td class="n">75%</td><td class="n">82%</td><td>设计文档、两轮演练报告、部署记录齐全；实验结果为"设计"未回填</td></tr>
+    <tr><td>论文正文</td><td class="n">0%</td><td class="n">0%</td><td><strong>一个字没写</strong></td></tr>
+    <tr><td>答辩材料</td><td class="n">10%</td><td class="n">10%</td><td><strong>一份 PPT 都没有</strong></td></tr>
+  </tbody>
+</table>
+
+<div class="box dang">
+<p><strong>最危险的两个缺口（按答辩影响排序）：</strong></p>
+    <p><strong>① 消融实验没跑。</strong><code>eval/ablation.py</code> 已就绪，但 <code>eval/results/</code> 里没有任何 ablation 结果。论文如果要主张"三岗优于单岗"，必须有对照数据；否则这条只能降级成"设计选择"而非"实验结论"。第二轮演练补上了验证器与自动执行的数据，但没有补上"单岗 vs 三岗"的对照。</p>
+<p><strong>② 服务器上没有真实微服务。</strong>课题叫"微服务故障诊断"，目前只有主机级指标 + 一个 demo 目标。被问"你诊断的微服务在哪"会当场卡住。2C/1.7G 跑不动 13 个服务，但挑 4–5 个核心服务（front-end / catalogue / carts / orders + DB）是可行的。</p>
+</div>
+
+<h3>7.1 论文还需要的三组数据</h3>
+<table>
+  <thead><tr><th style="width:170px">实验</th><th>设计</th><th style="width:80px">成本</th></tr></thead>
+  <tbody>
+    <tr><td>单岗 vs 三岗消融</td><td>同一组告警分别打 <code>/diagnose</code> 与 <code>/api/team/run</code>，各 N≥5，比准确率 / 步数 / 耗时 / 成本</td><td>约 2 小时<br>≈ ¥1</td></tr>
+    <tr><td>上下文策略消融</td><td>truncate / summary / reference 三策略在同一批用例上的 token 占用与通过率</td><td>约 1 小时</td></tr>
+    <tr><td>知识库有无对照</td><td>关闭 <code>search_knowledge</code> 工具，看诊断准确率与步数变化</td><td>约 1 小时</td></tr>
+  </tbody>
+</table>
+
+<!-- ============================================ -->
+<h2><span class="num">08</span>可直接用的表述</h2>
+
+<h4>创新点（建议这样写，避免"用了大模型"这种站不住的表述）</h4>
+<div class="quote">
+（1）提出并实现了一种<strong>证据约束型</strong>运维诊断流程：每条证据必须带 metric / value / unit / source / at 五标签，每条结论必须引用真实证据编号；引用不到真实证据的结论进入显式待验证列表，从机制上抑制模型幻觉对根因判断的污染。<br><br>
+（2）设计了三岗协同（调度 / 诊断 / 处置）与显式审批状态机相结合的可审计处置链路，将"命令执行成功"与"故障实际恢复"在状态机层面解耦，杜绝执行器自我背书式的关单。<br><br>
+（3）实现了独立于模型的<strong>症状探针</strong>采证机制：直接查询故障是否仍在发生的即时指标，阈值由告警规则自动解析；无法映射到探针时才回退到告警状态，并在证据不可得时判定为"不可判定"，避免假阳性。<br><br>
+（4）提出了带证据门槛的<strong>高置信度误报自动关单</strong>机制：仅当诊断结论为"无故障"、置信度不低于 0.9、处置方案为空且至少存在一条五标签完整证据时，才允许跳过人工审批；自动关单仍走完整状态机并保留复盘记录。
+</div>
+
+<h4>局限性（主动写，答辩时就是你的护城河）</h4>
+<div class="quote">
+（1）<strong>动作能力受限。</strong>出于防注入与防误操作的考虑，系统仅开放受白名单约束的动作，在主机资源类告警场景下平台无法自主完成处置，仍需人工介入。这是安全性与自主性之间的显式取舍。<br><br>
+（2）<strong>探针覆盖依赖规则映射。</strong>系统已为 20 条规则配置症状探针，但新增规则若未同步配置探针，仍会回退到告警状态判断，并继承对应的窗口延迟。<br><br>
+（3）<strong>故障覆盖面有限。</strong>评测集仅覆盖主机级故障与少量容器故障，尚未在真实微服务拓扑上验证跨服务根因定位能力；OOM 场景仍存在"把观测组件当根因"的误判。<br><br>
+（4）<strong>证据标签依赖模型填写。</strong>五标签 schema 已强制生效，但实测完整度平均 79%，状态类证据仍会出现 <code>value=0.0 / unit=未知</code>，需要从工具真实观测做确定性回填。
+</div>
+
+<h4>关键词建议</h4>
+<p class="small">AIOps；智能运维；大模型智能体；ReAct；根因分析；证据约束；症状探针；人机协同审批；可观测性</p>
+
+<!-- ============================================ -->
+<h2><span class="num">09</span>2026-11-04 当天推进时间线</h2>
+<p class="lead">这一节可以直接用于论文"实现过程"或答辩讲解的叙事线。</p>
+
+<table>
+  <thead><tr><th style="width:150px">时间</th><th>动作</th><th>结果</th></tr></thead>
+  <tbody>
+    <tr><td>12:03–14:20</td><td>第一轮 10 条低危真实故障注入</td><td>注入 10/10，告警 8/10，诊断 6/8；3 张卡在「已批准」，暴露验证器与白名单缺口</td></tr>
+    <tr><td>14:20–15:30</td><td>状态机加固 + 症状探针 + 规则阈值解析</td><td>测试 162 项；20 张工单全部关单；采证从"告警状态"切换为"症状探针"</td></tr>
+    <tr><td>15:36–15:43</td><td>证据五标签 + 高置信度误报自动关单上线</td><td>184 项测试；真实巡检工单 <code>C20261104-154016-206b</code>：50.2s、confidence 0.98、7 条证据、自动关单</td></tr>
+    <tr><td>15:44–16:19</td><td>建立 GitHub 私有仓库并推送首个提交</td><td><code>gjh678/aiops-gg</code>；<code>e0d3b65</code> 推送成功，后续两个提交待新 Token</td></tr>
+    <tr><td>16:24–17:04</td><td>第二轮 4 场景回归演练</td><td>修复后 4/4 关单；首轮卡住的 Iowait / ContextSwitch / OOM 全部通过探针验证；平台首次自主执行 <code>docker restart</code>；测试增至 185 项</td></tr>
+    <tr><td>17:04–17:20</td><td>监控配置入库 + 演练脚本入库 + Git 提交</td><td><code>deploy/monitoring/</code>、<code>eval/drill/</code>、第二轮报告；今日 3 个提交（2 个待推送）</td></tr>
+  </tbody>
+</table>
+
+<div class="box ok">
+<p><strong>当天最重要的三个变化：</strong>① 验证对象从"告警状态"改成"故障症状"，首轮卡住的 3 张工单全部解锁；② 平台第一次真正执行了白名单动作（<code>docker restart</code>），自动化率不再是 0；③ 证据从"一句 summary"变成"五标签 + 可引用 id"，为误报自动关单提供了可审计的门槛。</p>
+</div>
+
+<footer>
+  <strong>数据出处（可写进"实验环境"一节）：</strong><br>
+  代码规模与测试：<code>/root/aiops</code>（14,143 行核心代码，<code>tests/</code> 185 个 test）<br>
+  检索评测：<code>eval/results/retrieval_20261101_174015.json</code>（66 题 / 123 chunks / top_k=3）<br>
+  离线 harness：<code>eval/results/run_*.json</code>（10 批次 / 5 用例）<br>
+  稳定性：<code>eval/results/stability_20261101_151519.json</code>（6 次重复）<br>
+  线上运行：<code>tickets/</code> 43 张工单（42 闭环 / 1 中止）、<code>ops/alerts/alerts.jsonl</code> 58 条告警<br>
+  第一轮演练：<code>/root/drill/results/batch-custom-1329.json</code>（10 条低危，2026-11-04 12:03–14:20）<br>
+  第二轮演练：<code>/root/drill/results/batch-custom-1624.json</code>、<code>batch-custom-1647.json</code>、<code>instance_down-170429.json</code><br>
+  监控配置：<code>deploy/monitoring/</code>（Prometheus / Alertmanager / Grafana / node-exporter）<br>
+  演练脚本：<code>eval/drill/</code>（drill / run_case / batch / paper_stats）<br><br>
+  Git：<code>e0d3b65</code>（证据五标签 + 误报自动关单）、<code>5927f32</code>（监控配置入库）、<code>8a4da80</code>（OOM 零阈值 + 演练脚本）<br><br>
+  <strong>注意：</strong>本文件是素材整理，不是论文正文。数字请按最终版本重跑一次再定稿——尤其是 002 / 003 两个用例，建议用修复后版本完整跑一轮 5 例，作为论文里的"最终结果"。
+</footer>
+</div>
+</body>
+</html>

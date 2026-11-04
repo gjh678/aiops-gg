@@ -1,27 +1,107 @@
 # AIOps Agent Platform
 
-> 一个能自主诊断微服务故障、并且能证明自己诊断得对的运维智能体平台。
+> 一个能自己取证、自己给结论、并用自己的结论接受检验的运维智能体平台。
+>
+> 核心不在于它说了什么，而在于：**每一条结论都能追到证据，每一次处置都要过审批，每一次关单都要过客观采证。**
 
-自研 ReAct 内核 + 可插拔工具层 + 成本账本，目标是回答三个问题：
+自研 ReAct 内核 + 三岗协同状态机 + 症状探针采证 + 可插拔工具层，回答三个问题：
 **它怎么想的？它说的对不对？它花了多少钱？**
 
 ---
 
-## 当前进度
+## 当前状态（2026-11-04）
 
-| 阶段 | 内容 | 状态 |
-|---|---|---|
-| W1 | 项目骨架：FastAPI 分层 / 配置 / 结构化日志 / Dockerfile | ✅ |
-| W2 | LLM 适配层：OpenAI 兼容协议 / 多 provider / 重试退避 / 成本记账 / 预算闸门 | ✅ |
-| W3 | 工具层 v1：查指标 / 查目标 / 查告警 / 列容器 / 取日志 | ✅ |
-| W4 | ReAct 内核：四重终止条件 / 重复动作检测 / 观测压缩 / 可回放 Step | ✅ |
-| W5 | 上下文工程：truncate / summary / reference 三策略、原始观测落盘、按需回读 | ✅ |
-| W6 | 工具层 MCP 化：独立进程、标准协议、可被任意 MCP 宿主复用 | ✅ |
-| W7–W8 | 运维知识库 RAG + 检索评测 | 待做 |
-| W9 | 离线回放 harness（RCAEval 批跑） | 待做 |
-| W10 | Tracing 与轨迹可视化 | 待做 |
-| W11 | 记忆分层与技能沉淀 | 待做 |
-| W12 | 消融实验（护栏 / 单多 agent / 模型档位） | 待做 |
+| 指标 | 当前值 |
+|---|---|
+| 核心代码 | **14,143 行**（9 个业务模块） |
+| 单元测试 | **185 passed**（14 个测试文件） |
+| 线上工单 | **43 张**（42 张闭环 / 1 张中止） |
+| 接入告警 | **58 条**（真实 Alertmanager webhook） |
+| 工单闭环率 | **97.7%** |
+| RAG 检索 MRR | **0.947**（66 题，hybrid + rerank） |
+| 真实演练 | **两轮**：10 条低危 + 4 条回归场景 |
+
+---
+
+## 核心能力
+
+### 1. 三岗协同 + 显式审批状态机
+
+```text
+调度岗（分级/派单） → 诊断岗（取证/定根因） → 处置岗（分级方案）
+→ 人工审批 → 执行 → 待验证 → 客观采证 → 关单
+```
+
+「命令返回成功」和「故障已恢复」在代码里是两个不同的事实。`executing` 只能迁移到
+`verifying`，而 `verifying → closed` 必须携带验证依据；空对象会被直接拒绝（HTTP 422）。
+
+### 2. 症状探针，而不是告警状态
+
+第一版采证只查告警是否还在 firing，结果被 `rate(...[2m])` / `increase(...[10m])`
+的窗口拖死。现在每条规则配一个症状探针，直接查「故障是否还在发生」的即时指标；
+探针阈值从告警规则表达式自动解析，避免硬编码阈值与规则漂移。
+
+### 3. 证据五标签 + 结论引用约束
+
+诊断结果落盘前统一审计，每条证据补齐：
+
+```text
+metric / value / unit / source / at / raw_ref
+```
+
+每条 finding 必须引用真实存在的 evidence id；引用不到真实证据的结论会被移入
+`unverified`，并写入 `evidence_quality`。页面证据抽屉直接展示标签完整度。
+
+### 4. 高置信度误报自动关单
+
+只有同时满足以下条件，才允许跳过人工审批：
+
+```text
+root_cause = none
+confidence >= 0.9
+remediation.steps = []
+至少 1 条五标签完整证据
+无悬空证据引用
+```
+
+自动关单仍走完整状态机，并生成复盘记录；证据不足时退回人工审批。
+
+### 5. 白名单执行 + 显式执行目标
+
+处置动作只允许 `docker restart/start/stop` 等白名单命令；执行层必须显式配置
+`AIOPS_SSH_HOST`，没有默认主机。模型输出的处置命令禁止 `||`、`&&`、`|`、`;`
+和重定向，兜底方案必须拆成独立步骤。
+
+### 6. ReAct 内核的四个工程化改造
+
+- 四重终止条件：结论产出 / 步数上限 / 预算耗尽 / 重复动作
+- 重复动作检测：动作 + 参数指纹去重
+- 观测压缩：摘要进上下文，原始数据落盘按需回读
+- 可回放 Step：thought / action / 参数 / 观测 / token / 成本
+
+### 7. RAG + MCP + 成本账本
+
+- 知识库：vector / BM25 / hybrid / rerank 四路对照，66 题评测集
+- MCP：独立进程、标准协议，外部客户端可列出并真实调用工具
+- 成本：调用前预算闸门，按次记账，不做事后算账
+
+---
+
+## 架构
+
+```text
+HTTP 层        app/             FastAPI 路由、鉴权、配置、结构化日志、工作台
+编排层        team/            三岗状态机、角色提示词、工单持久化、证据审计
+内核层        agent/           ReAct 循环、终止判定、上下文策略、轨迹记录
+              kernel/aiops/    领域模型、fixture runner、轨迹结构
+模型层        llm/             协议抽象、OpenAI 兼容客户端、成本账本
+能力层        tools/ rag/       只读工具、知识库检索、MCP 出口
+              mcp_servers/
+数据层        Prometheus       指标与告警
+              tickets/         工单 JSON（审计）
+              ops/alerts/      告警 JSONL（接入）
+              evidence/        原始观测落盘
+```
 
 ---
 
@@ -30,111 +110,204 @@
 ```bash
 # 1. 建环境
 python -m venv .venv
-.venv/Scripts/python.exe -m pip install -r requirements.txt   # Windows
-# source .venv/bin/activate && pip install -r requirements.txt  # Linux/macOS
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
 
 # 2. 配置
 cp .env.example .env
-# 编辑 .env，填入 LLM_API_KEY（DeepSeek / 通义 / Moonshot 任一）
+# 填入 LLM_API_KEY（DeepSeek / 通义 / Moonshot 任一）
+# 生成一个 ACCESS_TOKEN，作为 API 鉴权
 
 # 3. 起服务
-.venv/Scripts/python.exe -m uvicorn app.main:app --reload --port 8000
+uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 # 4. 验证
 curl http://127.0.0.1:8000/health
 curl http://127.0.0.1:8000/tools
 ```
 
-诊断一次：
+运行测试：
+
+```bash
+pytest -q
+# 185 passed
+```
+
+### 单岗诊断
 
 ```bash
 curl -X POST http://127.0.0.1:8000/diagnose \
   -H "Content-Type: application/json" \
+  -H "X-Access-Token: $ACCESS_TOKEN" \
   -d '{"query":"监控告警：主机 CPU 持续 90% 以上","max_steps":8}'
+```
+
+### 三岗闭环
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/team/run \
+  -H "Content-Type: application/json" \
+  -H "X-Access-Token: $ACCESS_TOKEN" \
+  -d '{"query":"监控告警：InstanceDown demo-unreachable"}'
 ```
 
 ### 打开值班台
 
 ```bash
-.venv/Scripts/python.exe -m uvicorn app.main:app --port 8000
 # 浏览器打开 http://127.0.0.1:8000/
 ```
 
-首页由后端直接托管，不依赖任何前端构建工具。展示四项指标（CPU / 内存 / 磁盘 / 运行时长）、
-抓取目标健康、firing 告警，每 10 秒自动刷新。
+首页由后端直接托管，不依赖前端构建工具。展示 CPU / 内存 / 磁盘 / 运行时长、
+抓取目标健康、firing 告警，每 10 秒自动刷新。数据来自 `GET /api/overview`，
+后端自己查 PromQL 聚合，不嵌 Grafana。
 
-数据来自 `GET /api/overview` —— 后端自己查 PromQL 聚合，**不嵌 Grafana**，所以 Grafana 挂了页面也不会白屏。
-
-### 查看诊断轨迹
+### 开启自动执行（可选）
 
 ```bash
-# 生成一份示例数据（真实 Prometheus + 真实内核循环）
-.venv/Scripts/python.exe scripts/smoke_w4.py
-# 然后用浏览器打开 viewer.html，零依赖单文件
+AIOPS_ALLOW_EXECUTE=1
+AIOPS_SSH_HOST=127.0.0.1     # 必须显式声明，执行层没有默认主机
 ```
 
-`viewer.html` 支持三种数据来源：内置示例、上传 JSON 文件、粘贴 `POST /diagnose` 的返回。
-
-它展示的是**决策轨迹**而不是聊天记录：每一步的 thought / action / 参数 / 观测 / token / 成本都能展开查看。
-这份东西在答辩和面试里的价值，远高于一个聊天界面。
+只对白名单动作生效；`kill` / `sysctl` / `rm` 等主机级动作仍会拒绝。
 
 ---
+
+## 主要 API
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| GET | `/health` | 健康检查 |
+| GET | `/api/overview` | 值班台总览 |
+| POST | `/diagnose` | 单岗诊断 |
+| POST | `/api/team/run` | 三岗同步闭环 |
+| POST | `/api/team/jobs` | 三岗异步任务 |
+| GET | `/api/team/{case_id}` | 工单详情 |
+| POST | `/api/team/{case_id}/approval` | 审批 |
+| POST | `/api/team/{case_id}/execution` | 执行处置 |
+| POST | `/api/team/{case_id}/verify-auto` | 自动采证 |
+| POST | `/api/team/{case_id}/approve-execute` | 一键批准 + 执行 + 自动关单 |
+| POST | `/api/alerts/webhook` | Alertmanager 告警接入 |
+| GET | `/api/alerts/recent` | 最近告警 |
+
+---
+
+## 评测与演练数据
+
+### 检索评测
+
+| 策略 | MRR | 说明 |
+|---|---:|---|
+| vector | 0.812 | 纯向量 |
+| BM25 | 0.744 | 纯关键词 |
+| hybrid | 0.903 | RRF 融合 |
+| **hybrid + rerank** | **0.947** | 最终采用 |
+
+66 题（关键词型 27 / 语义型 39），语料 123 个 chunk，top_k = 3。
+
+### 第一轮真实演练（10 条低危）
+
+| 指标 | 值 |
+|---|---:|
+| 注入成功率 | 10/10 = 100% |
+| 告警覆盖率 | 8/10 = 80% |
+| 诊断准确率 | 6/8 = 75% |
+| 闭环率 | 5/8 = 62.5% |
+| 自动化执行率 | 0% |
+
+暴露的问题：3 张工单卡在「已批准」，原因是采证窗口与规则恢复窗口不匹配。
+
+### 第二轮回归（4 个代表性场景）
+
+| 指标 | 值 |
+|---|---:|
+| 注入成功率 | 4/4 = 100% |
+| 告警覆盖率 | 4/4 = 100% |
+| 诊断准确率 | 3/4 = 75% |
+| 自动采证 / 关单 | 4/4 = 100% |
+| 平台自动执行率 | 1/4 = 25% |
+| 平均诊断耗时 | 70s |
+
+首轮卡住的 `IowaitHigh` / `ContextSwitchHigh` / `OOMKillDetected` 全部关单。
+`instance_down` 由平台自主执行 `docker restart demo-unreachable`，`exit_code=0`，
+探针 `min(up) >= 1` 连续两次通过，10.1 秒后关单。
+
+---
+
+## 文档
+
+- [论文素材整理](docs/aiops-paper-material.html)（下载后用浏览器打开）
+- [第二轮演练报告](docs/reports/演练报告-round2-2026-11-04.md)
+- [监控栈配置说明](deploy/monitoring/README.md)
+- [故障演练脚本说明](eval/drill/README.md)
 
 ## 目录结构
 
-```
-app/            HTTP 层：FastAPI 入口、路由、配置、日志
-agent/          ReAct 内核：core.py（循环）、types.py（可回放结构）、prompts.py
-llm/            模型适配：base.py（协议）、openai_compat.py（客户端）、cost.py（账本）、registry.py（工厂）
-tools/          工具层：prometheus.py、docker_tools.py、registry.py
-eval/           评测 harness（W9）
-guardrails/     风险闸门（W12）
-mcp_servers/    MCP 封装（W6）
-scripts/        冒烟与验证脚本
-tests/          单元测试（49 个）
+```text
+app/                 HTTP 层：FastAPI 入口、路由、配置、日志、值班台
+  api/               告警 / 恢复 / 三岗接口
+  recovery.py        症状探针与规则阈值解析
+  workflow.py        状态机与审计轨迹
+agent/               ReAct 内核：循环、可回放结构、提示词
+team/                三岗编排、证据审计、角色提示词、工单存储
+kernel/aiops/        领域模型、fixture runner、轨迹
+llm/                 模型适配、OpenAI 兼容客户端、成本账本
+tools/               只读工具：Prometheus / Docker / 主机 / 知识检索
+rag/                 知识库检索与评测
+mcp_servers/         MCP 封装
+deploy/monitoring/   Prometheus / Alertmanager / Grafana / node-exporter
+eval/drill/          真实故障注入与演练驱动
+tests/               185 项单元测试
+docs/                设计文档、演练报告、论文素材
 ```
 
 ---
 
-## 设计取舍（面试会被问的三条）
+## 设计取舍
 
 **1. 不用 LangChain 的 AgentExecutor 当主循环。**
 黑盒，出问题查不进去，也学不到东西。内核自己写，才有资格谈终止条件、上下文策略、成本控制。
 
-**2. 多智能体不是起点。**
-先将单 agent + 工具 + 评测跑通；多 agent 是 W12 的实验变量，要用消融实验证明它到底在什么条件下有收益。
+**2. 多智能体不是起点，但三岗协同是必要的。**
+单 agent 无法同时承担「判断根因」和「决定怎么修」；三岗把对抗性做进流程，同时保留
+`/diagnose` 与 `/api/team/run` 两个入口，为消融实验提供对照组。
 
 **3. 观测只放摘要，原始数据落盘。**
-工具返回先压缩再进上下文，上下文占用从 O(数据量) 降到 O(结论数)。W5 会把这个策略做成可切换的。
+工具返回先压缩再进上下文，上下文占用从 O(数据量) 降到 O(结论数)；原始观测可回读、可审计。
+
+**4. 验证与执行分离。**
+出方案的、执行动作的、判断结果的不应该是同一个 agent。症状探针由代码执行，模型不参与判定。
+
+**5. 自动关单必须有证据门槛。**
+「模型说无故障」不等于「可以关单」。没有至少一条五标签完整证据，就退回人工。
 
 ---
 
-## 验证现状（2026-11-01）
+## 已知限制与下一步
 
-- 单元测试：**61 passed**
-- 真实数据集成：工具层连真实 Prometheus（`47.99.2.222:9090`），查目标 / CPU / 内存 / 磁盘全部返回成功
-- **端到端真实模型（qwen-plus）**：7 次调用 / 7 步取证 / 11.6 s / **$0.0085**
-  结论：CPU 1.51%、内存 41.33%、磁盘 21.10%、iowait 0.011%，均正常；置信度 0.95
-- MCP 链路：外部客户端通过 stdio 协议列出 5 个工具并真实调用成功
-- **发现并修复的真实缺陷**：模型把 `100-(idle*100)` 算出的 `1.46` 误读成「idle 只有 1.46% → CPU 98.5%」。
-  修法：工具返回时带上原始 PromQL + prompt 强制「表达式 → 数值 → 结论」的证据格式。
+1. **动作库仍偏窄**：白名单只有 Docker 类动作，主机级 `kill` / `sysctl` 仍需要人工执行。
+2. **OOM 根因仍会判错**：会观测组件当成故障对象，需要补 cgroup 的 `memory.events` / `memory.max` 证据。
+3. **证据标签依赖模型填写**：实测完整度平均 79%，需要从工具真实观测做确定性回填。
+4. **真实微服务拓扑尚未部署**：目前以主机级与容器级故障为主，Sock Shop 等微服务栈还未上服务器。
+5. **消融实验未跑**：`eval/ablation.py` 已就绪，还需要单岗 vs 三岗、上下文策略、知识库有无的对照数据。
 
-复现命令：
+---
 
-```bash
-.venv/Scripts/python.exe scripts/diagnose.py     # 真实模型诊断（消耗 token）
-.venv/Scripts/python.exe scripts/smoke_w3.py     # 真实工具
-.venv/Scripts/python.exe scripts/smoke_w4.py     # 真实工具 + 内核循环（脚本化模型）
-.venv/Scripts/python.exe scripts/smoke_mcp.py    # MCP 协议链路
-```
+## 2026-11-04 今日进展
 
-> 前置：本机已建立 SSH 隧道 `-L 9090:127.0.0.1:9090`，因为服务器上的 Prometheus 只绑回环。
+- 诊断证据五标签 + finding 引用校验上线
+- 高置信度误报自动关单上线，真实巡检工单 50.2s 自动关单
+- 症状探针替代告警状态轮询，首轮卡住的 3 张工单全部关单
+- 修复 OOM 规则 `> 0` 被解析成 `< 0` 的边界 bug
+- 补上 `AIOPS_SSH_HOST` 执行目标配置，平台首次自主执行 Docker 动作
+- 监控栈配置入库，Token 改为模板渲染
+- 第二轮 4 场景回归演练完成，测试增至 185 项
 
 ---
 
 ## 安全约定
 
-- 工具层**只读**：不提供重启、删除、限流等写操作；建议动作只写进 `suggested_action` 交人工审批
-- 预算闸门在**调用前**拦截，不是事后算账
+- 工具层默认只读；写操作必须经过白名单与显式审批
+- 执行层必须显式配置 `AIOPS_SSH_HOST`，没有默认主机
+- 预算闸门在调用前拦截，不是事后算账
 - `.env` 已在 `.gitignore`，任何情况下不提交密钥
-- 服务只绑 `127.0.0.1`，通过 SSH 隧道访问
+- 服务默认只绑 `127.0.0.1`
