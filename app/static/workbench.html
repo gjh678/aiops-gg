@@ -94,7 +94,7 @@
         </div>
       </section>
       <div class="stats" aria-label="值班指标" data-page-node-id="oQXEVQ7sYVBuZvisnIA2Ju">
-        <div class="stat" data-tone="alert" data-page-node-id="6bpMydVyuFqMWPl4W2oAWh"><div class="label" data-page-node-id="PB3MRQVOnNqhkrxU9jZp6y">未恢复告警</div><div class="value" id="sAlerts" data-page-node-id="pyE3iHH6b1iy6C3PCpmLdP">0</div><div class="sub" id="sAlertsSub" data-page-node-id="XAjmZPDk9UPkdod8nQS1zD">读取中</div></div>
+        <div class="stat" data-tone="alert" data-page-node-id="6bpMydVyuFqMWPl4W2oAWh"><div class="label" data-page-node-id="PB3MRQVOnNqhkrxU9jZp6y">未处理告警</div><div class="value" id="sAlerts" data-page-node-id="pyE3iHH6b1iy6C3PCpmLdP">0</div><div class="sub" id="sAlertsSub" data-page-node-id="XAjmZPDk9UPkdod8nQS1zD">读取中</div></div>
         <div class="stat" data-tone="pending" data-page-node-id="dBVGMqFIOIQLOG8VZiAQ9B"><div class="label" data-page-node-id="1ahWBeTcq8buN4rymPy82c">待审批工单</div><div class="value" id="sPending" data-page-node-id="yvhcE3FD1ziirFU991MLER">0</div><div class="sub" id="sPendingSub" data-page-node-id="J7HhD3jb1UfhVvc8WT5EBQ">读取中</div></div>
         <div class="stat" data-tone="ok" data-page-node-id="gF4ZEMUaUEeJd3tFbxFz9F"><div class="label" data-page-node-id="jLdAfdx3jLdcW9kYnDQuly">已关单工单</div><div class="value" id="sClosed" data-page-node-id="9z6gbzyHLzAuWiG8iUTTRs">0</div><div class="sub" id="sClosedSub" data-page-node-id="F3PCSA8eeXwdMyyMv1fwqV">读取中</div></div>
         <div class="stat" data-page-node-id="WrrP2Ng0RxMQfMYu8YKRHa"><div class="label" data-page-node-id="giYqaYp2bbaVdRjNlUC7gn">白名单动作</div><div class="value" id="sActions" data-page-node-id="wjBb7Y2BvVMLwOFZmq2IOD">0</div><div class="sub" id="sActionsSub" data-page-node-id="WCkvUNIZ5DInh9qxFoZBIr">读取中</div></div>
@@ -121,8 +121,9 @@
               <button type="button" data-f="all" aria-pressed="true" data-page-node-id="hiYMgPAb5pjH4bFB3Fb78i">全部</button>
               <button type="button" data-f="critical" aria-pressed="false" data-page-node-id="9AOu9ESHvdQUp3E5MpCAn7">严重</button>
               <button type="button" data-f="warning" aria-pressed="false" data-page-node-id="X45TRXfsJmFuLyAeKL0DML">警告</button>
-              <button type="button" data-f="firing" aria-pressed="false" data-page-node-id="IdKRe8ZG1yFlF9XConMHuA">未恢复</button>
-              <button type="button" data-f="resolved" aria-pressed="false" data-page-node-id="NxXHFdboC2gmZd7L5W7O1s">已恢复</button>
+              <button type="button" data-f="open" aria-pressed="false" data-page-node-id="IdKRe8ZG1yFlF9XConMHuA">未处理</button>
+              <button type="button" data-f="investigating" aria-pressed="false" data-page-node-id="NxXHFdboC2gmZd7L5W7O1s">处理中</button>
+              <button type="button" data-f="resolved" aria-pressed="false" data-page-node-id="Qp3nZ0kVb8hYtXm2sLrC7u">已处置</button>
             </div>
             <button class="btn btn--sm" type="button" id="demoBtn" data-page-node-id="4GkyBTb3MQ3kFKuR9UHnXG">查看隔离演示</button>
           </div>
@@ -448,12 +449,18 @@ async function loadResourceHistory(){
   }
 }
 
+function alertState(a){
+  if(a.state)return a.state;
+  return a.status==="resolved"?"resolved":"open";
+}
 function renderStats(){
-  var firing=state.alerts.filter(function(a){return (a.status||"firing")==="firing";}).length;
+  var firing=state.alerts.filter(function(a){return alertState(a)==="open";}).length;
+  var working=state.alerts.filter(function(a){return alertState(a)==="investigating";}).length;
+  var done=state.alerts.filter(function(a){return alertState(a)==="resolved"||alertState(a)==="ignored";}).length;
   var pending=state.cases.filter(function(c){return c.status==="awaiting_approval";}).length;
   var closed=state.cases.filter(function(c){return c.status==="closed";}).length;
   var aFail=!!state.alertErr,cFail=!!state.caseErr,xFail=!!state.actionErr;
-  setStat("sAlerts","sAlertsSub",firing,state.alerts.length+" 条告警，"+firing+" 条未恢复",aFail);
+  setStat("sAlerts","sAlertsSub",firing,state.alerts.length+" 条告警，"+working+" 条处理中，"+done+" 条已处置",aFail);
   setStat("sPending","sPendingSub",pending,pending?"有人在等这一步":"暂无待办",cFail);
   setStat("sClosed","sClosedSub",closed,state.cases.length+" 个工单，"+closed+" 个已关单",cFail);
   setStat("sActions","sActionsSub",state.actions.length,"可审批执行",xFail);
@@ -462,16 +469,20 @@ function renderStats(){
 }
 
 /* ---------- 告警 ---------- */
-function sevTag(a){
-  var firing=(a.status||"firing")==="firing";
-  if(!firing)return '<span class="tag tag--success">已恢复</span>';
-  return a.severity==="critical"?'<span class="tag tag--error">严重</span>':'<span class="tag tag--warning">警告</span>';
+function stateTag(a){
+  var st=alertState(a);
+  if(st==="investigating")return '<span class="tag tag--processing">处理中</span>';
+  if(st==="resolved")return '<span class="tag tag--success">已处置</span>';
+  if(st==="ignored")return '<span class="tag tag--default">已忽略</span>';
+  return a.severity==="critical"?'<span class="tag tag--error">未处理·严重</span>':'<span class="tag tag--warning">未处理·警告</span>';
 }
+function sevTag(a){return stateTag(a);}
 function alertRows(list,onPick){
   return list.map(function(a){
     return '<tr class="row-link" data-id="'+esc(a.id)+'"><td class="nowrap">'+sevTag(a)+'</td>'+
       '<td><div class="cell-title">'+esc(a.alertname||"unknown")+'</div><div class="cell-sub">'+esc(a.instance||a.service||"未知实例")+'</div></td>'+
-      '<td><div class="cell-sub">'+esc(a.summary||a.description||"")+'</div></td>'+
+      '<td><div class="cell-sub">'+esc(a.summary||a.description||"")+
+        (Number(a.repeats||1)>1?' <span class="tag tag--warning">重复 '+(a.repeats-1)+' 次</span>':'')+'</div></td>'+
       '<td class="col-num mono cell-sub">'+esc(fmtTime(a.received_at))+'</td>'+
       (onPick?'<td class="right"><button class="btn btn--sm" type="button" data-pick="'+esc(a.id)+'">详情</button>'+
         '<button class="btn btn--sm btn--primary" type="button" data-diag="'+esc(a.id)+'" style="margin-left:6px">诊断</button></td>':'')+
@@ -486,10 +497,10 @@ function filteredAlerts(){
     var since=($("alertSince")||{}).value;
     if(since&&new Date(a.received_at)<new Date(since))return false;
     var status=($("alertStatus")||{}).value;
-    if(status&&status!=="all"&&a.status!==status)return false;
+    if(status&&status!=="all"&&alertState(a)!==status)return false;
     var f=state.alertFilter;
     if(f==="all")return true;
-    if(f==="firing"||f==="resolved")return (a.status||"firing")===f;
+    if(f==="open"||f==="investigating"||f==="resolved")return alertState(a)===f;
     return a.severity===f;
   });
 }
@@ -543,6 +554,16 @@ function bindAlertRows(box){
 }
 function findAlert(id){return state.alerts.filter(function(a){return a.id===id;})[0];}
 
+function ackAlert(alertId){
+  var actor=prompt("操作人（写入处置记录）","值班员");if(!actor||!actor.trim())return;
+  var reason=prompt("忽略理由","演示/测试告警，非真实故障");if(!reason||!reason.trim())return;
+  var b=$("ackNow");if(b){b.disabled=true;b.innerHTML='<span class="spin"></span>处理中';}
+  api("/api/alerts/"+encodeURIComponent(alertId)+"/ack",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({actor:actor.trim(),reason:reason.trim()})})
+    .then(function(){toast("已忽略");load();closeDrawer();})
+    .catch(function(e){toast("操作失败："+e.message);if(b){b.disabled=false;b.textContent="忽略此告警";}});
+}
+
 function showAlert(id){
   var a=findAlert(id);if(!a)return;
   var html='<div class="block"><h4>告警</h4><div class="kv">'+
@@ -553,9 +574,14 @@ function showAlert(id){
     '<div class="k">详情</div><div>'+esc(a.description||"-")+'</div>'+
     '<div class="k">触发时间</div><div class="mono">'+esc(fmtTime(a.starts_at||a.received_at))+'</div>'+
     '<div class="k">来源</div><div>'+esc(a.source||"alertmanager")+'</div>'+
+    '<div class="k">处理状态</div><div>'+stateTag(a)+'</div>'+
+    '<div class="k">关联工单</div><div>'+(a.case_id?'<a href="/workbench?trace='+encodeURIComponent(a.case_id)+'">'+esc(a.case_id)+'</a>':"未关联")+'</div>'+
+    (a.resolution?'<div class="k">处置依据</div><div>'+esc(a.resolution)+" · "+esc(a.resolved_by||"")+" · "+esc(fmtTime(a.resolved_at))+'</div>':"")+
     '</div></div>'+
     '<div class="block"><h4>将发给三岗的诊断输入</h4><div class="code">'+esc(buildQuery(a))+'</div></div>'+
-    '<div class="form-row"><button class="btn btn--primary" type="button" id="diagNow">发起三岗诊断</button><span class="note" id="diagNote">诊断会真实调用模型，约 30 到 90 秒，停在待人工审批</span></div>';
+    '<div class="form-row"><button class="btn btn--primary" type="button" id="diagNow">发起三岗诊断</button>'+
+    (alertState(a)==="open"?'<button class="btn" type="button" id="ackNow">忽略此告警</button>':"")+
+    '<span class="note" id="diagNote">诊断会真实调用模型，约 30 到 90 秒，停在待人工审批；忽略只记录，不再计入未处理</span></div>';
   setView("alerts");
   html+='<div class="block"><h4>关联工单</h4>'+state.cases.filter(function(c){return c.alert_id===a.id;}).map(function(c){return '<a href="/workbench?trace='+encodeURIComponent(c.case_id)+'">'+esc(c.case_id)+'</a>';}).join(" · ")+'</div><div id="alertHistory">实例趋势加载中…</div>';
   if($("alertDetail")){
@@ -568,6 +594,7 @@ function showAlert(id){
     target.innerHTML='<h4>实例历史趋势</h4>'+["cpu","memory","disk","up"].map(function(k){return '<div class="block">'+esc(k)+(d.metrics[k].series||[]).map(function(row){return sparkline(row.points);}).join("")+(!d.metrics[k].available?'<div class="note">该实例暂无匹配数据，业务影响尚未验证</div>':'')+'</div>';}).join("");
   }).catch(function(){if($("alertHistory"))$("alertHistory").textContent="历史数据不可用";});
   $("diagNow").onclick=function(){runDiagnose(buildQuery(a),null,null,a.id);};
+    if($("ackNow"))$("ackNow").onclick=function(){ackAlert(a.id);};
 }
 function buildQuery(a){
   var p=["【告警】"+(a.alertname||"未知告警")+"（"+(a.severity||"warning")+"）"];
@@ -709,6 +736,14 @@ function bindCaseRows(box){
 
 /* ---------- 轨迹（抽屉内） ---------- */
 function roleName(r,phase){if(phase==="closure")return "复盘岗";return ROLE[r]||r||"岗位";}
+function rootCauseText(dg){
+  // 诊断岗在「判定无故障」时会把 root_cause 写成字面量 none，真正结论在 summary
+  var rc=(dg&&dg.root_cause?String(dg.root_cause):"").trim();
+  if(!rc||["none","null","n/a","-","undefined"].indexOf(rc.toLowerCase())>=0){
+    return (dg&&dg.summary)||"未发现故障（模型未给出根因字段）";
+  }
+  return rc;
+}
 function renderTrace(c){
   var html='<div class="kv" style="grid-template-columns:76px minmax(0,1fr)">'+
     '<div class="k">工单号</div><div class="mono">'+esc(c.case_id)+'</div>'+
@@ -739,19 +774,45 @@ function renderTrace(c){
   }
   html+='<div class="block"><a class="btn btn--sm" href="/trace?case='+encodeURIComponent(c.case_id)+'" target="_blank" rel="noreferrer">完整轨迹回放（新窗口）</a></div>';
   var dg=c.diagnosis;
-  if(dg&&(dg.root_cause||dg.summary||(dg.findings||[]).length)){
+  if(dg&&(rootCauseText(dg)||(dg.findings||[]).length)){
     var fnd=(dg.findings||[]).map(function(f){
       var claim=f.claim||f.text||f.summary||"";
       var refs=(f.support_evidence_refs||[]).join("、");
       return '<div class="sm">· '+esc(claim)+(refs?' <span class="mono">← '+esc(refs)+'</span>':'')+'</div>';
     }).join("");
     html+='<div class="block"><h4>诊断结论</h4>'+
-      '<div class="txt">'+esc(dg.root_cause||dg.summary||"（无）")+'</div>'+
+      '<div class="txt">'+esc(rootCauseText(dg))+'</div>'+
       (fnd?'<div style="margin-top:6px">'+fnd+'</div>':'')+
       '<div class="kv"><div class="k">置信度</div><div class="mono">'+esc(dg.confidence==null?"-":dg.confidence)+'</div>'+
       (dg.risk?'<div class="k">风险</div><div>'+esc(dg.risk)+'</div>':'')+'</div></div>';
   }
-  if(dg&&(dg.evidence||[]).length)html+='<details class="block"><summary>模型整理的证据与待验证项（需结合真实工具观测核实）</summary><div class="code">'+esc(JSON.stringify({evidence:dg.evidence,unverified:dg.unverified||[]},null,2))+'</div></details>';
+  if(dg&&(dg.evidence||[]).length){
+    var eq=dg.evidence_quality||{};
+    var evRows=(dg.evidence||[]).map(function(e){
+      var val=(e.value==null||e.value==="")?"-":e.value;
+      var unit=(e.unit&&e.unit!=="未知")?(" "+e.unit):"";
+      var tags=['<span class="tag">'+esc(e.source||"未知来源")+'</span>'];
+      if(e.complete)tags.push('<span class="tag tag--success">标签完整</span>');
+      if(e.timestamp_adjusted)tags.push('<span class="tag">时间已校正</span>');
+      return '<div style="border-left:2px solid #333;padding:4px 0 4px 8px">'+
+        '<div><span class="mono">'+esc(e.id||"")+'</span> · <b>'+esc(e.metric||e.tool||"未知指标")+'</b> '+
+        '<span class="mono">'+esc(val)+'</span>'+esc(unit)+' '+tags.join(" ")+'</div>'+
+        (e.summary?'<div class="sm">'+esc(e.summary)+'</div>':'')+
+        '<div class="sm mono">'+esc((e.at||"时间未知")+(e.raw_ref?" · "+e.raw_ref:""))+'</div></div>';
+    }).join("");
+    var eqText=eq.total?(' · 标签完整度 '+Math.round((eq.complete_ratio||0)*100)+'%（'+eq.complete+'/'+eq.total+'）'):"";
+    html+='<details class="block" open><summary>证据清单（'+dg.evidence.length+' 条'+eqText+'）</summary>'+
+      '<div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">'+evRows+'</div>'+
+      ((dg.unverified||[]).length?'<div class="sm" style="margin-top:8px">待验证：'+esc(dg.unverified.join("；"))+'</div>':'')+
+      '<details style="margin-top:8px"><summary class="sm">查看原始 JSON</summary><div class="code">'+esc(JSON.stringify(dg.evidence,null,2))+'</div></details></details>';
+  } else if(dg&&(dg.unverified||[]).length){
+    html+='<details class="block"><summary>待验证项</summary><div class="code">'+esc(JSON.stringify(dg.unverified,null,2))+'</div></details>';
+  }
+  if(dg&&dg.auto_close){
+    var ac=dg.auto_close;
+    html+='<div class="block"><h4>自动关单判定</h4><div class="sm">'+
+      (ac.closed?'已自动关单：':'未自动关单：')+esc((ac.reasons||[]).join("；")||ac.reason||"条件满足")+'</div></div>';
+  }
   var rm=c.remediation;
   if(rm&&(rm.steps||[]).length){
     html+='<div class="block"><h4>处置方案</h4>';
@@ -779,6 +840,71 @@ var WF_SIDE={failed:"执行失败",rejected:"已拒绝",cancelled:"已取消"};
 function actorName(){try{return sessionStorage.getItem("aiops_actor")||"";}catch(e){return "";}}
 function setActor(v){try{sessionStorage.setItem("aiops_actor",v);}catch(e){}}
 
+/* 判断命令是否属于"平台代跑"的只读白名单（与后端 app/checks.py 同一套规则）。
+   只用来决定显示哪个按钮；真正执行时后端会再解析一遍，前端判断不是安全边界。 */
+function roParse(cmd){
+  var s=(cmd||"").trim();
+  if(!s||s.split("|").length>2||/[;>&`$\\]/.test(s))return null;
+  var head=s;
+  if(s.indexOf("|")>=0){
+    var parts=s.split("|");
+    head=parts[0].trim();
+    if(!/^\s*grep\s+(-i\s+)?[A-Za-z0-9_.:\-\/]+\s*$/.test(parts[1]))return null;
+  }
+  head=head.replace(/\s+/g," ");
+  if(/^docker images$/.test(head))return "image_list";
+  if(/^docker ps( -a)?$/.test(head))return "container_list";
+  if(/^docker inspect [A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(head))return "inspect_container";
+  if(/^df -h$/.test(head))return "disk_free";
+  if(/^systemctl status [A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(head))return "service_status";
+  return null;
+}
+
+/* 在处置方案的全部步骤里挑白名单写操作（S1 常是核查、S2 才是修复，不能只看第一步） */
+function wfPickWrite(rem){
+  var steps=(rem||{}).steps||[];
+  for(var i=0;i<steps.length;i++){
+    var cmd=((steps[i]||{}).command||"").trim();
+    var m=/^docker\s+(restart|start|stop)\s+([A-Za-z0-9][A-Za-z0-9_.-]{0,62})$/.exec(cmd);
+    if(m)return {index:i,id:(steps[i]||{}).id||("S"+(i+1)),command:cmd};
+  }
+  return null;
+}
+function wfPickCheck(rem){
+  var steps=(rem||{}).steps||[];
+  for(var i=0;i<steps.length;i++){
+    var cmd=((steps[i]||{}).command||"").trim();
+    if(roParse(cmd))return {index:i,id:(steps[i]||{}).id||("S"+(i+1)),command:cmd};
+  }
+  return null;
+}
+function wfFixCmd(rem){
+  var steps=(rem||{}).steps||[];
+  for(var i=steps.length-1;i>=0;i--){
+    var cmd=((steps[i]||{}).command||"").trim();
+    if(cmd)return cmd;
+  }
+  return "";
+}
+
+function evidenceBlock(c){
+  var ev=(c.verification||{}).evidence;
+  if(!ev||!ev.before)return "";
+  var b=ev.before||{},a=ev.after||{},v=ev.verdict||ev;
+  var rows=[
+    ["Prometheus firing", (b.firing_count==null?"-":b.firing_count), (a.firing_count==null?"-":a.firing_count)],
+    ["抓取目标失联", (b.targets_down==null?"-":b.targets_down), (a.targets_down==null?"-":a.targets_down)],
+    ["实例 up", (b.instance_up==null?"-":b.instance_up), (a.instance_up==null?"-":a.instance_up)]
+  ].map(function(r){return '<tr><td>'+r[0]+'</td><td class="mono">'+esc(r[1])+'</td><td class="mono">'+esc(r[2])+'</td></tr>';}).join("");
+  var pass=v.passed;
+  var reasons=(v.reasons||[]).map(function(x){return '<div class="sm">· '+esc(x)+'</div>';}).join("");
+  return '<div class="block"><h4>自动采证</h4>'+
+    '<div class="wf-banner '+(pass?"ok":"")+'">'+(pass?"判定：已恢复":"判定：未确认恢复")+'</div>'+
+    '<div class="table-wrap"><table class="mini"><thead><tr><th>指标</th><th>执行前</th><th>执行后</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    (reasons?'<div style="margin-top:6px">'+reasons+'</div>':'')+
+    '<div class="note">判定由代码按 Prometheus 数据给出，非模型自评；两次采样均正常才算恢复。</div></div>';
+}
+
 function renderWorkflow(c){
   var idx=-1,i;
   for(i=0;i<WF_STEPS.length;i++){if(WF_STEPS[i][0]===c.status){idx=i;break;}}
@@ -798,36 +924,54 @@ function renderWorkflow(c){
       '<input class="input input--sm" id="wfActor" value="'+esc(actor)+'" placeholder="姓名或工号"></div>';
   }
   if(c.status==="awaiting_approval"){
-    html+='<div class="form-row"><button class="btn btn--primary" type="button" id="wfApprove">批准</button>'+
-      '<button class="btn" type="button" id="wfReject">拒绝</button>'+
-      '<button class="btn" type="button" id="wfCancel">取消工单</button></div>'+
-      '<div class="note">批准只记录审批，不会执行任何命令。</div>';
+    var w0=wfPickWrite(c.remediation);
+    if(w0){
+      /* 白名单写操作：一步到位，不再分「批准」「执行」两次点。
+         注意要在全部步骤里找，S1 常是核查、S2 才是修复 */
+      html+='<div class="form-row"><button class="btn btn--primary" type="button" id="wfApproveExec" data-cmd="'+esc(w0.command)+'">批准并执行</button>'+
+        '<button class="btn" type="button" id="wfReject">拒绝</button>'+
+        '<button class="btn" type="button" id="wfCancel">取消工单</button></div>'+
+        '<div class="note">将执行 '+(w0.id?esc(w0.id)+'：':'')+'<span class="mono">'+esc(w0.command)+'</span>　一次点击：批准 → 执行 → 自动采证 → 通过则自动关单（演练模式下不真执行、不自动关单）。</div>';
+    }else{
+      html+='<div class="form-row"><button class="btn btn--primary" type="button" id="wfApprove">批准</button>'+
+        '<button class="btn" type="button" id="wfReject">拒绝</button>'+
+        '<button class="btn" type="button" id="wfCancel">取消工单</button></div>'+
+        '<div class="note">批准只记录审批，不会执行任何命令。</div>';
+    }
   }else if(c.status==="approved"||c.status==="failed"){
-    /* steps 为空数组时 [] 是 truthy，|| [{}] 兜不住，[0] 会拿到 undefined，
-       再读 .command 就是 "Cannot read properties of undefined" —— 之前工单
-       抽屉整块载入失败就是这个原因 */
-    var st=(((c.remediation||{}).steps||[])[0])||{};
-    var cmd=st.command||"";
-    if(!cmd){
+    var steps=((c.remediation||{}).steps||[]);
+    var w=wfPickWrite(c.remediation), rc=wfPickCheck(c.remediation);
+    var fixCmd=wfFixCmd(c.remediation);
+    if(!steps.length||!fixCmd){
       /* 处置岗判定「无需处置」（误报/已恢复）时 steps 为空，走不了执行流程。
          这里必须给关闭出路，否则工单永远卡在 approved、告警一直红着。 */
       html+='<div class="wf-banner ok">处置岗判定：无需处置（误报或已自行恢复），没有可执行命令。</div>'
         +'<div class="form-row"><button class="btn btn--primary" type="button" id="wfClose">确认无需处置并关单</button></div>'
         +'<div class="note">确认后工单关闭，并记录关单理由。若你认为仍需要处置，请拒绝本工单重新诊断。</div>';
+    }else if(w){
+      html+='<div class="form-row"><button class="btn btn--primary" type="button" id="wfApproveExec" data-cmd="'+esc(w.command)+'">'+
+        (c.status==="failed"?"重试：批准并执行":"批准并执行")+'</button>'+
+        '<span class="note">将执行 '+(w.id?esc(w.id)+'：':'')+'<span class="mono">'+esc(w.command)+'</span>　一次点击：批准 → 执行 → 自动采证 → 通过则自动关单</span></div>';
+    }else if(rc){
+      /* 第二档：只读命令平台代跑。管道过滤在平台侧做，模型输出永远不进 shell */
+      html+='<div class="wf-banner">只读核查命令，平台代跑：<span class="mono">'+esc(rc.command)+'</span></div>'+
+        '<div class="form-row"><button class="btn btn--primary" type="button" id="wfRunCheck">核查并采证</button></div>'+
+        '<div class="note">平台执行这条只读命令并自动比对 Prometheus 指标，通过自动关单，不通过告诉你哪项没恢复。不需要你填任何数据。</div>';
     }else{
-      html+='<div class="form-row"><button class="btn btn--primary" type="button" id="wfExec" data-cmd="'+esc(cmd)+'">'+
-        (c.status==="failed"?"重试执行":"执行处置命令")+'</button>'+
-        '<span class="note">只允许白名单动作；未开执行开关时为演练模式</span></div>';
+      /* 第三档兜底：非标命令人工处理，点一下自动采证，不靠人填指标。
+         展示最后一步（通常是真正的修复动作），而不是第一步的核查命令 */
+      html+='<div class="wf-banner">方案里的命令平台不代跑，需要你手工处理：<span class="mono">'+esc(fixCmd)+'</span> '+
+        '<button class="btn" type="button" id="wfCopyCmd" data-cmd="'+esc(fixCmd)+'">复制命令</button></div>'+
+        '<div class="form-row"><button class="btn btn--primary" type="button" id="wfVerifyAuto" data-label="我已处理，自动采证">我已处理，自动采证</button></div>'+
+        '<div class="note">处理完点一下即可：平台自动比对告警/抓取目标/实例指标，通过关单，不通过列出差距。</div>';
     }
   }else if(c.status==="verifying"){
-    html+='<div class="note" style="margin-bottom:6px">命令跑完不等于故障恢复：请填监控或接口结果作为验证依据，缺依据不允许关单。</div>'+
-      '<div class="form-row"><div class="field"><label for="verRate">错误率</label><input class="input input--sm" id="verRate" placeholder="如 0.2%"></div>'+
-      '<div class="field"><label for="verNote">验证依据</label><input class="input input--sm" id="verNote" placeholder="如 /cart 返回 200，P99 210ms"></div></div>'+
-      '<div class="form-row"><button class="btn btn--primary" type="button" id="wfPass">验证通过并关单</button>'+
-      '<button class="btn" type="button" id="wfFail">验证不通过</button></div>';
+    html+='<div class="form-row"><button class="btn btn--primary" type="button" id="wfVerifyAuto" data-label="自动采证">自动采证</button></div>'+
+      '<div class="note">平台自动比对 Prometheus 指标，通过就关单，不需要手填数据。</div>';
   }else if(c.status==="closed"){
     html+='<div class="wf-banner ok">已完成：复盘报告已归档。</div>';
   }
+  html+=evidenceBlock(c);
   var tr=c.transitions||[];
   html+='<div class="note" style="margin-top:10px">状态迁移记录（'+tr.length+' 条）</div>';
   if(!tr.length){
@@ -836,7 +980,12 @@ function renderWorkflow(c){
     html+='<div class="table-wrap"><table class="mini"><thead><tr><th>时间</th><th>迁移</th><th>操作人</th><th>动作</th><th>说明 / 结果</th></tr></thead><tbody>';
     tr.slice().reverse().forEach(function(t){
       var res=t.result?(" · exit="+(t.result.exit_code==null?"-":t.result.exit_code)+(t.result.dry_run?"（演练）":"")):"";
-      var ver=t.verification?(" · 验证："+Object.keys(t.verification).map(function(k){return k+"="+t.verification[k];}).join("，")):"";
+      var ver=t.verification?(" · 验证："+Object.keys(t.verification).map(function(k){
+        var v=t.verification[k];
+        if(v==null)return k+"=-";
+        if(typeof v==="object")v=JSON.stringify(v);
+        return k+"="+String(v).slice(0,60);
+      }).join("，")):"";
       html+='<tr><td class="mono nowrap">'+esc(fmtTime(t.at))+'</td>'+
         '<td class="nowrap">'+esc(t.from)+' → '+esc(t.to)+'</td>'+
         '<td>'+esc(t.actor||"-")+'</td><td>'+esc(t.action||"-")+'</td>'+
@@ -873,29 +1022,71 @@ function wfDecide(caseId,decision){
     .then(function(){toast(decision==="rejected"?"已拒绝":"已取消");load();showTrace(caseId);})
     .catch(function(e){toast("操作失败："+e.message);});
 }
-function wfExec(caseId,cmd){
-  var mt=/^\s*docker\s+(restart|start|stop)\s+([A-Za-z0-9][A-Za-z0-9_.-]*)\s*$/.exec(cmd||"");
-  if(!mt){toast("该方案不是白名单动作，无法一键执行");return;}
-  var action={restart:"restart_container",start:"start_container",stop:"stop_container"}[mt[1]];
+function wfRunCheck(caseId){
   var a=wfActor();if(!a)return;
-  if(!confirm("即将执行："+cmd+"\n操作人："+a+"\n\n确认执行？"))return;
-  var b=$("wfExec");b.disabled=true;b.innerHTML='<span class="spin"></span>执行中';
-  wfPost(caseId,"/execution",{actor:a,action:action,params:{container:mt[2]},note:"工作台执行"})
+  var b=$("wfRunCheck");b.disabled=true;b.innerHTML='<span class="spin"></span>核查并采证中…';
+  wfPost(caseId,"/run-check",{actor:a,note:"平台代跑只读核查"})
     .then(function(d){
-      var r=d.execution||{};
-      toast(r.dry_run?"演练模式：命令未真正执行":("已执行，exit="+r.exit_code));
+      toast(d.auto_closed?"采证通过，已自动关单":"核查完成，但采证未通过——看下方自动采证表格");
       load();showTrace(caseId);
-    }).catch(function(e){toast("执行失败："+e.message);b.disabled=false;b.textContent="重试执行";});
+    })
+    .catch(function(e){toast("核查失败："+e.message);b.disabled=false;b.textContent="核查并采证";});
 }
-function wfVerify(caseId,passed){
+
+function wfVerifyAuto(caseId){
   var a=wfActor();if(!a)return;
-  var rate=($("verRate")||{}).value||"",note=($("verNote")||{}).value||"";
-  if(passed&&!rate.trim()&&!note.trim()){toast("验证通过必须填依据");return;}
-  var v={error_rate:rate.trim()||"未填",result:note.trim()||"未填",checked_by:a,checked_at:new Date().toISOString()};
-  var btn=$(passed?"wfPass":"wfFail");btn.disabled=true;btn.innerHTML='<span class="spin"></span>处理中';
-  wfPost(caseId,"/verification",{actor:a,verification:v,passed:passed,note:note.trim()})
-    .then(function(){toast(passed?"已关单":"已标记验证不通过");load();showTrace(caseId);})
-    .catch(function(e){toast("操作失败："+e.message);btn.disabled=false;btn.textContent=passed?"验证通过并关单":"验证不通过";});
+  var b=$("wfVerifyAuto");b.disabled=true;b.innerHTML='<span class="spin"></span>自动采证中…';
+  wfPost(caseId,"/verify-auto",{actor:a,note:"人工处理后自动采证"})
+    .then(function(d){
+      toast(d.auto_closed?"采证通过，已自动关单":"采证未通过：告警/指标还没恢复，看下方自动采证表格");
+      load();showTrace(caseId);
+    })
+    .catch(function(e){
+      toast("采证失败："+e.message);
+      b.disabled=false;b.textContent=b.getAttribute("data-label")||"自动采证";
+    });
+}
+
+function wfCopyCmd(){
+  var t=$("wfCopyCmd").getAttribute("data-cmd")||"";
+  var done=function(){toast("已复制，去服务器执行");};
+  var fallback=function(){
+    var ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();
+    try{document.execCommand("copy");done();}catch(e){toast("复制失败，请手动选中复制");}
+    document.body.removeChild(ta);
+  };
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done).catch(fallback);}
+  else fallback();
+}
+
+function wfCloseNoAction(caseId){
+  var a=wfActor();if(!a)return;
+  var reason=prompt("关单理由（会写进审计记录）","诊断判定为误报或已自行恢复，无需处置");
+  if(!reason||!reason.trim())return;
+  var b=$("wfClose");
+  if(b){b.disabled=true;b.innerHTML='<span class="spin"></span>关单中';}
+  wfPost(caseId,"/close",{actor:a,reason:reason.trim()})
+    .then(function(d){toast("已关单："+(d.status||"closed"));load();showTrace(caseId);})
+    .catch(function(e){
+      toast("关单失败："+e.message);
+      if(b){b.disabled=false;b.textContent="确认无需处置并关单";}
+    });
+}
+
+function wfApproveExec(caseId){
+  var a=wfActor();if(!a)return;
+  var cmd=$("wfApproveExec").getAttribute("data-cmd")||"";
+  if(!confirm("即将执行：\n"+cmd+"\n\n批准人："+a+"\n执行后平台会自动采证，通过才关单。确认？"))return;
+  var b=$("wfApproveExec");b.disabled=true;b.innerHTML='<span class="spin"></span>执行并采证中…';
+  wfPost(caseId,"/approve-execute",{actor:a,note:"一键批准并执行"})
+    .then(function(d){
+      var ev=d.evidence||{},v=(ev.verdict||{});
+      if(d.auto_closed)toast("采证通过，已自动关单");
+      else if((d.execution||{}).dry_run)toast("演练模式：未真正执行，未自动关单");
+      else toast(v.passed?"采证通过":"已执行，但采证未确认恢复");
+      load();showTrace(caseId);
+    })
+    .catch(function(e){toast("失败："+e.message);b.disabled=false;b.textContent="批准并执行";});
 }
 
 function showTrace(caseId){
@@ -903,12 +1094,13 @@ function showTrace(caseId){
   api("/api/team/"+encodeURIComponent(caseId)).then(function(c){
     openDrawer("工单轨迹 · "+caseId,renderTrace(c));
     if($("wfApprove"))$("wfApprove").onclick=function(){wfApprove(caseId);};
+    if($("wfApproveExec"))$("wfApproveExec").onclick=function(){wfApproveExec(caseId);};
+    if($("wfRunCheck"))$("wfRunCheck").onclick=function(){wfRunCheck(caseId);};
+    if($("wfVerifyAuto"))$("wfVerifyAuto").onclick=function(){wfVerifyAuto(caseId);};
+    if($("wfCopyCmd"))$("wfCopyCmd").onclick=wfCopyCmd;
     if($("wfReject"))$("wfReject").onclick=function(){wfDecide(caseId,"rejected");};
     if($("wfCancel"))$("wfCancel").onclick=function(){wfDecide(caseId,"cancelled");};
-    if($("wfExec"))$("wfExec").onclick=function(){wfExec(caseId,$("wfExec").getAttribute("data-cmd"));};
     if($("wfClose"))$("wfClose").onclick=function(){wfCloseNoAction(caseId);};
-    if($("wfPass"))$("wfPass").onclick=function(){wfVerify(caseId,true);};
-    if($("wfFail"))$("wfFail").onclick=function(){wfVerify(caseId,false);};
   }).catch(function(e){
     openDrawer("工单轨迹 · "+caseId,'<div class="alert-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><div><b>工单载入失败</b><div class="desc">'+esc(e.message)+'</div></div></div>');
   });
@@ -926,7 +1118,7 @@ function renderSingleResult(d){
     '<div class="k">用量</div><div class="mono">'+esc(d.total_tokens||0)+' tokens · '+yuan(d.total_cost_usd)+'</div>'+
     '</div>';
   if(dg.root_cause||dg.suggested_action){
-    html+='<div class="block"><h4>结论</h4><div class="txt">'+esc(dg.root_cause||"（无根因）")+'</div>'+
+    html+='<div class="block"><h4>结论</h4><div class="txt">'+esc(rootCauseText(dg))+'</div>'+
       '<div class="kv"><div class="k">置信度</div><div class="mono">'+esc(dg.confidence==null?"-":dg.confidence)+'</div>'+
       '<div class="k">风险</div><div>'+esc(dg.risk||"-")+'</div>'+
       (dg.suggested_action?'<div class="k">建议动作</div><div>'+esc(dg.suggested_action)+'</div>':'')+'</div>'+
@@ -1229,7 +1421,7 @@ document.addEventListener("DOMContentLoaded",function(){
   var left=document.createElement("div"),right=document.createElement("div");
   right.id="alertDetail";right.className="card-body block";right.style.minHeight="420px";right.textContent="选择一条告警查看详情";
   var filters=document.createElement("div");filters.className="form-row";
-  filters.innerHTML='<input class="input" id="alertSearch" placeholder="搜索名称、实例或服务"><input class="input" type="datetime-local" id="alertSince" aria-label="接收时间起点"><select class="input" id="alertStatus"><option value="all">全部状态</option><option value="firing">未恢复</option><option value="resolved">已恢复</option></select>';
+  filters.innerHTML='<input class="input" id="alertSearch" placeholder="搜索名称、实例或服务"><input class="input" type="datetime-local" id="alertSince" aria-label="接收时间起点"><select class="input" id="alertStatus"><option value="all">全部状态</option><option value="open">未处理</option><option value="investigating">处理中</option><option value="resolved">已处置</option></select>';
   left.appendChild(filters);left.appendChild(region);wrap.appendChild(left);wrap.appendChild(right);
   ["alertSearch","alertSince","alertStatus"].forEach(function(id){get(id).oninput=function(){alertPage=1;renderAlerts();};});
   var panel=document.createElement("section"); panel.id="view-settings";panel.className="view";panel.hidden=true;

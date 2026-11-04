@@ -53,6 +53,16 @@ class Settings(BaseSettings):
     loki_url: str = "http://127.0.0.1:3100"
     scrape_timeout_s: float = Field(default=15.0, gt=0)
 
+    # ---------- 恢复验证（症状探针） ----------
+    # 连续 N 次满足期望区间才算恢复；间隔不要小于 Prometheus 的抓取间隔。
+    recovery_interval_s: float = Field(default=10.0, gt=0)
+    recovery_max_wait_s: float = Field(default=120.0, gt=0)
+
+    # ---------- 自动关单（高置信度误报） ----------
+    # 只对「root_cause=none + 置信度达标 + 零处置步骤 + 证据引用完整」的工单生效。
+    auto_close_false_positive: bool = True
+    auto_close_min_confidence: float = Field(default=0.9, ge=0.0, le=1.0)
+
 
 @lru_cache
 def get_settings() -> Settings:

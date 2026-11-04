@@ -277,7 +277,7 @@ function renderApproval(){
     const evHtml=ev.length?`<div class="k">证据链（${ev.length} 条）</div><div class="code">${esc(ev.map((e,i)=>`[E${i+1}] ${e.summary||''}　← ${e.tool||e.source||''}`).join('\n'))}</div>`:'';
     html+=`<div class="card" style="margin-top:12px">
       <h2>诊断结论</h2>
-      <div class="txt">${esc(dg.root_cause||dg.summary||'（无）')}</div>
+      <div class="txt">${esc((['none','null','n/a','-',''].indexOf(((dg.root_cause||'')+'').trim().toLowerCase())>=0)?(dg.summary||'未发现故障'):(dg.root_cause||dg.summary||'（无）'))}</div>
       ${dg.summary && dg.root_cause?`<div class="txt" style="margin-top:6px;color:#8b98a9">${esc(dg.summary)}</div>`:''}
       ${findings?`<div class="k">发现</div><div class="txt">${findings}</div>`:''}
       ${evHtml}

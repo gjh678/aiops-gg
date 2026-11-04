@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Callable, Protocol
 
+from .evidence_audit import audit_diagnosis, false_positive_verdict
 from .roles import Handoff, Role, RolePhase, RoleResult
 
 
@@ -200,7 +201,10 @@ class Orchestrator:
         )
         if diagnosis is None:
             return case
-        case.diagnosis = dict(diagnosis.payload)
+        # 证据标签与引用校验：补齐 metric/value/unit/source/at，
+        # 把引用不到真实证据的 finding 移入 unverified。校验结果随工单落盘。
+        case.diagnosis = audit_diagnosis(dict(diagnosis.payload))
+        diagnosis.payload = dict(case.diagnosis)
         h2 = self._handoff(
             case, Role.DIAGNOSIS, Role.REMEDIATION,
             instruction="依据根因给出分级处置方案，标出需人工审批的步骤",
@@ -232,6 +236,125 @@ class Orchestrator:
         case.stop_reason = "awaiting_approval"
         return case
 
+    async def auto_close_false_positive(
+        self, case: TeamCase, *, min_confidence: float = 0.9, actor: str = "系统",
+    ) -> bool:
+        """高置信度误报自动关单：满足条件时不再要求人工点两次。
+
+        仍走完整状态机（approved → closing → closed），并生成复盘报告；
+        复盘岗失败时退回确定性文本，保证工单不会卡在 closing。
+        """
+        if case.status is not TeamStatus.AWAITING_APPROVAL:
+            return False
+        verdict = false_positive_verdict(case.diagnosis, case.remediation, min_confidence)
+        if not verdict["eligible"]:
+            return False
+
+        # 延迟导入：app.workflow 依赖 team.orchestrator，模块级导入会成环
+        from app import workflow
+
+        confidence = verdict.get("confidence")
+        detail = (
+            f"高置信度误报自动关单：root_cause=none，confidence={confidence}，"
+            f"处置步骤 0，证据 {verdict.get('evidence_total', 0)} 条"
+        )
+        try:
+            workflow.record(
+                case, TeamStatus.APPROVED, actor=actor,
+                action="auto_approve", detail=detail,
+            )
+        except workflow.TransitionError:
+            return False
+
+        verification = {
+            "basis": "诊断岗判定未发现故障（高置信度误报），证据引用已校验",
+            "result": detail,
+            "checked_by": actor,
+            "checked_at": workflow._now(),
+            "auto_closed": True,
+            "evidence_quality": dict(case.diagnosis.get("evidence_quality") or {}),
+        }
+        self._event(case, "auto_close_started", detail=detail, verification=verification)
+
+        # approve() 只接受「待审批 / 待验证」；先补一条 approved → verifying，
+        # 让自动关单也留下与人工三步一致的审计链。
+        try:
+            workflow.record(
+                case, TeamStatus.VERIFYING, actor=actor,
+                action="auto_verify", detail=detail, verification=verification,
+            )
+        except workflow.TransitionError:
+            return False
+
+        try:
+            await self.approve(case, approved_by=actor, verification=verification, note=detail)
+        except Exception as exc:  # noqa: BLE001 - 复盘失败不能把工单留在中途
+            self._event(case, "auto_close_closure_failed", error=f"{type(exc).__name__}: {exc}")
+
+        if case.status is TeamStatus.CLOSED:
+            self._backfill_close_transitions(case, actor=actor, detail=detail, verification=verification)
+            return True
+
+        # 复盘岗不可用：用确定性文本补一份报告，仍走状态机写审计
+        if case.status is not TeamStatus.CLOSING:
+            try:
+                workflow.record(
+                    case, TeamStatus.CLOSING, actor=actor,
+                    action="close_without_action", detail=detail,
+                    verification=verification,
+                )
+            except workflow.TransitionError:
+                return False
+        elif not any(t.get("to") == TeamStatus.CLOSING.value for t in case.transitions):
+            workflow.append_entry(
+                case, TeamStatus.VERIFYING.value, TeamStatus.CLOSING.value,
+                actor=actor, action="close", detail=detail, verification=verification,
+            )
+        refs = [str(item.get("id")) for item in (case.diagnosis.get("evidence") or []) if item.get("id")]
+        case.closure = {
+            "report": (
+                "【自动关单】诊断岗判定未发现故障（root_cause=none），"
+                f"置信度 {confidence}，处置方案 0 步；平台未执行任何命令。"
+                "证据引用与标签见 diagnosis.evidence。"
+            ),
+            "knowledge_candidate": {
+                "title": "误报：" + (case.alert or "")[:60],
+                "root_cause": "none",
+                "evidence_refs": refs,
+            },
+            "auto_closed": True,
+        }
+        try:
+            workflow.record(
+                case, TeamStatus.CLOSED, actor=actor,
+                action="closed", detail=detail, verification=verification,
+            )
+        except workflow.TransitionError:
+            return False
+        case.stop_reason = "closed"
+        case.current_role = ""
+        self._event(case, "case_closed", closure=dict(case.closure))
+        return True
+
+    @staticmethod
+    def _backfill_close_transitions(
+        case: TeamCase, *, actor: str, detail: str, verification: dict,
+    ) -> None:
+        """approve() 内部直接改状态、不写 transitions；自动关单成功后补齐两条审计。"""
+        from app import workflow
+
+        tos = {str(item.get("to")) for item in case.transitions}
+        if TeamStatus.CLOSING.value not in tos:
+            workflow.append_entry(
+                case, TeamStatus.VERIFYING.value, TeamStatus.CLOSING.value,
+                actor=actor, action="close", detail=detail, verification=verification,
+            )
+        if TeamStatus.CLOSED.value not in tos:
+            workflow.append_entry(
+                case, TeamStatus.CLOSING.value, TeamStatus.CLOSED.value,
+                actor=actor, action="closed", detail=detail, verification=verification,
+            )
+
     async def approve(
         self, case: TeamCase, *, approved_by: str, verification: dict, note: str = "",
     ) -> TeamCase:
@@ -256,6 +379,23 @@ class Orchestrator:
         )
 
         closure_run = f"{case.case_id}/closure"
+        # facts：给复盘岗的事实清单，防止它把"方案里的步骤"叙述成"已执行的步骤"
+        exec_records = (case.remediation or {}).get("execution_records") or []
+        verdict = (case.verification or {}).get("evidence") or {}
+        # 演练记录也算"执行过"的话复盘会写成真执行了，这里只认非 dry_run 的记录
+        real_exec = [r for r in exec_records if not r.get("dry_run")]
+        facts = {
+            "platform_executed": bool(real_exec),
+            "dry_run_only": bool(exec_records) and not real_exec,
+            "executed_commands": [
+                {"command": r.get("command"), "exit_code": r.get("exit_code"),
+                 "dry_run": r.get("dry_run")}
+                for r in exec_records
+            ],
+            "verification_basis": (case.verification or {}).get("basis", ""),
+            "verdict_passed": verdict.get("passed"),
+            "verdict_reasons": verdict.get("reasons", []),
+        }
         closure = await self._call(
             case, Role.REVIEW_DISPATCH, RolePhase.CLOSURE,
             run_id=closure_run, parent_run_id=case.handoffs[-1].run_id,
@@ -266,6 +406,7 @@ class Orchestrator:
                 "remediation": dict(case.remediation),
                 "approval": dict(case.approval),
                 "verification": dict(case.verification),
+                "facts": facts,
             },
         )
         if closure is None:

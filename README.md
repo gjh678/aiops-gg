@@ -1,140 +1,140 @@
-# AIOps 微服务故障诊断与处置系统
+# AIOps Agent Platform
 
-> **2026-11-01 融合说明**：本仓库已并入 11-01 交付包（平台版：FastAPI 服务 + 9 个工具 + 真 RAG + 部署）。
-> 平台代码在根目录 `app/ agent/ llm/ tools/ rag/`，原 `kernel/` 三岗实现保留为历史与消融基线。
-> 详见 [融合说明](docs/融合说明.md)；平台版原始文档见 [平台版 README](docs/平台版-README.md)。
+> 一个能自主诊断微服务故障、并且能证明自己诊断得对的运维智能体平台。
 
-本仓库用于毕业设计《基于多智能体协同的微服务故障诊断与处置系统设计与实现》。项目目标不是做一个只会回答问题的运维聊天框，而是形成一条可复现的闭环：
+自研 ReAct 内核 + 可插拔工具层 + 成本账本，目标是回答三个问题：
+**它怎么想的？它说的对不对？它花了多少钱？**
 
-```text
-故障注入 → 多源观测 → 三岗协同诊断 → 处置审批
-        → SLO 验证 → 复盘归档 → 评测与知识沉淀
-```
+---
 
-## 当前状态
+## 当前进度
 
-| 模块 | 状态 |
-|---|---|
-| 自研 ReAct 内核 | **已完成**：四重终止（显式结束/步数/预算超时/重复动作）+ 步数用尽兜底总结，均有测试 |
-| 工具风险闸门、并发、重试、MCP | **已完成**：9 个只读工具，风险等级与幂等均已实现 |
-| 单 Agent 真实诊断 | **已完成**：`/diagnose` 多次真实运行，含真实 Prometheus/Docker 工具 |
-| 三岗协同 | **已完成（本地可跑）**：13 态状态机 + `RoleRunner` 协议；`ops/tickets/` 有 4 个真实工单归档 |
-| 处置审批 | **已完成**：显式状态机，要求验证依据才能关单（命令成功 ≠ 故障恢复） |
-| 本地 RAG | **已完成**：20 篇语料 / 123 chunk；DashScope embedding + BM25 + RRF + LLM 重排；检索评测 Hit@1 91% / MRR 0.947 |
-| 评测 harness | **已完成**：故障案例（5 个）、稳定性（重复跑方差）、检索（66 条 QA × 4 模式）三套 |
-| 消融实验 | 脚本就绪（`eval/ablation.py`），**正式批量对照未跑** |
-| 监控栈 | **部分部署**（2026-11-03 实查服务器）：prometheus v2.53.0 / grafana 11.1.0 / node-exporter v1.8.2 在跑；**alertmanager、cAdvisor、loki、promtail 配置齐全但未部署** |
-| 被观测业务系统（Sock Shop） | 配置就绪（`deploy/docker-compose.yml` 含 13 服务），**当前未在服务器启动** |
-| 影子模式 | 计划 |
-
-> **关于离线 fixture 与真实工具的边界**：
-> `kernel/fixtures/` 下的离线 fixture 只用于**无网络、无模型的回归演示**；
-> 平台路径（`/diagnose`、`/api/team/run`）已接入真实 Prometheus / Docker / 主机工具，
-> 三岗由 `team/runner.py` 驱动真实 `ReactAgent` 执行。
-> 但**真实故障注入实验目前仍是小样本**（`eval/harness.py` 跑过 5 个案例），
-> 不能据此推断总体准确率，正式实验见 `docs/04-实验设计与评测.md`。
-
-当前最权威的项目文字基线见 [文档导航](docs/README.md)。
-最近一次阶段验收见 [验收报告 v0](docs/reports/验收报告-v0.md)。
-
-## 三岗协同（2026-11-01）
-
-单 Agent 走 `/diagnose`，三岗走 `/api/team/run`，两条路径共用同一个 `agent.core.ReactAgent`，
-只是每岗一套提示词 + 一套工具白名单。
-
-| 岗位 | 工具 | 产出 |
+| 阶段 | 内容 | 状态 |
 |---|---|---|
-| 复盘调度岗（派单） | 无 | 优先级 / 受影响服务 / 排查方向 |
-| 诊断岗 | 9 个只读工具 | 根因 / findings / evidence / unverified |
-| 处置岗 | 无 | 分级步骤 / 审批项 / 回滚方案 |
-| 复盘调度岗（复盘） | 无 | 复盘报告 / 知识候选 |
+| W1 | 项目骨架：FastAPI 分层 / 配置 / 结构化日志 / Dockerfile | ✅ |
+| W2 | LLM 适配层：OpenAI 兼容协议 / 多 provider / 重试退避 / 成本记账 / 预算闸门 | ✅ |
+| W3 | 工具层 v1：查指标 / 查目标 / 查告警 / 列容器 / 取日志 | ✅ |
+| W4 | ReAct 内核：四重终止条件 / 重复动作检测 / 观测压缩 / 可回放 Step | ✅ |
+| W5 | 上下文工程：truncate / summary / reference 三策略、原始观测落盘、按需回读 | ✅ |
+| W6 | 工具层 MCP 化：独立进程、标准协议、可被任意 MCP 宿主复用 | ✅ |
+| W7–W8 | 运维知识库 RAG + 检索评测 | 待做 |
+| W9 | 离线回放 harness（RCAEval 批跑） | 待做 |
+| W10 | Tracing 与轨迹可视化 | 待做 |
+| W11 | 记忆分层与技能沉淀 | 待做 |
+| W12 | 消融实验（护栏 / 单多 agent / 模型档位） | 待做 |
 
-流程：派单 → 诊断 → 处置 → **人工审批** → 复盘关单。工单落盘在 `tickets/<case_id>/`
-（`01-dispatch.md` ~ `05-report.md` + 可还原的 `case.json`）。
+---
 
-```bash
-# 跑一次三岗（停在待审批，不自动执行）
-curl -X POST http://127.0.0.1:8000/api/team/run \
-  -H "X-Access-Token: $TOKEN" -H "Content-Type: application/json" \
-  -d '{"query":"主机 CPU 持续 90% 以上"}'
-
-# 人工审批 + 验证，然后复盘关单
-curl -X POST http://127.0.0.1:8000/api/team/<case_id>/approve \
-  -H "X-Access-Token: $TOKEN" -H "Content-Type: application/json" \
-  -d '{"approved_by":"值班长","verification":{"result":"P99 回到 130ms"}}'
-```
-
-页面：`/team`（三岗）、`/console`（单岗，作为对照基线）。
-
-## 快速验证
-
-在本机项目根目录运行：
-
-```powershell
-.\.venv\Scripts\python.exe kernel\tests\run_tests.py
-.\.venv\Scripts\python.exe kernel\demo.py --check
-```
-
-离线三岗演示不需要任何服务器、模型或网络，可从**任意 cwd** 用绝对路径运行：
+## 快速开始
 
 ```bash
-# <仓库根> 换成实际路径；默认停在 awaiting_approval 并写出工单
-python <仓库根>/kernel/team_demo.py
+# 1. 建环境
+python -m venv .venv
+.venv/Scripts/python.exe -m pip install -r requirements.txt   # Windows
+# source .venv/bin/activate && pip install -r requirements.txt  # Linux/macOS
 
-# 模拟人工审批 + 验证，随后 closure，并生成 index.html
-python <仓库根>/kernel/team_demo.py --approve
+# 2. 配置
+cp .env.example .env
+# 编辑 .env，填入 LLM_API_KEY（DeepSeek / 通义 / Moonshot 任一）
+
+# 3. 起服务
+.venv/Scripts/python.exe -m uvicorn app.main:app --reload --port 8000
+
+# 4. 验证
+curl http://127.0.0.1:8000/health
+curl http://127.0.0.1:8000/tools
 ```
 
-产物写入 `<仓库根>/ops/tickets/local-demo-<timestamp>/`，包含
-`index.html`、`ticket.json`、`team_trace.json`、`01-05` Markdown。
-所有输出都会标注“离线 fixture 演示，不是真实线上诊断”。
-
-本地知识库检索同样离线，可从任意 cwd 运行：
+诊断一次：
 
 ```bash
-python <仓库根>/kernel/rag_demo.py --query "上次 carts-db 怎么处理" --top-k 3
+curl -X POST http://127.0.0.1:8000/diagnose \
+  -H "Content-Type: application/json" \
+  -d '{"query":"监控告警：主机 CPU 持续 90% 以上","max_steps":8}'
 ```
 
-检索使用 BM25 + hashing 向量 + RRF 的**本地混合检索 MVP**；其中 hashing
-embedder 仅用于离线测试，不是语义模型，生产向量后端待接入。
+### 打开值班台
 
-真实诊断还需要设置 `DEEPSEEK_API_KEY`，并建立到被观测系统的 SSH/监控链路。
+```bash
+.venv/Scripts/python.exe -m uvicorn app.main:app --port 8000
+# 浏览器打开 http://127.0.0.1:8000/
+```
 
-## 文件夹说明
+首页由后端直接托管，不依赖任何前端构建工具。展示四项指标（CPU / 内存 / 磁盘 / 运行时长）、
+抓取目标健康、firing 告警，每 10 秒自动刷新。
 
-| 路径 | 用途 | 是否属于最终交付 |
-|---|---|---|
-| `team/` | 三岗协同（调度/诊断/处置）+ 人工审批闸门，接平台版 ReAct 内核 | 是，当前主线 |
-| `app/` `agent/` `llm/` `rag/` `tools/` | 平台版：FastAPI 服务、ReAct 内核、模型适配、RAG、9 个只读工具 | 是，当前主线 |
-| `kernel/` | 自研 ReAct 内核、工具层、trace、MCP Server、测试 | 历史实现与消融基线 |
-| `ops/` | 工单、证据链、人工审批记录和运维知识案例 | 是 |
-| `docs/` | 需求、架构、实验、验收、环境和场景库 | 是 |
-| `evidence/` | 已完成真实运行的决策轨迹、证据清单与 sha256 校验值 | 是，答辩举证材料 |
-| `_unused/` | 旧五岗 Agent、重复 trace、旧演示产物和生成缓存 | 否，可安全清理 |
-| `legacy/` | 单 Agent 与 LangGraph 五岗旧版运行时、五岗模板快照 | 历史基线，仅作对照，不参与新实验 |
-| `scenario/` | 故障场景库骨架，当前只有 README，无实现代码 | 是（骨架），后续填充 |
-| `deploy/` | 部署与环境骨架，当前只有 README，无实现代码 | 是（骨架），后续填充 |
-| `legacy/runtimes/aiops_agent.py` | 单 Agent 早期基线，用于组织形态对照 | 历史基线，不参与新实验 |
-| `legacy/runtimes/aiops_multiagent.py` | LangGraph 五岗旧版，用于历史对照 | 历史基线，非最终三岗架构 |
-| `.claude/` | Claude Code 本地配置与 Bash 护栏；旧五岗 Agent 已移入 `_unused/` | 否，本机工具配置 |
-| `.venv/` | 本机 Python 虚拟环境 | 否，可随时重建 |
-| `.workbuddy/` | 本机协作工具元数据 | 否 |
+数据来自 `GET /api/overview` —— 后端自己查 PromQL 聚合，**不嵌 Grafana**，所以 Grafana 挂了页面也不会白屏。
 
-## 基本原则
+### 查看诊断轨迹
 
-1. 被观测系统与智能体分离，故障注入不能影响诊断进程。
-2. Agent 只持有预注册工具，写操作必须人工审批，破坏性动作默认禁止。
-3. 原始遥测落盘，模型上下文只读结构化摘要和证据引用。
-4. 每个结论必须能追溯到工具观测、trace 和标准答案。
-5. 没有测试或实验证据的能力，只能写“计划”或“部分完成”，不能写成“已实现”。
+```bash
+# 生成一份示例数据（真实 Prometheus + 真实内核循环）
+.venv/Scripts/python.exe scripts/smoke_w4.py
+# 然后用浏览器打开 viewer.html，零依赖单文件
+```
 
-## 尚未完成
+`viewer.html` 支持三种数据来源：内置示例、上传 JSON 文件、粘贴 `POST /diagnose` 的返回。
 
-- 服务器相关：真实 Prometheus / Docker / 日志只读工具接入（P3）
-- 服务器相关：真实 SSH / 监控链路与故障注入环境（P4）
-- 统一观测 API 与 Loki/Alloy 日志链路
-- 自动故障场景库与批量回放
-- RAG 生产向量后端、把召回引用接入诊断岗、技能沉淀
-- 评测 harness 的正式批量实验（每场景 N≥10、方差）与 RCAEval 回放/三组对照
-- 影子模式与真实人工对照记录
-- 可部署版本、持续巡检与在线前端服务（当前只有本地单文件 HTML）
+它展示的是**决策轨迹**而不是聊天记录：每一步的 thought / action / 参数 / 观测 / token / 成本都能展开查看。
+这份东西在答辩和面试里的价值，远高于一个聊天界面。
+
+---
+
+## 目录结构
+
+```
+app/            HTTP 层：FastAPI 入口、路由、配置、日志
+agent/          ReAct 内核：core.py（循环）、types.py（可回放结构）、prompts.py
+llm/            模型适配：base.py（协议）、openai_compat.py（客户端）、cost.py（账本）、registry.py（工厂）
+tools/          工具层：prometheus.py、docker_tools.py、registry.py
+eval/           评测 harness（W9）
+guardrails/     风险闸门（W12）
+mcp_servers/    MCP 封装（W6）
+scripts/        冒烟与验证脚本
+tests/          单元测试（49 个）
+```
+
+---
+
+## 设计取舍（面试会被问的三条）
+
+**1. 不用 LangChain 的 AgentExecutor 当主循环。**
+黑盒，出问题查不进去，也学不到东西。内核自己写，才有资格谈终止条件、上下文策略、成本控制。
+
+**2. 多智能体不是起点。**
+先将单 agent + 工具 + 评测跑通；多 agent 是 W12 的实验变量，要用消融实验证明它到底在什么条件下有收益。
+
+**3. 观测只放摘要，原始数据落盘。**
+工具返回先压缩再进上下文，上下文占用从 O(数据量) 降到 O(结论数)。W5 会把这个策略做成可切换的。
+
+---
+
+## 验证现状（2026-11-01）
+
+- 单元测试：**61 passed**
+- 真实数据集成：工具层连真实 Prometheus（`47.99.2.222:9090`），查目标 / CPU / 内存 / 磁盘全部返回成功
+- **端到端真实模型（qwen-plus）**：7 次调用 / 7 步取证 / 11.6 s / **$0.0085**
+  结论：CPU 1.51%、内存 41.33%、磁盘 21.10%、iowait 0.011%，均正常；置信度 0.95
+- MCP 链路：外部客户端通过 stdio 协议列出 5 个工具并真实调用成功
+- **发现并修复的真实缺陷**：模型把 `100-(idle*100)` 算出的 `1.46` 误读成「idle 只有 1.46% → CPU 98.5%」。
+  修法：工具返回时带上原始 PromQL + prompt 强制「表达式 → 数值 → 结论」的证据格式。
+
+复现命令：
+
+```bash
+.venv/Scripts/python.exe scripts/diagnose.py     # 真实模型诊断（消耗 token）
+.venv/Scripts/python.exe scripts/smoke_w3.py     # 真实工具
+.venv/Scripts/python.exe scripts/smoke_w4.py     # 真实工具 + 内核循环（脚本化模型）
+.venv/Scripts/python.exe scripts/smoke_mcp.py    # MCP 协议链路
+```
+
+> 前置：本机已建立 SSH 隧道 `-L 9090:127.0.0.1:9090`，因为服务器上的 Prometheus 只绑回环。
+
+---
+
+## 安全约定
+
+- 工具层**只读**：不提供重启、删除、限流等写操作；建议动作只写进 `suggested_action` 交人工审批
+- 预算闸门在**调用前**拦截，不是事后算账
+- `.env` 已在 `.gitignore`，任何情况下不提交密钥
+- 服务只绑 `127.0.0.1`，通过 SSH 隧道访问

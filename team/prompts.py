@@ -35,7 +35,11 @@ DIAGNOSIS_SCHEMA = """\
   "confidence": 0.0,
   "summary": "结论与证据链",
   "findings": [{"id": "F1", "claim": "结论", "support_evidence_refs": ["E1"], "confidence": 0.0}],
-  "evidence": [{"id": "E1", "tool": "工具名", "summary": "观测摘要", "raw_ref": "原始引用"}],
+  "evidence": [{"id": "E1", "tool": "工具名",
+                "metric": "指标名或检查项", "value": 0.0, "unit": "%",
+                "source": "prometheus|docker|loki|host|knowledge",
+                "at": "2026-11-04T15:00:00+08:00",
+                "summary": "观测摘要", "raw_ref": "原始引用（PromQL / 容器名 / 日志路径）"}],
   "unverified": ["尚未证实的假设"]
 }"""
 
@@ -64,7 +68,13 @@ _ROLE_RULES = {
     (Role.DIAGNOSIS, None):
         "你可以使用只读工具取证（Prometheus 指标/抓取目标/告警、容器与日志、主机进程/磁盘/内存、运维知识库）。先取证再下结论；"
         "若证据显示没有故障，root_cause 填 none，summary 以「未发现故障」开头并给出反证；"
-        "每条 finding 必须引用 evidence 的 id，未证实的假设放进 unverified。",
+        "每条 finding 必须引用 evidence 的 id，未证实的假设放进 unverified。\n"
+        "## 证据标签（强制）\n"
+        "- evidence 每一项都必须带 metric / value / unit / source / at 五个标签；"
+        "取不到的字段如实写 \"未知\"，禁止编造观测值；\n"
+        "- metric 写指标名或检查项（如 node_cpu_seconds_total、容器状态）；"
+        "source 只能是 prometheus / docker / loki / host / knowledge；\n"
+        "- value 与 unit 必须来自同一次观测；summary 只做补充说明，不能成为唯一信息源。",
     (Role.REMEDIATION, None):
         "你只依据诊断证据生成分级处置方案，标出需人工审批的步骤。你没有任何工具，"
         "绝不能声称已执行、已重启或已恢复。\n"
@@ -74,7 +84,13 @@ _ROLE_RULES = {
         "- 诊断证据里没出现过的组件，一律不许出现在方案里；不确定就先说\"需人工确认\"，不要编造。\n"
         "- 若诊断为「未发现故障」，summary 写明无需处置，steps 可以是空数组。",
     (Role.REVIEW_DISPATCH, RolePhase.CLOSURE):
-        "你汇总诊断、处置、审批与验证结果，生成复盘报告与知识候选。你没有任何工具。",
+        "你汇总诊断、处置、审批与验证结果，生成复盘报告与知识候选。你没有任何工具。\n"
+        "## 事实纪律（违反即废稿）\n"
+        "- inputs.facts 是唯一可信的事实清单：platform_executed=false 时，报告中**禁止**出现"
+        "「已执行/已重启/已启动」等字样，处置一节必须写明「平台未代执行命令，由运维在平台外处置」；\n"
+        "- 只有 remediation.execution_records 里真实存在的记录才能写成已执行，且退出码、演练标记要如实带出；\n"
+        "- 验证一节只能复述 verification.evidence.reasons 里的结论，不许追加模型自己的推断；\n"
+        "- 诊断中未经证实的假设（unverified）不得在复盘中写成事实。",
 }
 
 _SCHEMAS = {

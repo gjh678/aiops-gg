@@ -18,6 +18,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+STATE_OPEN = "open"
+STATE_INVESTIGATING = "investigating"
+STATE_RESOLVED = "resolved"
+STATE_IGNORED = "ignored"
+
 ROOT = Path(__file__).resolve().parents[1]
 ALERT_DIR = ROOT / "ops" / "alerts"
 ALERT_FILE = ALERT_DIR / "alerts.jsonl"
@@ -33,6 +38,9 @@ def normalize(payload: dict[str, Any]) -> list[dict[str, Any]]:
             "id": uuid.uuid4().hex[:10],
             "received_at": datetime.now().astimezone().isoformat(timespec="seconds"),
             "status": a.get("status", "firing"),
+            # 处理状态与工单是两条线，靠 state / case_id 串起来
+            "state": "resolved" if a.get("status") == "resolved" else STATE_OPEN,
+            "case_id": "",
             "alertname": labels.get("alertname", "unknown"),
             "severity": labels.get("severity", "warning"),
             "instance": labels.get("instance", ""),
@@ -95,3 +103,198 @@ def format_alert_text(a: dict[str, Any]) -> str:
         lines.append(f"详情：{a['description']}")
     lines.append(f"时间：{a.get('received_at')}")
     return "\n".join(lines)
+
+
+def load_all() -> list[dict[str, Any]]:
+    """整表读取（告警量很小，重写比追加更适合改状态）。"""
+    if not ALERT_FILE.is_file():
+        return []
+    out: list[dict[str, Any]] = []
+    for line in ALERT_FILE.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            out.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return out
+
+
+def _normalize_status(item: dict[str, Any]) -> dict[str, Any]:
+    """把 status 对齐到 state。
+
+    state 是「处理状态」，status 是「告警状态」。之前 resolve_for_case / ack 只改
+    state，导致出现 status=firing 但 state=resolved 的记录——任何按 status 筛选的
+    逻辑都会把已恢复的告警当成活动告警。
+    """
+    if item.get("state") in (STATE_RESOLVED, STATE_IGNORED):
+        item["status"] = "resolved"
+    elif item.get("state") in (STATE_OPEN, STATE_INVESTIGATING):
+        item["status"] = "firing"
+    return item
+
+
+def _collapse_live(items: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
+    """同一 fingerprint 的多条「活动」记录合并成一条。
+
+    保留较新的那条，把旧记录的 repeats / case_id / first_seen 合并过去。
+    resolved / ignored 的历史记录不动（审计需要）。
+    """
+    live: dict[str, int] = {}
+    drop: set[int] = set()
+    for idx, item in enumerate(items):
+        fp = item.get("fingerprint") or ""
+        if not fp or item.get("state") not in (STATE_OPEN, STATE_INVESTIGATING):
+            continue
+        prev = live.get(fp)
+        if prev is None:
+            live[fp] = idx
+            continue
+        newer, older = (
+            (idx, prev)
+            if (items[idx].get("received_at") or "") >= (items[prev].get("received_at") or "")
+            else (prev, idx)
+        )
+        items[newer]["repeats"] = int(items[newer].get("repeats") or 1) + int(items[older].get("repeats") or 1)
+        if not items[newer].get("case_id") and items[older].get("case_id"):
+            items[newer]["case_id"] = items[older]["case_id"]
+        firsts = [x for x in (items[newer].get("first_seen"), items[older].get("first_seen")) if x]
+        if firsts:
+            items[newer]["first_seen"] = min(firsts)
+        drop.add(older)
+        live[fp] = newer
+    return [a for i, a in enumerate(items) if i not in drop], len(drop)
+
+
+def compact() -> dict[str, int]:
+    """一次性清理：合并重复的活动告警 + 修正 status/state 不一致。"""
+    original = load_all()
+    items, dropped = _collapse_live(original)
+    _rewrite(items)
+    return {"before": len(original), "after": len(items), "dropped": dropped}
+
+
+def _rewrite(items: list[dict[str, Any]]) -> None:
+    ALERT_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = ALERT_FILE.with_suffix(".jsonl.tmp")
+    tmp.write_text(
+        "\n".join(json.dumps(_normalize_status(i), ensure_ascii=False) for i in items) + "\n",
+        encoding="utf-8",
+    )
+    tmp.replace(ALERT_FILE)
+
+
+def _patch(pred, fields: dict[str, Any]) -> int:
+    items = load_all()
+    hit = 0
+    for it in items:
+        if pred(it):
+            it.update(fields)
+            hit += 1
+    if hit:
+        _rewrite(items)
+    return hit
+
+
+def _now() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def link_case(alert_id: str, case_id: str) -> int:
+    """从告警发起诊断：告警进入「处理中」。"""
+    if not alert_id:
+        return 0
+    return _patch(
+        lambda a: a.get("id") == alert_id,
+        {"state": STATE_INVESTIGATING, "case_id": case_id, "linked_at": _now()},
+    )
+
+
+def resolve_for_case(case_id: str, actor: str = "", reason: str = "") -> int:
+    """工单关单后，把关联告警标记为已处置。"""
+    if not case_id:
+        return 0
+    return _patch(
+        lambda a: a.get("case_id") == case_id and a.get("state") != STATE_RESOLVED,
+        {
+            "state": STATE_RESOLVED,
+            "resolved_at": _now(),
+            "resolved_by": actor or "系统",
+            "resolution": reason or "关联工单已关单",
+        },
+    )
+
+
+def ack(alert_id: str, actor: str, reason: str) -> int:
+    """人工忽略：没有工单也能消警，但要留人和理由。"""
+    return _patch(
+        lambda a: a.get("id") == alert_id,
+        {
+            "state": STATE_IGNORED,
+            "resolved_at": _now(),
+            "resolved_by": actor,
+            "resolution": reason or "人工忽略",
+        },
+    )
+
+
+def stats(items: list[dict[str, Any]] | None = None) -> dict[str, int]:
+    data = load_all() if items is None else items
+    out = {STATE_OPEN: 0, STATE_INVESTIGATING: 0, STATE_RESOLVED: 0, STATE_IGNORED: 0}
+    for a in data:
+        st = a.get("state") or (STATE_RESOLVED if a.get("status") == "resolved" else STATE_OPEN)
+        out[st] = out.get(st, 0) + 1
+    out["total"] = len(data)
+    return out
+
+
+def resolve_by_fingerprint(fingerprint: str, note: str = "Alertmanager 已恢复") -> int:
+    """收到 resolved 事件时，按 fingerprint 把之前的 firing 记录收掉。"""
+    if not fingerprint:
+        return 0
+    return _patch(
+        lambda a: a.get("fingerprint") == fingerprint and a.get("state") != STATE_RESOLVED,
+        {"state": STATE_RESOLVED, "status": "resolved",
+         "resolved_at": _now(), "resolved_by": "alertmanager", "resolution": note},
+    )
+
+
+def upsert(items: list[dict[str, Any]]) -> dict[str, int]:
+    """按 fingerprint 去重写入。
+
+    - 同 fingerprint 且尚未结束的记录：只刷新 received_at / last_seen / repeats，不新增；
+    - resolved 事件：不落新行，交给 resolve_by_fingerprint 回收已有记录；
+    - 其余按新告警追加。
+    """
+    existing = load_all()
+    existing, collapsed = _collapse_live(existing)
+    live = {
+        a.get("fingerprint"): a
+        for a in existing
+        if a.get("fingerprint") and a.get("state") in (STATE_OPEN, STATE_INVESTIGATING)
+    }
+    added = updated = skipped = 0
+    for it in items:
+        fp = it.get("fingerprint") or ""
+        if it.get("status") == "resolved":
+            skipped += 1
+            continue
+        cur = live.get(fp) if fp else None
+        if cur is not None:
+            cur["received_at"] = it.get("received_at", cur.get("received_at"))
+            cur["last_seen"] = it.get("received_at", cur.get("last_seen"))
+            cur["repeats"] = int(cur.get("repeats") or 1) + 1
+            # 摘要/描述可能被上游更新，跟着刷
+            for k in ("summary", "description", "severity", "service", "instance"):
+                if it.get(k):
+                    cur[k] = it[k]
+            updated += 1
+        else:
+            it["repeats"] = 1
+            it["first_seen"] = it.get("received_at")
+            existing.append(it)
+            added += 1
+    if added or updated or collapsed:
+        _rewrite(existing)
+    return {"added": added, "updated": updated, "skipped_resolved": skipped, "collapsed": collapsed}

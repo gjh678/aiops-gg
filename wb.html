@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AIOps 工作台 · 多智能体故障诊断与处置</title>
+<meta name="description" content="告警接入、三岗协同诊断、人工审批执行与轨迹回放的工作台。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600&family=Red+Hat+Text:wght@400;500&family=Red+Hat+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Furrow (deal 1/3, seed aiops-f06d·fb1f43bb·2026-11-01·r0
+ * nav: 左侧一列 7 入口，计数取自接口，<60rem 收为菜单 · signature: 工单队列（三岗跑完的台账） · states: loading, empty, error, full
+ * axes: light/grotesk-sans/warm · posture: committed · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V4 · weakest: S, 运维台的指标行容易长得像任何 dev tool; 用真实接口计数 + 工单台账做主张，砍掉了欢迎语和四个图标块 */
+@import url("./tokens.css");
+@import url("./base.css");
+
+/* ---------- shell ---------- */
+.app{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100dvh}
+.sidebar{border-right:var(--rule-hair) solid var(--color-rule);background:var(--color-paper-3);display:flex;flex-direction:column;gap:var(--space-lg);padding:var(--space-lg) var(--space-md);overflow-y:auto}
+.brand{display:flex;align-items:center;gap:var(--space-sm);padding-inline:var(--space-xs)}
+.brand svg{width:22px;height:22px;color:var(--color-ink)}
+.brand-name{font-family:var(--font-display);font-weight:var(--display-weight);font-size:var(--text-lg);letter-spacing:var(--tracking-display)}
+.nav{flex:1}
+.nav ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-3xs)}
+.nav a{display:flex;align-items:center;gap:var(--space-sm);min-height:40px;padding:0 var(--space-sm);border-radius:var(--radius-pill);color:var(--color-ink-2);font-size:var(--text-sm);font-weight:500;text-decoration:none}
+.nav a:hover{background:var(--color-paper-2);color:var(--color-ink)}
+.nav a[aria-current="page"]{background:var(--color-accent);color:var(--color-accent-ink)}
+.nav a[aria-current="page"] .nav-count{background:color-mix(in oklab,var(--color-accent-ink) 14%,transparent);color:var(--color-accent-ink)}
+.nav svg{width:16px;height:16px;flex:none}
+.nav-count{margin-left:auto;font-family:var(--font-outlier);font-size:var(--text-xs);font-variant-numeric:tabular-nums;background:var(--color-paper-2);border:var(--rule-hair) solid var(--color-rule);border-radius:999px;padding:var(--space-3xs) var(--space-xs)}
+.side-foot{border-top:var(--rule-hair) solid var(--color-rule);padding-top:var(--space-md);display:flex;flex-direction:column;gap:var(--space-sm)}
+.side-foot dl{display:grid;grid-template-columns:auto 1fr;gap:var(--space-3xs) var(--space-sm);margin:0;font-size:var(--text-xs)}
+.side-foot dt{color:var(--color-muted)}
+.side-foot dd{margin:0;font-family:var(--font-outlier);font-variant-numeric:tabular-nums;text-align:right}
+.token label{display:block;font-size:var(--text-xs);font-weight:500;color:var(--color-muted);margin-bottom:var(--space-3xs)}
+.token input{width:100%;min-height:36px;border:var(--rule-hair) solid var(--color-muted);border-radius:var(--radius-pill);background:var(--color-sheet);color:var(--color-ink);font-family:var(--font-outlier);font-size:var(--text-xs);padding:0 var(--space-sm);outline:2px solid transparent;outline-offset:-3px}
+.token input:hover{background:var(--color-paper-2)}
+.token input:focus-visible{outline-color:var(--color-focus)}
+.token-note{font-size:var(--text-xs);color:var(--color-muted)}
+.token-note[data-ok="1"]{color:var(--color-green)}
+
+/* ---------- main ---------- */
+.main{min-width:0;display:flex;flex-direction:column}
+.topbar{position:sticky;top:0;z-index:var(--z-sticky);display:flex;align-items:center;gap:var(--space-md);flex-wrap:wrap;padding:var(--space-md) var(--space-lg);background:color-mix(in oklab,var(--color-paper) 88%,transparent);backdrop-filter:blur(8px);border-bottom:var(--rule-hair) solid var(--color-rule)}
+.topbar h1{font-size:var(--text-xl);max-width:none}
+.topbar .sub{font-size:var(--text-sm);color:var(--color-muted);flex:1;min-width:200px}
+.topbar-meta{font-family:var(--font-outlier);font-size:var(--text-xs);color:var(--color-muted);font-variant-numeric:tabular-nums}
+.menu-btn{display:none}
+main{padding:var(--space-lg);display:flex;flex-direction:column;gap:var(--space-lg);max-width:calc(var(--container) - 248px);width:100%}
+
+/* ---------- controls ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-xs);min-height:36px;padding:0 var(--space-md);border:var(--rule-hair) solid var(--color-rule);border-radius:var(--radius-pill);background:transparent;color:var(--color-ink);font-family:var(--font-body);font-size:var(--text-sm);font-weight:500;cursor:pointer;transition:background-color var(--dur-micro) var(--ease-out),color var(--dur-micro) var(--ease-out),transform var(--dur-micro) var(--ease-out)}
+.btn:hover{background:var(--color-paper-2);border-color:var(--color-muted)}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn--primary{background:var(--color-accent);color:var(--color-accent-ink);border-color:color-mix(in oklab,var(--color-accent) 78%,var(--color-ink));box-shadow:inset 0 1px 0 color-mix(in oklab,var(--color-sheet) 32%,transparent),inset 0 -1px 0 color-mix(in oklab,var(--color-ink) 10%,transparent)}
+.btn--primary:hover{background:color-mix(in oklab,var(--color-accent) 88%,var(--color-ink))}
+.btn--sm{min-height:30px;padding:0 var(--space-sm);font-size:var(--text-xs)}
+.chips{display:flex;gap:var(--space-xs);flex-wrap:wrap}
+.chip{min-height:30px;padding:0 var(--space-sm);border:var(--rule-hair) solid var(--color-rule);border-radius:999px;background:transparent;color:var(--color-muted);font-family:var(--font-body);font-size:var(--text-xs);font-weight:500;cursor:pointer;transition:background-color var(--dur-micro) var(--ease-out),color var(--dur-micro) var(--ease-out)}
+.chip:hover{color:var(--color-ink);border-color:var(--color-muted)}
+.chip[aria-pressed="true"]{background:var(--color-accent);border-color:color-mix(in oklab,var(--color-accent) 78%,var(--color-ink));color:var(--color-accent-ink)}
+
+/* ---------- stats ---------- */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-md)}
+.stat{border-top:2px solid var(--color-ink);padding-top:var(--space-sm)}
+.stat dt{font-size:var(--text-sm);color:var(--color-muted)}
+.stat dd{margin:var(--space-2xs) 0 0;font-family:var(--font-outlier);font-size:var(--text-2xl);font-weight:500;font-variant-numeric:tabular-nums;line-height:1.1}
+.stat .unit{font-size:var(--text-sm);color:var(--color-muted);margin-left:var(--space-2xs)}
+.stat[data-signal="live"] dd{color:var(--color-ink)}
+.stat[data-signal="ok"] dd{color:var(--color-green)}
+
+/* ---------- panels ---------- */
+.panels{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:var(--space-lg);align-items:start}
+.panel{min-width:0;display:flex;flex-direction:column;gap:var(--space-sm)}
+.panel-head{display:flex;align-items:baseline;gap:var(--space-sm);flex-wrap:wrap;border-bottom:var(--rule-hair) solid var(--color-ink);padding-bottom:var(--space-2xs)}
+.panel-head h2{font-size:var(--text-section)}
+.panel-head .hint{font-size:var(--text-xs);color:var(--color-muted);margin-left:auto}
+.region{min-height:120px}
+.ruled{border-top:var(--rule-hair) solid var(--color-ink)}
+.ruled>*{border-bottom:var(--rule-hair) solid var(--color-rule)}
+
+/* rows */
+.rows{list-style:none;margin:0;padding:0}
+.row-item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--space-sm);align-items:baseline;padding:var(--space-sm) var(--space-2xs)}
+.row-item:hover{background:var(--color-paper-2)}
+.row-item .nm{font-weight:500;font-size:var(--text-sm);overflow-wrap:break-word;min-width:0}
+.row-item .sm{font-size:var(--text-xs);color:var(--color-muted);margin-top:var(--space-3xs)}
+.row-item .t{font-family:var(--font-outlier);font-size:var(--text-xs);color:var(--color-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tag{display:inline-block;font-size:var(--text-xs);font-weight:500;padding:1px var(--space-xs);border-radius:var(--radius-pill);border:var(--rule-hair) solid var(--color-rule);color:var(--color-muted);white-space:nowrap}
+.tag--crit{background:var(--color-accent);border-color:color-mix(in oklab,var(--color-accent) 78%,var(--color-ink));color:var(--color-accent-ink)}
+.tag--warn{background:var(--color-accent-soft);border-color:color-mix(in oklab,var(--color-accent) 40%,var(--color-rule));color:var(--color-ink-2)}
+.tag--ok{background:var(--color-green-soft);border-color:color-mix(in oklab,var(--color-green) 35%,var(--color-rule));color:var(--color-green)}
+.tag--mute{color:var(--color-muted)}
+
+/* table */
+table{width:100%;border-collapse:collapse;font-size:var(--text-sm)}
+caption{text-align:left;font-size:var(--text-xs);color:var(--color-muted);padding-bottom:var(--space-xs)}
+th,td{text-align:left;padding:var(--space-sm) var(--space-xs);border-bottom:var(--rule-hair) solid var(--color-rule);vertical-align:baseline}
+thead th{font-weight:500;font-size:var(--text-xs);color:var(--color-muted);white-space:nowrap;border-bottom:var(--rule-hair) solid var(--color-ink)}
+td.num,th.num{font-family:var(--font-outlier);font-variant-numeric:tabular-nums;white-space:nowrap}
+tbody tr:hover{background:var(--color-paper-2)}
+.cell-actions{text-align:right;white-space:nowrap}
+
+/* states */
+.state{padding:var(--space-lg) var(--space-sm);font-size:var(--text-sm);color:var(--color-muted);display:flex;flex-direction:column;gap:var(--space-sm);align-items:flex-start}
+.state b{color:var(--color-ink);font-weight:500}
+.state .act{margin-top:var(--space-2xs)}
+.state--error{color:var(--color-error)}
+.state--error b{color:var(--color-error)}
+.skel{background:linear-gradient(90deg,var(--color-paper-3) 0%,var(--color-paper-2) 50%,var(--color-paper-3) 100%);background-size:200% 100%;border-radius:var(--radius-pill);height:14px;margin:var(--space-sm) 0}
+.skel--w1{width:38%}.skel--w2{width:72%}.skel--w3{width:88%}.skel--h{height:44px;border-radius:var(--radius-pill)}
+@media (prefers-reduced-motion:reduce){.skel{animation:none;background:var(--color-paper-3)}}
+@keyframes skel{from{background-position:200% 0}to{background-position:-200% 0}}
+.skel{animation:skel 1.4s linear infinite}
+
+/* pipeline (signature) */
+.pipe{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-md);border-top:var(--rule-hair) solid var(--color-ink);padding-top:var(--space-sm)}
+.pipe-step{display:flex;flex-direction:column;gap:var(--space-3xs);min-width:0}
+.pipe-step .n{font-family:var(--font-outlier);font-size:var(--text-2xl);font-weight:500;font-variant-numeric:tabular-nums;line-height:1.1}
+.pipe-step .l{font-size:var(--text-sm);color:var(--color-muted)}
+.pipe-step .m{font-size:var(--text-xs);color:var(--color-muted);font-family:var(--font-outlier);font-variant-numeric:tabular-nums}
+
+.skip{position:absolute;left:-9999px}
+.skip:focus{left:var(--space-sm);top:var(--space-sm);z-index:var(--z-modal);background:var(--color-sheet);padding:var(--space-xs) var(--space-sm);border-radius:var(--radius-pill)}
+
+@media (max-width:60rem){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .sidebar{position:fixed;inset:0 auto 0 0;width:264px;z-index:var(--z-sticky-nav);transform:translateX(-100%);transition:transform var(--dur-short) var(--ease-out);box-shadow:var(--shadow-lift)}
+  .sidebar[data-open="1"]{transform:translateX(0)}
+  .menu-btn{display:inline-flex}
+  main{padding:var(--space-md);max-width:none}
+  .panels{grid-template-columns:minmax(0,1fr)}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pipe{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (prefers-reduced-motion:reduce){.sidebar{transition:none}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到主内容</a>
+<div class="app">
+
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <path d="M3 20h18M6 20V9l6-5 6 5v11M10 20v-5h4v5"/>
+      </svg>
+      <span class="brand-name">AIOps 工作台</span>
+    </div>
+
+    <nav class="nav" id="nav" aria-label="主导航">
+      <ul>
+        <li><a href="/workbench" aria-current="page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          工作台</a></li>
+        <li><a href="/alerts">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6c0 5-2 6-2 6h16s-2-1-2-6a6 6 0 0 0-6-6z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+          告警中心<span class="nav-count" id="navAlerts">0</span></a></li>
+        <li><a href="/team">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 20c0-2.5 1.6-4.5 3.5-4.5s3.5 2 3.5 4.5"/></svg>
+          工单队列<span class="nav-count" id="navCases">0</span></a></li>
+        <li><a href="/console">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l2.5 2.5L7 14M12 15h5"/></svg>
+          单岗控制台</a></li>
+        <li><a href="/trace">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6h6l2 3h8M4 12h10M4 18h7"/></svg>
+          轨迹回放</a></li>
+        <li><a href="/">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>
+          状态总览</a></li>
+        <li><a href="/docs" target="_blank" rel="noreferrer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h6M10 16h6"/></svg>
+          API 文档</a></li>
+      </ul>
+    </nav>
+
+    <div class="side-foot">
+      <dl>
+        <dt>环境</dt><dd id="env">读取中</dd>
+        <dt>版本</dt><dd id="version">读取中</dd>
+        <dt>运行</dt><dd id="uptime">读取中</dd>
+        <dt>模型</dt><dd id="llm">读取中</dd>
+      </dl>
+      <div class="token">
+        <label for="token">访问令牌</label>
+        <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="X-Access-Token">
+      </div>
+      <button class="btn btn--sm" id="tokenSave" type="button">保存并重载</button>
+      <p class="token-note" id="tokenNote">令牌只存在本标签页，不随页面外发。</p>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="btn btn--sm menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="sidebar">菜单</button>
+      <h1>工作台</h1>
+      <p class="sub">告警在这里落地，人决定要不要唤起 agent。</p>
+      <span class="topbar-meta" id="ts">读取中</span>
+      <button class="btn btn--primary" id="refresh" type="button">刷新数据</button>
+    </header>
+
+    <main id="main">
+      <section class="stats" id="stats" aria-label="关键指标">
+        <dl class="stat" data-signal="live"><dt>未恢复告警</dt><dd id="sAlerts">0</dd></dl>
+        <dl class="stat"><dt>待审批工单</dt><dd id="sPending">0</dd></dl>
+        <dl class="stat" data-signal="ok"><dt>已关单工单</dt><dd id="sClosed">0</dd></dl>
+        <dl class="stat"><dt>白名单动作</dt><dd id="sActions">0</dd></dl>
+      </section>
+
+      <section class="panel" aria-label="告警流转">
+        <div class="panel-head">
+          <h2>告警流转</h2>
+          <span class="hint" id="pipeHint">按当前落盘的告警与工单统计</span>
+        </div>
+        <div class="pipe">
+          <div class="pipe-step"><span class="n" id="pAlert">0</span><span class="l">收到的告警</span><span class="m" id="pAlertM">0 未恢复</span></div>
+          <div class="pipe-step"><span class="n" id="pCase">0</span><span class="l">生成的工单</span><span class="m" id="pCaseM">0 待审批</span></div>
+          <div class="pipe-step"><span class="n" id="pPending">0</span><span class="l">等待人工审批</span><span class="m" id="pPendingM">暂无待办</span></div>
+          <div class="pipe-step"><span class="n" id="pClosed">0</span><span class="l">已验证关单</span><span class="m" id="pClosedM">尚未关单</span></div>
+        </div>
+      </section>
+
+      <div class="panels">
+        <section class="panel" id="pAlerts" aria-label="告警流">
+          <div class="panel-head">
+            <h2>告警流</h2>
+            <span class="hint">最近 100 条</span>
+          </div>
+          <div class="chips" id="alertChips" role="group" aria-label="按严重程度筛选">
+            <button class="chip" type="button" data-f="all" aria-pressed="true">全部</button>
+            <button class="chip" type="button" data-f="critical" aria-pressed="false">严重</button>
+            <button class="chip" type="button" data-f="warning" aria-pressed="false">警告</button>
+            <button class="chip" type="button" data-f="firing" aria-pressed="false">未恢复</button>
+            <button class="chip" type="button" data-f="resolved" aria-pressed="false">已恢复</button>
+          </div>
+          <div class="region" id="alertsRegion" aria-live="polite">
+            <div class="skel skel--h"></div><div class="skel skel--w2"></div><div class="skel skel--w3"></div><div class="skel skel--w1"></div>
+          </div>
+        </section>
+
+        <section class="panel" id="pCases" aria-label="工单队列">
+          <div class="panel-head">
+            <h2>工单队列</h2>
+            <span class="hint">三岗跑完即落账</span>
+          </div>
+          <div class="chips" id="caseChips" role="group" aria-label="按状态筛选工单">
+            <button class="chip" type="button" data-f="all" aria-pressed="true">全部</button>
+            <button class="chip" type="button" data-f="awaiting_approval" aria-pressed="false">待审批</button>
+            <button class="chip" type="button" data-f="closed" aria-pressed="false">已关单</button>
+          </div>
+          <div class="region" id="casesRegion" aria-live="polite">
+            <div class="skel skel--h"></div><div class="skel skel--w2"></div><div class="skel skel--w3"></div><div class="skel skel--w1"></div>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel" id="pActions" aria-label="动作白名单">
+        <div class="panel-head">
+          <h2>动作白名单</h2>
+          <span class="hint">只有这些动作能被审批执行；未开执行开关时为演练模式</span>
+        </div>
+        <div class="region" id="actionsRegion" aria-live="polite">
+          <div class="skel skel--h"></div><div class="skel skel--w3"></div><div class="skel skel--w2"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id);};
+var TOKEN_KEY="aiops_token";
+var TOKEN=(function(){
+  var q=new URLSearchParams(location.search).get("token");
+  if(q){try{sessionStorage.setItem(TOKEN_KEY,q);}catch(e){}return q;}
+  try{return sessionStorage.getItem(TOKEN_KEY)||"";}catch(e){return "";}
+})();
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function toastEl(){var t=$("toast");return t;}
+function toast(msg){
+  var t=toastEl();if(!t){t=document.createElement("div");t.id="toast";t.className="toast";document.body.appendChild(t);
+    t.style.cssText="position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--color-paper-2);border:var(--rule-hair) solid var(--color-ink);color:var(--color-ink);font-size:var(--text-sm);padding:var(--space-xs) var(--space-md);border-radius:var(--radius-pill);box-shadow:var(--shadow-lift);opacity:0;transition:opacity var(--dur-short) var(--ease-out);z-index:var(--z-toast)";}
+  t.textContent=msg;t.style.opacity="1";clearTimeout(t._x);t._x=setTimeout(function(){t.style.opacity="0";},2200);
+}
+function fmtTime(ts){if(!ts)return "";return String(ts).replace("T"," ").replace(/(\+.*|Z)$/,"");}
+function fmtUptime(s){
+  if(s==null||isNaN(s))return "未知";
+  var h=Math.floor(s/3600),m=Math.floor(s%3600/60);
+  return h>0?(h+" 小时 "+m+" 分"):(m+" 分");
+}
+var state={alerts:[],cases:[],actions:[],alertFilter:"all",caseFilter:"all"};
+
+function api(path,opt){
+  var o=opt||{};
+  var headers={};for(var k in (o.headers||{}))headers[k]=o.headers[k];
+  if(TOKEN)headers["X-Access-Token"]=TOKEN;
+  return fetch(path,{method:o.method||"GET",headers:headers,body:o.body})
+    .then(function(r){
+      if(r.status===401||r.status===403)throw new Error("鉴权失败（401）：请确认左上角令牌是否正确");
+      return r.json().then(function(d){
+        if(!r.ok)throw new Error(d.detail||("HTTP "+r.status));
+        return d;
+      });
+    });
+}
+
+/* ---------- 侧栏 ---------- */
+function loadMeta(){
+  api("/health").then(function(d){
+    $("env").textContent=d.env||"未知";
+    $("version").textContent=d.version||"未知";
+    $("uptime").textContent=fmtUptime(d.uptime_s);
+    $("llm").textContent=d.llm_configured?"已配置":"未配置";
+  }).catch(function(){$("version").textContent="取不到";});
+}
+$("token").value=TOKEN;
+$("tokenSave").onclick=function(){
+  var v=$("token").value.trim();
+  try{sessionStorage.setItem(TOKEN_KEY,v);}catch(e){}
+  toast("已保存，正在重载");setTimeout(function(){location.reload();},350);
+};
+$("menuBtn").onclick=function(){
+  var sb=$("sidebar"),open=sb.getAttribute("data-open")==="1";
+  sb.setAttribute("data-open",open?"0":"1");
+  $("menuBtn").setAttribute("aria-expanded",open?"false":"true");
+};
+
+/* ---------- 筛选（状态进 URL） ---------- */
+function readFilters(){
+  var q=new URLSearchParams(location.search);
+  state.alertFilter=q.get("sev")||"all";
+  state.caseFilter=q.get("status")||"all";
+  document.querySelectorAll("#alertChips .chip").forEach(function(c){
+    c.setAttribute("aria-pressed",c.getAttribute("data-f")===state.alertFilter?"true":"false");
+  });
+  document.querySelectorAll("#caseChips .chip").forEach(function(c){
+    c.setAttribute("aria-pressed",c.getAttribute("data-f")===state.caseFilter?"true":"false");
+  });
+}
+function writeFilters(){
+  var q=new URLSearchParams(location.search);
+  state.alertFilter==="all"?q.delete("sev"):q.set("sev",state.alertFilter);
+  state.caseFilter==="all"?q.delete("status"):q.set("status",state.caseFilter);
+  history.replaceState(null,"",location.pathname+(q.toString()?"?"+q.toString():""));
+}
+document.querySelectorAll("#alertChips .chip").forEach(function(c){
+  c.onclick=function(){state.alertFilter=c.getAttribute("data-f");writeFilters();readFilters();renderAlerts();};
+});
+document.querySelectorAll("#caseChips .chip").forEach(function(c){
+  c.onclick=function(){state.caseFilter=c.getAttribute("data-f");writeFilters();readFilters();renderCases();};
+});
+
+/* ---------- 指标 ---------- */
+function renderStats(){
+  var firing=state.alerts.filter(function(a){return (a.status||"firing")==="firing";}).length;
+  var pending=state.cases.filter(function(c){return c.status==="awaiting_approval";}).length;
+  var closed=state.cases.filter(function(c){return c.status==="closed";}).length;
+  $("sAlerts").textContent=firing;
+  $("sPending").textContent=pending;
+  $("sClosed").textContent=closed;
+  $("sActions").textContent=state.actions.length;
+  $("navAlerts").textContent=firing;
+  $("navCases").textContent=pending;
+  $("pAlert").textContent=state.alerts.length;
+  $("pAlertM").textContent=firing+" 未恢复 / "+(state.alerts.length-firing)+" 已恢复";
+  $("pCase").textContent=state.cases.length;
+  $("pCaseM").textContent=pending+" 待审批 / "+closed+" 已关单";
+  $("pPending").textContent=pending;
+  $("pPendingM").textContent=pending?"等人工批准执行":"暂无待办";
+  $("pClosed").textContent=closed;
+  $("pClosedM").textContent=closed?"含复盘报告":"尚未关单";
+}
+
+/* ---------- 告警流 ---------- */
+function sevTag(a){
+  var firing=(a.status||"firing")==="firing";
+  var cls=!firing?"tag--ok":(a.severity==="critical"?"tag--crit":"tag--warn");
+  var txt=!firing?"已恢复":a.severity;
+  return '<span class="tag '+cls+'">'+esc(txt)+'</span>';
+}
+function renderAlerts(){
+  var box=$("alertsRegion");
+  if(!state.alerts.length&&!state.alertErr){
+    box.innerHTML='<div class="state"><b>还没有告警落盘。</b>Alertmanager 的 webhook 指向本服务后，告警会出现在这里。<a class="btn btn--sm act" href="/alerts">打开告警中心</a></div>';
+    return;
+  }
+  var list=state.alerts.filter(function(a){
+    var f=state.alertFilter;
+    if(f==="all")return true;
+    if(f==="firing"||f==="resolved")return (a.status||"firing")===f;
+    return a.severity===f;
+  });
+  if(!list.length){
+    box.innerHTML='<div class="state"><b>当前筛选下没有告警。</b><a class="btn btn--sm act" href="#" id="clearAlertFilter">看全部</a></div>';
+    var c=$("clearAlertFilter");if(c)c.onclick=function(e){e.preventDefault();state.alertFilter="all";writeFilters();readFilters();renderAlerts();};
+    return;
+  }
+  var rows=list.map(function(a){
+    return '<li class="row-item">'+sevTag(a)+
+      '<div><div class="nm">'+esc(a.alertname||"unknown")+'</div>'+
+      '<div class="sm">'+esc(a.instance||a.service||"未知实例")+(a.summary?" · "+esc(a.summary):"")+'</div></div>'+
+      '<span class="t">'+esc(fmtTime(a.received_at))+'</span></li>';
+  }).join("");
+  box.innerHTML='<ul class="rows ruled">'+rows+'</ul>';
+}
+
+/* ---------- 工单队列 ---------- */
+function caseStatusTag(c){
+  var map={awaiting_approval:["待审批","tag--warn"],closed:["已关单","tag--ok"],running:["处理中","tag--mute"],aborted:["已中止","tag--mute"]};
+  var m=map[c.status]||[c.status||"未知","tag--mute"];
+  return '<span class="tag '+m[1]+'">'+esc(m[0])+'</span>';
+}
+function renderCases(){
+  var box=$("casesRegion");
+  if(!state.cases.length&&!state.caseErr){
+    box.innerHTML='<div class="state"><b>还没有工单。</b>在告警中心选一条告警发起诊断，三岗跑完会落在这里。<a class="btn btn--sm act" href="/alerts">去告警中心</a></div>';
+    return;
+  }
+  var list=state.cases.filter(function(c){
+    return state.caseFilter==="all"||c.status===state.caseFilter;
+  });
+  if(!list.length){
+    box.innerHTML='<div class="state"><b>当前筛选下没有工单。</b><a class="btn btn--sm act" href="#" id="clearCaseFilter">看全部</a></div>';
+    var c=$("clearCaseFilter");if(c)c.onclick=function(e){e.preventDefault();state.caseFilter="all";writeFilters();readFilters();renderCases();};
+    return;
+  }
+  var rows=list.map(function(c){
+    var q=(c.query||c.alert||"").toString();
+    var desc=q.length>42?q.slice(0,42)+"…":q;
+    return '<tr>'+
+      '<td class="num">'+esc(c.case_id)+'</td>'+
+      '<td><div class="nm">'+esc(desc)+'</div></td>'+
+      '<td>'+caseStatusTag(c)+'</td>'+
+      '<td class="num">'+esc(fmtTime(c.created_at||c.started_at))+'</td>'+
+      '<td class="cell-actions"><a class="btn btn--sm" href="/trace?case='+encodeURIComponent(c.case_id)+(TOKEN?"&token="+encodeURIComponent(TOKEN):"")+'">看轨迹</a></td>'+
+      '</tr>';
+  }).join("");
+  box.innerHTML='<table><caption>工单台账：'+list.length+' 条</caption><thead><tr>'+
+    '<th class="num">工单号</th><th>触发描述</th><th>状态</th><th class="num">创建时间</th><th class="cell-actions">轨迹</th>'+
+    '</tr></thead><tbody>'+rows+'</tbody></table>';
+}
+
+/* ---------- 动作白名单 ---------- */
+function riskTag(r){
+  var m={readonly:["只读","tag--ok"],medium:["中","tag--warn"],high:["高","tag--crit"]};
+  var x=m[r]||[r||"未知","tag--mute"];
+  return '<span class="tag '+x[1]+'">'+esc(x[0])+'</span>';
+}
+function renderActions(){
+  var box=$("actionsRegion");
+  if(!state.actions.length){
+    box.innerHTML='<div class="state"><b>白名单是空的。</b>服务端未注册任何可执行动作。</div>';
+    return;
+  }
+  var rows=state.actions.map(function(a){
+    return '<tr><td class="num">'+esc(a.action)+'</td><td>'+esc(a.label)+'</td><td>'+riskTag(a.risk)+'</td>'+
+      '<td>'+esc(a.description||"")+'</td><td class="num">'+esc((a.params||[]).join(", "))+'</td></tr>';
+  }).join("");
+  box.innerHTML='<table><caption>审批时只能选这些动作，参数由服务端校验</caption><thead><tr>'+
+    '<th class="num">动作</th><th>名称</th><th>风险</th><th>说明</th><th class="num">参数</th></tr></thead><tbody>'+rows+'</tbody></table>';
+}
+
+/* ---------- 拉取 ---------- */
+function fail(regionId,msg,fix){
+  var box=$(regionId);
+  box.innerHTML='<div class="state state--error"><b>'+esc(msg)+'</b><span>'+esc(fix)+'</span>'+
+    '<button class="btn btn--sm act" type="button" onclick="location.reload()">重试</button></div>';
+}
+function load(){
+  $("ts").textContent="更新中…";
+  var jobs=[
+    api("/api/alerts/recent?limit=100").then(function(d){state.alerts=d.items||[];state.alertErr=null;renderAlerts();})
+      .catch(function(e){state.alerts=[];state.alertErr=e.message;fail("alertsRegion","告警没拉到手："+e.message,"确认服务在跑、令牌有效，然后重试。");}),
+    api("/api/team/cases?limit=50").then(function(d){state.cases=(d.cases||[]).map(function(c){return c;});state.caseErr=null;renderCases();})
+      .catch(function(e){state.cases=[];state.caseErr=e.message;fail("casesRegion","工单没拉到手："+e.message,"确认服务在跑、令牌有效，然后重试。");}),
+    api("/api/actions/catalog").then(function(d){state.actions=d.actions||[];renderActions();})
+      .catch(function(e){state.actions=[];fail("actionsRegion","动作白名单没拉到手："+e.message,"确认服务在跑、令牌有效，然后重试。");})
+  ];
+  Promise.all(jobs).then(function(){
+    renderStats();
+    $("ts").textContent="更新于 "+fmtTime(new Date().toISOString());
+  });
+}
+$("refresh").onclick=function(){load();toast("已刷新");};
+readFilters();
+loadMeta();
+load();
+})();
+</script>
+</body>
+</html>

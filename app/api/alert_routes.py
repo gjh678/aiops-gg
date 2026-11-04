@@ -8,7 +8,17 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from app.alerts import format_alert_text, normalize, push_feishu, recent, save
+from app.alerts import (
+    ack,
+    format_alert_text,
+    normalize,
+    push_feishu,
+    recent,
+    resolve_by_fingerprint,
+    save,
+    stats,
+    upsert,
+)
 from app.auth import require_access
 from app.logging import get_logger
 
@@ -30,7 +40,12 @@ async def post_webhook(payload: dict[str, Any]) -> dict:
     items = normalize(payload)
     if not items:
         return {"accepted": 0, "pushed": False, "reason": "payload 中没有 alerts"}
-    save(items)
+    # 去重：同一条告警被 Alertmanager 周期性重发时只更新，不新增
+    dedupe = upsert(items)
+    # Alertmanager 发 resolved：按 fingerprint 回收之前的 firing 记录
+    for it in items:
+        if it.get("status") == "resolved" and it.get("fingerprint"):
+            resolve_by_fingerprint(it["fingerprint"], "Alertmanager 已恢复")
     first = items[0]
     pushed = False
     for it in items:
@@ -38,7 +53,7 @@ async def post_webhook(payload: dict[str, Any]) -> dict:
         pushed = pushed or bool(r.get("ok"))
     logger.info("alerts ingested", extra={"run_id": first["id"], "span": f"count={len(items)}"})
     return {
-        "accepted": len(items), "pushed": pushed,
+        "accepted": len(items), "pushed": pushed, "dedupe": dedupe,
         "ids": [i["id"] for i in items],
         "hint": "已落盘 ops/alerts/alerts.jsonl；点 /console 或 /team 发起诊断",
     }
@@ -47,6 +62,26 @@ async def post_webhook(payload: dict[str, Any]) -> dict:
 @router.get("/recent")
 async def get_recent(limit: int = Query(50, ge=1, le=200)) -> dict:
     return {"count": len(items := recent(limit)), "items": items}
+
+
+class AckRequest(BaseModel):
+    actor: str = Field(min_length=1, max_length=64)
+    reason: str = Field(default="", max_length=200)
+
+
+@router.post("/{alert_id}/ack")
+async def post_ack(alert_id: str, req: AckRequest) -> dict:
+    """人工忽略一条告警（没有工单时的唯一出路），留操作人和理由。"""
+    hit = ack(alert_id, req.actor, req.reason)
+    if not hit:
+        raise HTTPException(status_code=404, detail=f"告警不存在：{alert_id}")
+    return {"ok": True, "alert_id": alert_id, "state": "ignored", "stats": stats()}
+
+
+@router.get("/summary")
+async def get_summary() -> dict:
+    """未处理 / 处理中 / 已处置 三个口径，前端红点只数未处理。"""
+    return stats()
 
 
 @router.post("/test")

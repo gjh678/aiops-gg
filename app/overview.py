@@ -57,14 +57,19 @@ def _grade(cpu: float | None, mem: float | None, disk: float | None, down: int) 
 # 按 instance 分组：一台机器一条序列。
 # 用 `by (instance)` 而不是不带聚合，是因为 node_exporter 还有 cpu 分核、磁盘多挂载点，
 # 不分组会返回一堆序列，前端无法直接对上"一台机器一行"。
-CPU_BY_HOST = '100-(avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[1m]))*100)'
+#
+# job="node" 限定：主机资源只认 node-exporter 这一个 job。
+# 没有这个限定，任何"顺带暴露 node_* 指标"的旁路目标（比如演示用的
+# demo-unreachable）会让内存/磁盘多出一条序列，页面上就多画一张图。
+_NODE = 'job="node"'
+CPU_BY_HOST = '100-(avg by (instance) (rate(node_cpu_seconds_total{mode="idle",' + _NODE + '}[1m]))*100)'
 # 内存/磁盘/uptime 这两个指标本身就带 instance label，向量运算会自然保留，不需要 by。
-MEM_BY_HOST = "100 * (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes))"
+MEM_BY_HOST = '100 * (1 - (node_memory_MemAvailable_bytes{' + _NODE + '} / node_memory_MemTotal_bytes{' + _NODE + '}))'
 DISK_BY_HOST = (
-    '(1 - node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}'
-    ' / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}) * 100'
+    '(1 - node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay",' + _NODE + '}'
+    ' / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay",' + _NODE + '}) * 100'
 )
-UPTIME_BY_HOST = "time() - node_boot_time_seconds"
+UPTIME_BY_HOST = 'time() - node_boot_time_seconds{' + _NODE + '}'
 
 
 async def _vector(client: PrometheusClient, promql: str) -> dict[str, float]:
@@ -214,17 +219,23 @@ async def build_overview() -> dict[str, Any]:
 
 
 async def build_history(instance: str = "") -> dict:
-    """服务端查询真实时间序列；无数据不补点。"""
+    """服务端查询真实时间序列；无数据不补点。
+
+    主机资源一律限定 job="node"：旁路目标（演示容器）也可能暴露 node_* 指标，
+    不限定就会在页面上多画一条线。历史样本同理——它们还躺在 TSDB 的 1 小时窗口里。
+    """
     import json
     import math
     end = time.time()
     client = PrometheusClient()
-    matcher = "instance=" + json.dumps(instance) if instance else ""
-    cpu = '100-avg(rate(node_cpu_seconds_total{mode="idle"' + ("," + matcher if matcher else "") + '}[5m]))*100'
-    mem = '(1-node_memory_MemAvailable_bytes{' + matcher + '}/node_memory_MemTotal_bytes{' + matcher + '})*100'
-    disk_match = 'mountpoint="/",fstype!~"tmpfs|overlay"' + ("," + matcher if matcher else "")
+    scope = 'job="node"'
+    if instance:
+        scope += ",instance=" + json.dumps(instance)
+    cpu = '100-avg(rate(node_cpu_seconds_total{mode="idle",' + scope + '}[5m]))*100'
+    mem = '(1-node_memory_MemAvailable_bytes{' + scope + '}/node_memory_MemTotal_bytes{' + scope + '})*100'
+    disk_match = 'mountpoint="/",fstype!~"tmpfs|overlay",' + scope
     disk = '(1-node_filesystem_avail_bytes{' + disk_match + '}/node_filesystem_size_bytes{' + disk_match + '})*100'
-    queries = {"cpu": cpu, "memory": mem, "disk": disk, "up": "up{" + matcher + "}"}
+    queries = {"cpu": cpu, "memory": mem, "disk": disk, "up": "up{" + scope + "}"}
     values = await asyncio.gather(*(client.query_range(q, end-3600, end, "60s") for q in queries.values()), return_exceptions=True)
     series = {}
     for name, value in zip(queries, values):

@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.action_routes import router as action_router
 from app.api.alert_routes import router as alert_router
+from app.api.recovery_routes import router as recovery_router
 from app.api.routes import router
 from app.api.team_routes import router as team_router
 from app.config import get_settings
@@ -47,6 +48,7 @@ def create_app() -> FastAPI:
     app.include_router(team_router)
     app.include_router(action_router)
     app.include_router(alert_router)
+    app.include_router(recovery_router)
 
 
     # HTML 页面一律不缓存：改动频繁，浏览器按 last-modified 做的启发式缓存

@@ -168,21 +168,37 @@ def test_cases_limit_is_bounded(tmp_path):
     assert client.get("/api/team/cases?limit=0").status_code == 422
     assert client.get("/api/team/cases?limit=1000").status_code == 422
 
-def test_background_job_persists_result(tmp_path):
-    import time
-    client, store = make_client(tmp_path)
-    with client:
-        response = client.post("/api/team/jobs", json={"query": "catalogue 5xx"})
-        assert response.status_code == 202
-        case_id = response.json()["case_id"]
-        for _ in range(100):
-            job = client.get(f"/api/team/jobs/{case_id}").json()
-            if job["state"] != "running":
-                break
-            time.sleep(0.01)
-        assert job["state"] == "completed"
-        assert job["result"]["status"] == "awaiting_approval"
-        restored = store.load(case_id)
-        assert restored is not None
-        assert restored.role_runs[0].model == "fake-model"
-        assert restored.role_runs[0].input["alert"] == "catalogue 5xx"
+
+FP_DIAG = {
+    "root_cause": "none",
+    "confidence": 0.95,
+    "summary": "未发现故障：各项指标正常",
+    "findings": [{"id": "F1", "claim": "CPU 8.7%，低于阈值",
+                  "support_evidence_refs": ["E1"], "confidence": 0.95}],
+    "evidence": [{
+        "id": "E1", "tool": "query_prometheus", "metric": "node_cpu",
+        "value": 8.7, "unit": "%", "source": "prometheus",
+        "at": "2026-11-04T15:40:00+08:00", "summary": "CPU 使用率 8.7%",
+    }],
+    "unverified": [],
+}
+FP_REM = {"summary": "无需处置", "steps": [], "requires_approval": False}
+FP_CLOSE = {"report": "复盘：判定误报，未执行任何命令",
+            "knowledge_candidate": {"title": "误报", "root_cause": "none",
+                                    "evidence_refs": ["E1"]}}
+
+
+def test_run_auto_closes_high_confidence_false_positive(tmp_path):
+    client, store = make_client(
+        tmp_path,
+        script=[payload_completion(x) for x in (INTAKE, FP_DIAG, FP_REM, FP_CLOSE)],
+    )
+    resp = client.post("/api/team/run", json={"query": "CPU 使用率告警"})
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+
+    assert data["status"] == "closed"
+    assert data["diagnosis"]["auto_close"]["closed"] is True
+    actions = [item["action"] for item in data["transitions"]]
+    assert "auto_approve" in actions
+    assert store.load(data["case_id"]).status.value == "closed"

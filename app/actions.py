@@ -54,6 +54,35 @@ ACTIONS: dict[str, dict[str, Any]] = {
         "description": "只读查询容器状态，无需审批",
         "params": ["container"],
     },
+    # ---- 只读核查动作：供 /run-check 平台代跑，参数由解析器从命令里抠出来 ----
+    "container_list": {
+        "template": "docker ps -a",
+        "risk": "readonly",
+        "label": "列出容器",
+        "description": "只读列出全部容器及状态，无需审批",
+        "params": [],
+    },
+    "image_list": {
+        "template": "docker images",
+        "risk": "readonly",
+        "label": "列出镜像",
+        "description": "只读列出本机镜像，无需审批",
+        "params": [],
+    },
+    "disk_free": {
+        "template": "df -h",
+        "risk": "readonly",
+        "label": "查看磁盘",
+        "description": "只读查看磁盘使用率，无需审批",
+        "params": [],
+    },
+    "service_status": {
+        "template": "systemctl status {service} --no-pager -l",
+        "risk": "readonly",
+        "label": "查看服务状态",
+        "description": "只读查看 systemd 服务状态，无需审批",
+        "params": ["service"],
+    },
 }
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -83,10 +112,16 @@ def build_command(action: str, params: dict[str, Any]) -> tuple[str, str]:
     missing = [p for p in spec["params"] if p not in params]
     if missing:
         raise ActionError(f"缺少参数：{', '.join(missing)}")
-    container = str(params["container"])
-    if not CONTAINER_RE.fullmatch(container):
-        raise ActionError("container 含非法字符（只允许字母数字 _ . - ，长度 1-63）")
-    return spec["template"].format(container=container), spec["risk"]
+    # 每个声明的参数都按同一套白名单正则校验，杜绝 shell 元字符
+    clean: dict[str, str] = {}
+    for p in spec["params"]:
+        val = str(params[p])
+        if not CONTAINER_RE.fullmatch(val):
+            raise ActionError(f"{p} 含非法字符（只允许字母数字 _ . - ，长度 1-63）")
+        clean[p] = val
+    if not clean:
+        return spec["template"], spec["risk"]
+    return spec["template"].format(**clean), spec["risk"]
 
 
 def _audit(record: dict[str, Any]) -> None:
@@ -96,7 +131,26 @@ def _audit(record: dict[str, Any]) -> None:
 
 
 def _ssh_host() -> str:
-    return os.environ.get("AIOPS_SSH_HOST", "root@47.99.2.222")
+    """只从环境变量取目标主机。
+
+    不给默认值：环境变量没配时会静默连到一台写死的机器，
+    既泄露基础设施信息，也让「没配置」伪装成「能跑」。
+    """
+    host = os.environ.get("AIOPS_SSH_HOST", "").strip()
+    if not host:
+        raise ActionError("未配置 AIOPS_SSH_HOST：拒绝连接到未声明的默认主机")
+    return host
+
+
+def ensure_executable() -> None:
+    """真执行前的环境校验；演练模式（未开执行开关）直接放行。
+
+    在状态机迁移到「执行中」之前调用：缺配置应该在拒绝阶段暴露，
+    而不是把工单推到 executing 再报错。
+    """
+    if os.environ.get("AIOPS_ALLOW_EXECUTE", "0") != "1":
+        return
+    _ssh_host()
 
 
 def execute(
@@ -107,10 +161,14 @@ def execute(
     approved_by: str = "",
     note: str = "",
 ) -> dict[str, Any]:
-    """执行一个白名单动作；未开启执行开关时只做演练。"""
+    """执行一个白名单动作；写操作未开启执行开关时只做演练。
+
+    只读动作（risk=readonly）不受演练开关限制：它不改变任何状态，
+    演练模式下也照常真执行——这正是"平台代跑核查"的意义。
+    """
     command, risk = build_command(action, params)
     allow = os.environ.get("AIOPS_ALLOW_EXECUTE", "0") == "1"
-    dry_run = not allow
+    dry_run = (risk != "readonly") and not allow
     if risk != "readonly" and not dry_run and not approved_by:
         raise ActionError("写操作必须提供 approved_by（审批人）")
 
@@ -136,10 +194,12 @@ def execute(
         _audit(record)
         return record
 
+    # 真执行前先确认目标主机已配置：缺配置应当失败，而不是回落默认地址
+    host = _ssh_host()
     started = datetime.now()
     try:
         proc = subprocess.run(
-            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", _ssh_host(), command],
+            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", host, command],
             capture_output=True, text=True, timeout=30,
         )
         record["exit_code"] = proc.returncode

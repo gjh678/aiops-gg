@@ -261,8 +261,10 @@ class ReactAgent:
             if stop_early:
                 break
 
-        # 步数用尽但还没结论：追加一次不带工具的强制总结，避免返回空结论
-        if status == "max_steps" and not diagnosis.root_cause:
+        # 步数用尽或判定原地打转、但还没拿到结论：追加一次不带工具的强制总结。
+        # 之前只兜底了 max_steps，no_progress 会直接返回空 root_cause，
+        # 对上游来说等于“跑完了但什么也没说”。
+        if status in {"max_steps", "no_progress"} and not diagnosis.root_cause:
             try:
                 final = await self.llm.chat(
                     [*messages, Message(role="user", content=FORCE_CONCLUDE)],
@@ -273,7 +275,10 @@ class ReactAgent:
                 total_tokens += final.usage.total_tokens
                 model_name = final.model or model_name
                 diagnosis = parse_diagnosis(final.text)
-                notes.append(f"达到步数上限 {limit}，已触发兜底总结")
+                if status == "max_steps":
+                    notes.append(f"达到步数上限 {limit}，已触发兜底总结")
+                else:
+                    notes.append("判定为原地打转，已触发兜底总结")
             except Exception as exc:  # 兜底失败不能把整个运行搞崩
                 notes.append(f"兜底总结失败：{type(exc).__name__}: {exc}")
 
