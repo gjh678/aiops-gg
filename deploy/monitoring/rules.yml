@@ -200,3 +200,49 @@ groups:
         annotations:
           summary: "10 分钟内发生过 OOM Kill"
           description: "内核已因内存不足杀掉进程，请确认被杀的是否为关键服务"
+
+  - name: microservice
+    rules:
+      - alert: MicroserviceDown
+        expr: up{job="microservices"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "微服务 {{ $labels.instance }} 失联"
+          description: "Prometheus 连续 1 分钟抓取不到 {{ $labels.instance }}，请检查容器状态与端口"
+
+      - alert: MicroserviceHighErrorRate
+        expr: |
+          sum(rate(ms_requests_total{job="microservices",code=~"5.."}[2m])) by (service)
+          /
+          sum(rate(ms_requests_total{job="microservices"}[2m])) by (service)
+          > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "微服务 {{ $labels.service }} 错误率 >5%"
+          description: "过去 2 分钟 5xx 比例 {{ humanizePercentage $value }}"
+
+      - alert: MicroserviceHighLatency
+        expr: |
+          sum(rate(ms_request_duration_seconds_sum{job="microservices"}[2m])) by (service)
+          /
+          sum(rate(ms_request_duration_seconds_count{job="microservices"}[2m])) by (service)
+          > 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "微服务 {{ $labels.service }} 平均延迟 >1s"
+          description: "过去 2 分钟平均耗时 {{ printf \"%.2f\" $value }}s"
+
+      - alert: MicroserviceDependencyDown
+        expr: ms_dependency_up{job="microservices"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }} 依赖 {{ $labels.dependency }} 不可用"
+          description: "依赖健康检查连续 1 分钟失败，请检查下游服务"

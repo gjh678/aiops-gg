@@ -14,7 +14,7 @@
 | 指标 | 当前值 |
 |---|---|
 | 核心代码 | **14,143 行**（9 个业务模块） |
-| 单元测试 | **185 passed**（14 个测试文件） |
+| 单元测试 | **186 passed**（14 个测试文件） |
 | 线上工单 | **43 张**（42 张闭环 / 1 张中止） |
 | 接入告警 | **58 条**（真实 Alertmanager webhook） |
 | 工单闭环率 | **97.7%** |
@@ -130,7 +130,7 @@ curl http://127.0.0.1:8000/tools
 
 ```bash
 pytest -q
-# 185 passed
+# 186 passed
 ```
 
 ### 单岗诊断
@@ -255,9 +255,13 @@ tools/               只读工具：Prometheus / Docker / 主机 / 知识检索
 rag/                 知识库检索与评测
 mcp_servers/         MCP 封装
 deploy/monitoring/   Prometheus / Alertmanager / Grafana / node-exporter
+deploy/microservices/ 轻量 6 服务基准（完整 Sock Shop 参考编排在 deploy/archive）
+deploy/archive/      旧版独立监控/日志/chaos 配置，仅历史参考
 eval/drill/          真实故障注入与演练驱动
-tests/               185 项单元测试
+tests/               186 项单元测试
 docs/                设计文档、演练报告、论文素材
+  experiments/        viewer.html / wb.html 离线实验版本
+legacy/              五岗历史实现，本地留档，不提交 Git
 ```
 
 ---
@@ -300,7 +304,7 @@ docs/                设计文档、演练报告、论文素材
 - 修复 OOM 规则 `> 0` 被解析成 `< 0` 的边界 bug
 - 补上 `AIOPS_SSH_HOST` 执行目标配置，平台首次自主执行 Docker 动作
 - 监控栈配置入库，Token 改为模板渲染
-- 第二轮 4 场景回归演练完成，测试增至 185 项
+- 第二轮 4 场景回归演练完成，测试增至 186 项
 
 ---
 

@@ -66,12 +66,12 @@
 <h1>AIOps 运维智能体平台 · 论文素材整理</h1>
 <div class="sub">从 0 到现在：课题定位、技术路线、系统设计、实测数据、工程实证、还缺什么</div>
 <div class="meta">
-整理时间 2026-11-04 17:20 · 覆盖 11-04 全天：证据五标签、误报自动关单、监控配置入库、第二轮演练 · 数据源：服务器 <code>47.99.2.222:/root/aiops</code>（14.1k 行核心代码 / 43 张工单 / 58 条告警 / 185 项测试）、本地 <code>aiops-src</code>、两轮演练记录
+整理时间 2026-11-04 17:20 · 覆盖 11-04 全天：证据五标签、误报自动关单、监控配置入库、第二轮演练 · 数据源：服务器 <code>47.99.2.222:/root/aiops</code>（14.1k 行核心代码 / 43 张工单 / 58 条告警 / 186 项测试）、本地 <code>aiops-src</code>、两轮演练记录
 </div>
 
 <div class="cards">
   <div class="card"><div class="n b">14,143</div><div class="l">核心 Python 行数<br>9 个业务模块</div></div>
-  <div class="card"><div class="n g">185</div><div class="l">单元测试<br>分布在 14 个文件</div></div>
+  <div class="card"><div class="n g">186</div><div class="l">单元测试<br>分布在 14 个文件</div></div>
   <div class="card"><div class="n a">43</div><div class="l">真实工单<br>42 张已闭环</div></div>
   <div class="card"><div class="n p">0.947</div><div class="l">RAG 检索 MRR<br>hybrid + rerank</div></div>
 </div>
@@ -116,7 +116,7 @@
     <tr><td>W6</td><td>工具层 MCP 化</td><td>独立进程、标准协议，外部客户端可列出并真实调用 5 个工具</td><td><span class="tag t-g">完成</span></td></tr>
     <tr><td>W7–W8</td><td>运维知识库 RAG + 检索评测</td><td>vector / BM25 / hybrid / rerank 四路对照，66 题评测集，见第 04 节</td><td><span class="tag t-g">完成</span></td></tr>
     <tr><td>W9</td><td>离线回放 harness</td><td>5 个故障用例批跑，输出通过率 / 步数 / 延迟 / 成本</td><td><span class="tag t-g">完成</span></td></tr>
-    <tr><td>W10</td><td>轨迹可视化</td><td><code>viewer.html</code>，零依赖单文件，展示 thought / action / 观测 / token / 成本</td><td><span class="tag t-g">完成</span></td></tr>
+    <tr><td>W10</td><td>轨迹可视化</td><td><code>app/static/viewer.html</code>，零依赖单文件，展示 thought / action / 观测 / token / 成本</td><td><span class="tag t-g">完成</span></td></tr>
     <tr><td>W11</td><td>三岗协同 + 审批状态机</td><td>调度 / 诊断 / 处置三岗 + 显式状态机 + 审计轨迹（<strong>原计划外的增量，也是最大增量</strong>）</td><td><span class="tag t-g">完成</span></td></tr>
     <tr><td>W12</td><td>消融实验</td><td><code>eval/ablation.py</code> 已就绪，<strong>结果为空</strong></td><td><span class="tag t-r">缺口</span></td></tr>
   </tbody>
@@ -422,7 +422,7 @@
 <table>
   <thead><tr><th style="width:150px">维度</th><th class="n" style="width:70px">11-03</th><th class="n" style="width:70px">现在</th><th>说明</th></tr></thead>
   <tbody>
-    <tr><td>代码与测试</td><td class="n">90%</td><td class="n">97%</td><td>14.1k 行核心代码 / 185 测试；三岗、症状探针、证据审计、审批状态机完整</td></tr>
+    <tr><td>代码与测试</td><td class="n">90%</td><td class="n">97%</td><td>14.1k 行核心代码 / 186 测试；三岗、症状探针、证据审计、审批状态机完整</td></tr>
     <tr><td>实验数据</td><td class="n">40%</td><td class="n">78%</td><td>检索评测、离线 harness、稳定性、两轮真实演练都有数；<strong>差消融实验</strong></td></tr>
     <tr><td>部署完整度</td><td class="n">43%</td><td class="n">62%</td><td>主机级监控完整且已入库；执行层已能跑 docker 白名单动作；<strong>真实微服务（Sock Shop）仍未部署</strong></td></tr>
     <tr><td>文档</td><td class="n">75%</td><td class="n">82%</td><td>设计文档、两轮演练报告、部署记录齐全；实验结果为"设计"未回填</td></tr>
@@ -480,7 +480,7 @@
     <tr><td>14:20–15:30</td><td>状态机加固 + 症状探针 + 规则阈值解析</td><td>测试 162 项；20 张工单全部关单；采证从"告警状态"切换为"症状探针"</td></tr>
     <tr><td>15:36–15:43</td><td>证据五标签 + 高置信度误报自动关单上线</td><td>184 项测试；真实巡检工单 <code>C20261104-154016-206b</code>：50.2s、confidence 0.98、7 条证据、自动关单</td></tr>
     <tr><td>15:44–16:19</td><td>建立 GitHub 私有仓库并推送首个提交</td><td><code>gjh678/aiops-gg</code>；<code>e0d3b65</code> 推送成功，后续两个提交待新 Token</td></tr>
-    <tr><td>16:24–17:04</td><td>第二轮 4 场景回归演练</td><td>修复后 4/4 关单；首轮卡住的 Iowait / ContextSwitch / OOM 全部通过探针验证；平台首次自主执行 <code>docker restart</code>；测试增至 185 项</td></tr>
+    <tr><td>16:24–17:04</td><td>第二轮 4 场景回归演练</td><td>修复后 4/4 关单；首轮卡住的 Iowait / ContextSwitch / OOM 全部通过探针验证；平台首次自主执行 <code>docker restart</code>；测试增至 186 项</td></tr>
     <tr><td>17:04–17:20</td><td>监控配置入库 + 演练脚本入库 + Git 提交</td><td><code>deploy/monitoring/</code>、<code>eval/drill/</code>、第二轮报告；今日 3 个提交（2 个待推送）</td></tr>
   </tbody>
 </table>
@@ -491,7 +491,7 @@
 
 <footer>
   <strong>数据出处（可写进"实验环境"一节）：</strong><br>
-  代码规模与测试：<code>/root/aiops</code>（14,143 行核心代码，<code>tests/</code> 185 个 test）<br>
+  代码规模与测试：<code>/root/aiops</code>（14,143 行核心代码，<code>tests/</code> 186 个 test）<br>
   检索评测：<code>eval/results/retrieval_20261101_174015.json</code>（66 题 / 123 chunks / top_k=3）<br>
   离线 harness：<code>eval/results/run_*.json</code>（10 批次 / 5 用例）<br>
   稳定性：<code>eval/results/stability_20261101_151519.json</code>（6 次重复）<br>

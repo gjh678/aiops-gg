@@ -78,10 +78,10 @@ curl -X POST http://127.0.0.1:8000/diagnose \
 ```bash
 # 生成一份示例数据（真实 Prometheus + 真实内核循环）
 .venv/Scripts/python.exe scripts/smoke_w4.py
-# 然后用浏览器打开 viewer.html，零依赖单文件
+# 然后浏览器打开 /viewer（运行时模板 app/static/viewer.html；离线单文件在 docs/experiments/viewer.html）
 ```
 
-`viewer.html` 支持三种数据来源：内置示例、上传 JSON 文件、粘贴 `POST /diagnose` 的返回。
+`/viewer` 支持三种数据来源：内置示例、上传 JSON 文件、粘贴 `POST /diagnose` 的返回。
 
 它展示的是**决策轨迹**而不是聊天记录：每一步的 thought / action / 参数 / 观测 / token / 成本都能展开查看。
 这份东西在答辩和面试里的价值，远高于一个聊天界面。

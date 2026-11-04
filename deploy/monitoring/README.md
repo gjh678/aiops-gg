@@ -51,4 +51,13 @@ Alertmanager 的 webhook 不支持自定义请求头，所以平台同时接受 
 - `demo-unreachable:9999`：停掉容器会触发 `InstanceDown`，恢复后 `up=1`；
 - `slow-probe:18080`：宿主机上的慢响应探针，用于触发 `ScrapeTargetSlow`。
 
-正式环境可以删除这两个 job，或把它们挪到单独的 `prometheus-drill.yml`。
+另有 `microservices` job，抓取 `deploy/microservices/` 里的 4 个 Python 服务：
+
+```text
+ms-frontend:8081 / ms-carts:8082 / ms-catalogue:8083 / ms-orders:8084
+```
+
+对应 `rules.yml` 的 `microservice` 组包含 `MicroserviceDown`、
+`MicroserviceHighErrorRate`、`MicroserviceHighLatency`、`MicroserviceDependencyDown`。
+
+正式环境可以删除这些演练目标，或把它们挪到单独的 `prometheus-drill.yml`。

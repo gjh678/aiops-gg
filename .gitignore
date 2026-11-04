@@ -14,8 +14,7 @@ __pycache__/
 backup/
 *.log
 
-# Claude Code 本地配置：五岗 agent 与 hook 目前仍只在 .claude/ 本地，未入库、未归档
-# 五岗运行脚本的归档在 legacy/runtimes/
+# Claude Code 本地配置：不进库
 .claude/
 
 # 运行产物：trace 与原始遥测，不入库
@@ -26,6 +25,10 @@ evidence/private-raw/
 
 # 不再参与当前实现的历史/生成物统一归档目录
 _unused/
+
+# 历史五岗实现：只在本机留档，不进 GitHub
+legacy/
+ops/tickets/_template/ticket.json
 
 # 运维连接配置：真实文件只在本机，公开版本为 ssh_config.example
 ops/ssh_config

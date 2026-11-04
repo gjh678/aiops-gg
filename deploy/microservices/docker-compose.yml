@@ -1,0 +1,108 @@
+name: microservices
+
+services:
+  ms-redis:
+    image: redis:7-alpine
+    container_name: ms-redis
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    mem_limit: 32m
+    networks:
+      - monitoring
+    restart: unless-stopped
+
+  ms-catalogue:
+    image: python:3.11-alpine
+    container_name: ms-catalogue
+    command: ["python", "/app/server.py"]
+    environment:
+      SERVICE_NAME: ms-catalogue
+      PORT: "8083"
+      DEPENDENCIES: "redis://ms-redis:6379"
+    volumes:
+      - ./app:/app:ro
+    mem_limit: 64m
+    ports:
+      - "127.0.0.1:8083:8083"
+    depends_on:
+      - ms-redis
+    networks:
+      - monitoring
+    restart: unless-stopped
+
+  ms-carts:
+    image: python:3.11-alpine
+    container_name: ms-carts
+    command: ["python", "/app/server.py"]
+    environment:
+      SERVICE_NAME: ms-carts
+      PORT: "8082"
+      DEPENDENCIES: "http://ms-catalogue:8083,redis://ms-redis:6379"
+    volumes:
+      - ./app:/app:ro
+    mem_limit: 64m
+    ports:
+      - "127.0.0.1:8082:8082"
+    depends_on:
+      - ms-catalogue
+      - ms-redis
+    networks:
+      - monitoring
+    restart: unless-stopped
+
+  ms-orders:
+    image: python:3.11-alpine
+    container_name: ms-orders
+    command: ["python", "/app/server.py"]
+    environment:
+      SERVICE_NAME: ms-orders
+      PORT: "8084"
+      DEPENDENCIES: "http://ms-carts:8082"
+    volumes:
+      - ./app:/app:ro
+    mem_limit: 64m
+    ports:
+      - "127.0.0.1:8084:8084"
+    depends_on:
+      - ms-carts
+    networks:
+      - monitoring
+    restart: unless-stopped
+
+  ms-frontend:
+    image: python:3.11-alpine
+    container_name: ms-frontend
+    command: ["python", "/app/server.py"]
+    environment:
+      SERVICE_NAME: ms-frontend
+      PORT: "8081"
+      DEPENDENCIES: "http://ms-carts:8082,http://ms-catalogue:8083"
+    volumes:
+      - ./app:/app:ro
+    mem_limit: 64m
+    ports:
+      - "127.0.0.1:8081:8081"
+    depends_on:
+      - ms-carts
+      - ms-catalogue
+    networks:
+      - monitoring
+    restart: unless-stopped
+
+  ms-loadgen:
+    image: python:3.11-alpine
+    container_name: ms-loadgen
+    command: ["python", "/app/loadgen.py"]
+    volumes:
+      - ./app:/app:ro
+    mem_limit: 32m
+    depends_on:
+      - ms-frontend
+      - ms-orders
+    networks:
+      - monitoring
+    restart: unless-stopped
+
+networks:
+  monitoring:
+    external: true
+    name: monitoring_default

@@ -1,59 +1,71 @@
-# deploy · 本地可复现实验环境（VM Docker）
+# deploy · 部署与实验环境
 
-## 结论
+这个目录只放**可复现的部署资产**，不把运行时数据和密钥提交进仓库。
 
-已选定方案 1：**本地 Docker 化**。运行环境为 Ubuntu 24.04 VM（4C/7.7G/196G），
-Docker 29.6 + Compose v5.1。VM IP：`192.168.1.4`（桥接，宿主机可直接访问）。
+## 两条部署线
 
-## 架构
+| 形态 | 组成 | 建议配置 | 用途 |
+|---|---|---|---|
+| 平台单机 | 平台 + Prometheus + Alertmanager + Grafana + node-exporter | 2C / 2G 起 | 日常开发、演示、轻量实验 |
+| 轻量微服务基准 | 平台 + 6 个 Python 服务（frontend / carts / catalogue / orders / redis / loadgen） | 2C / 2G 可跑 | 微服务故障演练、日常迭代 |
+| 完整 Sock Shop | 平台 + 13 个服务 + MySQL + RabbitMQ | **4C / 8G 起** | 最终论文实验、跨服务根因验证 |
 
-```text
-Windows 宿主机（仓库源码，Codex 工作区）
-    └── scp/git 同步 → Ubuntu VM
-          └── docker compose
-               ├── Sock Shop 13 个微服务（被观测系统）
-               ├── Prometheus + cAdvisor + node-exporter（指标）
-               ├── Grafana（可视化）
-               ├── Alertmanager（告警）
-               └── [logs profile] Loki + Promtail（日志）
-```
+当前开发机（47.99.2.222，2C/1.7G）只跑前两种。完整 Sock Shop 不要和平台抢内存，
+建议放在独立的 4C/8G 实验机；仓库里保留了参考编排，但旧镜像需要先验证。
 
-## 文件
+## 目录
 
-| 文件 | 作用 |
+| 路径 | 用途 |
 |---|---|
-| `docker-compose.yml` | 业务 + 观测全栈编排 |
-| `prometheus/prometheus.yml` | 抓取目标配置 |
-| `prometheus/alerts.yml` | SLO/容器存活告警规则 |
-| `alertmanager/alertmanager.yml` | 告警路由（落盘） |
-| `grafana/provisioning/` | 数据源自动配置 |
-| `loki/`、`promtail/` | 日志链路（`--profile logs` 启用） |
-| `chaos/chaos.sh` | 故障注入脚本（人工在 VM 内执行） |
+| `monitoring/` | **当前监控栈**：Prometheus / Alertmanager / Grafana / node-exporter；Token 用模板渲染 |
+| `microservices/` | **当前轻量微服务基准**：6 个容器 + Prometheus 抓取 + 4 条微服务告警规则 |
+| `recovery_patch/` | 症状探针补丁与验证脚本（历史补丁，当前代码已内置） |
+| `archive/` | 旧版独立 Prometheus / Alertmanager / Loki / Promtail / chaos 配置，仅历史参考 |
+| `archive/docker-compose.full.yml` | 完整 Sock Shop 13 服务参考编排（旧镜像，上生产前需复核） |
 
-## 使用
+## 快速开始
 
-```bash
-# 在 VM 上
-docker compose up -d              # 核心栈
-docker compose --profile logs up -d   # 加日志栈
-
-# 访问（宿主机浏览器）
-http://192.168.1.4:8080    # Sock Shop 前端
-http://192.168.1.4:3000    # Grafana（admin / aiops）
-http://192.168.1.4:9090    # Prometheus
-http://192.168.1.4:9093    # Alertmanager
-```
-
-## 故障注入（人工执行）
+### 1. 监控栈
 
 ```bash
-bash chaos/chaos.sh carts-stop      # 模拟 carts 服务故障
-bash chaos/chaos.sh carts-db-stop   # 模拟数据库故障（对应毕设 carts-db-500 案例）
-bash chaos/chaos.sh status
+cd deploy/monitoring
+AIOPS_ACCESS_TOKEN='<平台 ACCESS_TOKEN>' ./install.sh
 ```
 
-## 边界
+`install.sh` 会把 `alertmanager.yml.tmpl` 渲染成真实配置（权限 600），
+真实 `alertmanager.yml` 已加入 `.gitignore`。
 
-- 这是**本地容器化实验环境**，不是生产环境；
-- cAdvisor/node-exporter 观测的是 VM，不代表真实服务器容量；
-- 故障注入命令一律人工执行，AIOps 内核只读不写。
+### 2. 轻量微服务基准
+
+```bash
+cd deploy/microservices
+docker compose up -d
+curl http://127.0.0.1:8081/work
+```
+
+服务加入 `monitoring_default` 网络，Prometheus 通过 `ms-frontend:8081` 等
+服务名抓取 `/metrics`。端口只绑定 `127.0.0.1`，不直接对公网暴露。
+
+### 3. 完整 Sock Shop（4C/8G 实验机）
+
+```bash
+cd deploy/archive
+docker compose -f docker-compose.full.yml up -d
+```
+
+这是从早期 VM 环境回收的参考编排，镜像较旧；正式实验前先核对镜像、
+端口和资源限制，不建议直接在生产服务器上 `up`。
+
+## 资源边界
+
+- 平台自身（含监控）常驻约 300–400MB；
+- 轻量 6 服务基准约 100MB；
+- 完整 Sock Shop 的 Java 服务 + MySQL + RabbitMQ 保守估计 1.5–2.5GB；
+- 在 2C/1.7G 机器上硬跑完整栈会触发 swap/OOM，实验数据不可信。
+
+## 安全约定
+
+- 监控与微服务端口默认只绑 `127.0.0.1`；
+- 真实 Token、密码、SSH 配置不进仓库；
+- 执行层必须显式配置 `AIOPS_SSH_HOST`，没有默认主机；
+- 故障注入脚本只允许在实验环境执行。

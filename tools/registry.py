@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from tools.base import BaseTool, ToolResult
+from tools.cgroup_tools import CgroupMemoryTool
 from tools.docker_tools import GetContainerLogsTool, ListContainersTool
 from tools.host_detail_tools import CheckDiskUsageTool, MemoryDetailTool
 from tools.knowledge_tool import SearchKnowledgeTool
@@ -59,5 +60,6 @@ def build_default_registry() -> ToolRegistry:
         .register(ListProcessesTool())
         .register(CheckDiskUsageTool())
         .register(MemoryDetailTool())
+        .register(CgroupMemoryTool())
         .register(SearchKnowledgeTool())
     )

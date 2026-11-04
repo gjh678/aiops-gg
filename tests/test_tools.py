@@ -2,6 +2,7 @@
 
 import pytest
 
+from tools.cgroup_tools import CgroupMemoryTool
 from tools.docker_tools import ListContainersTool
 from tools.host_detail_tools import CheckDiskUsageTool, MemoryDetailTool, parse_size
 from tools.prometheus import GetAlertsTool, GetTargetsTool, QueryMetricsTool
@@ -150,6 +151,7 @@ def test_default_registry_has_all_tools():
         "list_processes",
         "check_disk_usage",
         "memory_detail",
+        "cgroup_memory",
         "search_knowledge",
     }
     # 每个都要有可用的 schema，否则模型看不到
@@ -264,3 +266,27 @@ async def test_check_disk_usage_sorts_dirs(monkeypatch):
     assert result.data["mounts"][0]["use_percent"] == "32%"
     assert result.data["top_dirs"][0]["path"] == "/tmp"
     assert result.data["top_dirs"][0]["bytes"] > result.data["top_dirs"][1]["bytes"]
+
+
+async def test_cgroup_memory_tool_reads_v2_events(tmp_path):
+    cg = tmp_path / "system.slice" / "drill-oom.service"
+    cg.mkdir(parents=True)
+    (tmp_path / "cgroup.controllers").write_text("memory\n", encoding="utf-8")
+    (cg / "memory.events").write_text(
+        "low 0\nhigh 0\nmax 0\noom 2\noom_kill 2\noom_group_kill 0\n",
+        encoding="utf-8",
+    )
+    (cg / "memory.max").write_text("33554432\n", encoding="utf-8")
+    (cg / "memory.current").write_text("33000000\n", encoding="utf-8")
+    (cg / "memory.peak").write_text("33500000\n", encoding="utf-8")
+
+    result = await CgroupMemoryTool(root=tmp_path)._run(unit="drill-oom")
+
+    assert result.ok
+    assert result.data["cgroup_version"] == 2
+    assert result.data["oom_hit_count"] == 1
+    item = result.data["items"][0]
+    assert item["cgroup"] == "drill-oom.service"
+    assert item["oom_kill"] == 2
+    assert item["memory_max"] == 33554432
+    assert item["memory_current"] == 33000000
