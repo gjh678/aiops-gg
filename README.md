@@ -261,7 +261,7 @@ eval/drill/          真实故障注入与演练驱动
 tests/               186 项单元测试
 docs/                设计文档、演练报告、论文素材
   experiments/        viewer.html / wb.html 离线实验版本
-legacy/              五岗历史实现，本地留档，不提交 Git
+legacy/              旧版多岗实现，本地留档，不提交 Git
 ```
 
 ---

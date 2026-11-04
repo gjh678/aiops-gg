@@ -26,7 +26,7 @@ evidence/private-raw/
 # 不再参与当前实现的历史/生成物统一归档目录
 _unused/
 
-# 历史五岗实现：只在本机留档，不进 GitHub
+# 历史多岗实现：只在本机留档，不进 GitHub
 legacy/
 ops/tickets/_template/ticket.json
 
