@@ -61,7 +61,7 @@ def _grade(cpu: float | None, mem: float | None, disk: float | None, down: int) 
 # job="node" 限定：主机资源只认 node-exporter 这一个 job。
 # 没有这个限定，任何"顺带暴露 node_* 指标"的旁路目标（比如演示用的
 # demo-unreachable）会让内存/磁盘多出一条序列，页面上就多画一张图。
-_NODE = 'job="node"'
+_NODE = 'job=~"node|node-vm|assets-hosts"'
 CPU_BY_HOST = '100-(avg by (instance) (rate(node_cpu_seconds_total{mode="idle",' + _NODE + '}[1m]))*100)'
 # 内存/磁盘/uptime 这两个指标本身就带 instance label，向量运算会自然保留，不需要 by。
 MEM_BY_HOST = '100 * (1 - (node_memory_MemAvailable_bytes{' + _NODE + '} / node_memory_MemTotal_bytes{' + _NODE + '}))'
@@ -228,7 +228,7 @@ async def build_history(instance: str = "") -> dict:
     import math
     end = time.time()
     client = PrometheusClient()
-    scope = 'job="node"'
+    scope = 'job=~"node|node-vm|assets-hosts"'
     if instance:
         scope += ",instance=" + json.dumps(instance)
     cpu = '100-avg(rate(node_cpu_seconds_total{mode="idle",' + scope + '}[5m]))*100'
