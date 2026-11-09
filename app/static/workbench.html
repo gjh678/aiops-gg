@@ -1231,8 +1231,9 @@ function metric(label,val,sub){
 }
 function metric2(label,val,rows){
   var body=(rows&&rows.length)?rows.map(function(r){
-    return '<div style="font-size:20px;font-weight:600;line-height:1.35">'+esc(r[1])+
-      ' <span style="font-size:11px;font-weight:400;color:#94a3b8">'+esc(r[0])+'</span></div>';
+    return '<div style="font-size:16px;font-weight:600;line-height:1.4;display:flex;justify-content:space-between;gap:6px">'+
+      '<span>'+esc(r[1])+'</span>'+
+      '<span style="font-size:10px;font-weight:400;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:96px" title="'+esc(r[0])+'">'+esc(r[0])+'</span></div>';
   }).join(''):('<div class="value">'+esc(val)+'</div>');
   return '<div class="metric"><div class="label">'+esc(label)+'</div>'+body+'</div>';
 }

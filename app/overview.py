@@ -69,7 +69,7 @@ DISK_BY_HOST = (
     '(1 - node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay",' + _NODE + '}'
     ' / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay",' + _NODE + '}) * 100'
 )
-UPTIME_BY_HOST = 'max(time() - node_boot_time_seconds{' + _NODE + '})'
+UPTIME_BY_HOST = 'time() - node_boot_time_seconds{' + _NODE + '}'
 
 
 async def _vector(client: PrometheusClient, promql: str) -> dict[str, float]:
@@ -199,7 +199,7 @@ async def build_overview() -> dict[str, Any]:
             "cpu_percent": _avg("cpu_percent"),
             "mem_percent": _avg("mem_percent"),
             "disk_percent": _avg("disk_percent"),
-            "uptime_s": hosts[0]["uptime_s"] if len(hosts) == 1 else None,
+            "uptime_s": hosts[0]["uptime_s"] if hosts else None,
         },
         "targets": {
             "total": len(targets_raw),
