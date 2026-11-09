@@ -9,17 +9,19 @@
 
 ---
 
-## 当前状态（2026-11-04）
+## 当前状态（2026-11-10）
 
 | 指标 | 当前值 |
 |---|---|
-| 核心代码 | **14,143 行**（9 个业务模块） |
-| 单元测试 | **186 passed**（14 个测试文件） |
+| 核心代码 | **约 15,000 行**（9 个业务模块 + 4 个采集面适配） |
+| 单元测试 | **258 passed**（23 个测试文件） |
+| 采集目标 | **16 个**（2 主机 + 4 服务 + 1 网络设备 + 7 探测 + 1 自抓 + 1 故障靶子） |
+| 资产类型 | 主机 2 台、网络设备 1 台（模拟交换机，SNMP if_mib） |
+| 数据源 | Prometheus / Loki / Docker / SSH / SNMP / blackbox 探测 |
+| 进程托管 | systemd `aiops-platform`（enabled + Restart=always，重启自恢复实测） |
 | 线上工单 | **43 张**（42 张闭环 / 1 张中止） |
 | 接入告警 | **58 条**（真实 Alertmanager webhook） |
-| 工单闭环率 | **97.7%** |
 | RAG 检索 MRR | **0.947**（66 题，hybrid + rerank） |
-| 真实演练 | **两轮**：10 条低危 + 4 条回归场景 |
 
 ---
 
@@ -82,8 +84,20 @@ remediation.steps = []
 ### 7. RAG + MCP + 成本账本
 
 - 知识库：vector / BM25 / hybrid / rerank 四路对照，66 题评测集
-- MCP：独立进程、标准协议，外部客户端可列出并真实调用工具
+- MCP：独立进程、标准协议，外部客户端可列出并真实调用工具；支持 `--scope asset:...` 作用域，越权对象静默过滤（默认拒绝）
 - 成本：调用前预算闸门，按次记账，不做事后算账
+
+### 8. 四类采集面 + 日志，判活口径不混用
+
+| 采集面 | 抓取器 | 能回答的问题 | 误用会怎样 |
+|---|---|---|---|
+| 主机指标 | node-exporter | 机器累不累（CPU/内存/磁盘） | 拿它判服务存活会漏"端口 502" |
+| 服务指标 | 业务 `/metrics` | 服务自己的计数器 | 拿它判机器存活会漏"整机掉电" |
+| 网络设备 | snmp_exporter (if_mib) | 接口 up/down、错包、流量 | 设备没有 node-exporter，硬抓必假告警 |
+| 黑盒探测 | blackbox (ICMP/TCP) | 通不通、多快 | `up` 只表示"能抓到指标"，不等于业务可用 |
+| 日志 | promtail → Loki | 报错文本、异常起点 | 只靠指标会答"为什么"时无据可引 |
+
+四类目标全部由 `ops/assets/assets.json` 单一事实源渲染 file_sd；`kind=network` 的资产不会被渲染进 `hosts.json`。
 
 ---
 
@@ -120,6 +134,8 @@ cp .env.example .env
 
 # 3. 起服务
 uvicorn app.main:app --host 127.0.0.1 --port 8000
+# 长期跑用 systemd（开机自启 + 崩溃拉起）：
+#   sudo bash scripts/install_systemd.sh
 
 # 4. 验证
 curl http://127.0.0.1:8000/health

@@ -1,0 +1,49 @@
+# 平台进程托管与重启自恢复（VM 2026-11-10 01:43 CST，01:40 重启后采集）
+## systemctl
+enabled
+active
+Restart=always
+MainPID=3208
+ExecMainStartTimestamp=Tue 2026-11-10 01:40:37 CST
+
+## 健康检查
+{"status":"ok","app":"aiops-agent","version":"0.2.0","env":"prod","uptime_s":138.78,"llm_configured":true}
+
+## 三个安全开关（生产默认 dry_run）
+{
+    "switches": {
+        "autodiagnose": true,
+        "execution_mode": "dry_run",
+        "auto_remediate": false,
+        "allow_execute": false,
+        "can_execute": false,
+        "warnings": [
+            "\u5f53\u524d\u4e3a\u6f14\u7ec3\u6a21\u5f0f\uff1a\u6279\u51c6\u540e\u53ea\u751f\u6210\u6267\u884c\u8bb0\u5f55\uff0c\u4e0d\u4f1a\u771f\u6b63\u6267\u884c"
+        ]
+    },
+    "worker": {
+        "running": true,
+        "interval_s": 3.0,
+        "timeout_s": 300.0,
+        "last_error": "",
+        "cost_today_usd": 0.357663,
+        "budget_usd_per_day": 1.0,
+        "stats": {
+            "done": 14
+
+## 容器（重启后自动拉起）
+lab-alertmanager-1	Up 2 minutes
+lab-blackbox-exporter-1	Up 2 minutes
+lab-grafana-1	Up 2 minutes
+lab-loki-1	Up 2 minutes
+lab-node-exporter-1	Up 2 minutes
+lab-prometheus-1	Up 2 minutes
+lab-promtail-1	Up 2 minutes
+lab-snmp-exporter-1	Up 2 minutes
+ms-carts	Up 2 minutes
+ms-catalogue	Up 2 minutes
+ms-frontend	Up 2 minutes
+ms-loadgen	Up 2 minutes
+ms-orders	Up 2 minutes
+ms-redis	Up 2 minutes
+net-snmpd	Up 2 minutes

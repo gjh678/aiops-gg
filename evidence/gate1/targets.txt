@@ -1,0 +1,18 @@
+# Prometheus 抓取目标（2026-11-10 01:42 CST，重启后）
+# 列：job | instance | asset_id | kind | service | health
+assets-hosts | 192.168.1.4:9100 | host-vm-01 | host | - | up
+assets-hosts | host.docker.internal:19100 | host-cloud-01 | host | - | up
+assets-probe-icmp | 172.28.0.10 | net-sw-01 | network | - | up
+assets-probe-icmp | 192.168.1.4 | host-vm-01 | host | - | up
+assets-probe-icmp | 47.99.2.222 | host-cloud-01 | host | - | up
+assets-probe-tcp | ms-carts:8082 | host-vm-01 | - | svc-carts | up
+assets-probe-tcp | ms-catalogue:8083 | host-vm-01 | - | svc-catalogue | up
+assets-probe-tcp | ms-frontend:8081 | host-vm-01 | - | svc-frontend | up
+assets-probe-tcp | ms-orders:8084 | host-vm-01 | - | svc-orders | up
+assets-services | ms-carts:8082 | host-vm-01 | - | svc-carts | up
+assets-services | ms-catalogue:8083 | host-vm-01 | - | svc-catalogue | up
+assets-services | ms-frontend:8081 | host-vm-01 | - | svc-frontend | up
+assets-services | ms-orders:8084 | host-vm-01 | - | svc-orders | up
+assets-snmp | 172.28.0.10:161 | net-sw-01 | network | - | up
+demo-unreachable | 127.0.0.1:19999 | host-vm-01 | host | demo-unreachable | down
+prometheus | localhost:9090 | - | - | - | up

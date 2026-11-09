@@ -1,0 +1,30 @@
+[Unit]
+Description=AIOps multi-server ops platform (uvicorn)
+Documentation=https://github.com/gjh678/aiops-gg
+# docker 起来之后平台才能读到容器状态；network-online 保证监听双栈地址时不报错
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+Group=__USER__
+WorkingDirectory=__APP_DIR__
+EnvironmentFile=__APP_DIR__/.env
+ExecStart=__APP_DIR__/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port __PORT__ --proxy-headers
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+
+# 平台自己不需要 root：禁止提权、限制可写目录
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=false
+ReadWritePaths=__APP_DIR__
+
+StandardOutput=append:__APP_DIR__/logs/platform.log
+StandardError=append:__APP_DIR__/logs/platform.log
+
+[Install]
+WantedBy=multi-user.target

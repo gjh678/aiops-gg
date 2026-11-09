@@ -1,0 +1,6 @@
+# 模拟交换机 net-sw-01 接口快照（SNMP if_mib，2026-11-10 01:43 CST）
+# 接口 | ifIndex | ifOperStatus(1=up 2=down) | ifHCInOctets 累计
+lo | 1 | 1 | 0
+eth0 | 2 | 1 | 14158
+wan0 | 3 | 1 | 0
+wan1 | 4 | 1 | 0

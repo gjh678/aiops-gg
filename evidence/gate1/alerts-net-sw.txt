@@ -1,0 +1,7 @@
+# net-sw-01 相关告警（平台侧收纳记录，Alertmanager → /api/alerts/webhook）
+# 时间 | alertname | severity | status | 摘要
+2026-11-10T01:31:01+08:00 | InterfaceDown | warning | resolved | 接口 down：net-sw-01/wan0
+2026-11-10T01:37:31+08:00 | SnmpTargetDown | critical | resolved | 网络设备 SNMP 不可达：net-sw-01
+2026-11-10T01:38:08+08:00 | ProbeFailed | critical | resolved | icmp 探测失败：net-sw-01
+2026-11-10T01:37:08+08:00 | ProbeSlow | warning | resolved | 探测变慢：net-sw-01 172.28.0.10
+# 共 4 条
