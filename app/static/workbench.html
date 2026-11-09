@@ -235,8 +235,8 @@ var $=function(id){return document.getElementById(id);};
 var TOKEN_KEY="aiops_token";
 var TOKEN=(function(){
   var q=new URLSearchParams(location.search).get("token");
-  if(q){try{sessionStorage.setItem(TOKEN_KEY,q);}catch(e){}return q;}
-  try{return sessionStorage.getItem(TOKEN_KEY)||"";}catch(e){return "";}
+  if(q){try{sessionStorage.setItem(TOKEN_KEY,q);localStorage.setItem(TOKEN_KEY,q);}catch(e){}return q;}
+  try{return sessionStorage.getItem(TOKEN_KEY)||localStorage.getItem(TOKEN_KEY)||"";}catch(e){return "";}
 })();
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function toast(msg){var t=$("toast");t.textContent=msg;t.classList.add("show");clearTimeout(t._x);t._x=setTimeout(function(){t.classList.remove("show");},2400);}
@@ -433,6 +433,7 @@ function sparkline(points){
 
 async function loadResourceHistory(instance){
   var box=$("resourceHistory");if(!box)return;
+  if(!instance){ try{ instance=localStorage.getItem("aiops_host_filter")||""; }catch(e){} }
   try{
     var q=instance?("?instance="+encodeURIComponent(instance)):"";
     var d=await api("/api/overview/history"+q);
@@ -450,6 +451,7 @@ async function loadResourceHistory(instance){
   }
 }
 
+window.loadResourceHistory=loadResourceHistory;
 function alertState(a){
   if(a.state)return a.state;
   return a.status==="resolved"?"resolved":"open";
@@ -1250,6 +1252,12 @@ function renderOverview(){
     metric("磁盘",pct(h.disk_percent))+
     metric("运行时长",fmtUptime(h.uptime_s))+
     '</div>';
+  var hs=d.hosts||[];
+  if(hs.length>1){
+    html+='<div class="note" style="margin-top:4px">卡片为全部主机平均；分主机：'+hs.map(function(x){
+      return esc(x.hostname||x.instance)+' CPU '+pct(x.cpu_percent)+' / 内存 '+pct(x.mem_percent)+' / 磁盘 '+pct(x.disk_percent);
+    }).join('　|　')+'</div>';
+  }
   html+='<div id="resourceHistory" class="stats">历史趋势加载中…</div>';
   var down=t.down_list||[];
   /* 平台状态 4 项：互不重叠的四个维度
@@ -1505,8 +1513,11 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
 </script>
 <script>
 document.addEventListener('change', function(e){
-  if(e.target && e.target.id==='hostFilter'){ loadResourceHistory(e.target.value || undefined); }
+  if(e.target && e.target.id==='hostFilter'){ try{localStorage.setItem('aiops_host_filter',e.target.value||'')}catch(x){} loadResourceHistory(e.target.value || undefined); }
 });
+</script>
+<script>
+setInterval(function(){var s=document.getElementById("hostFilter");if(!s)return;var v="";try{v=localStorage.getItem("aiops_host_filter")||""}catch(e){}if(s.value!==v)s.value=v;},1000);
 </script>
 </body>
 </html>
