@@ -33,9 +33,23 @@ def test_correct_header_token_passes_auth(guarded):
     assert resp.status_code == 503
 
 
-def test_query_param_token_works(guarded):
-    resp = guarded.post(f"/diagnose?token={SECRET}", json={"query": "x"})
-    assert resp.status_code == 503
+def test_query_param_token_disabled_by_default(monkeypatch):
+    """URL 令牌会进访问日志/历史/截图：默认不认。"""
+    monkeypatch.setenv("ACCESS_TOKEN", "secret")
+    monkeypatch.delenv("ALLOW_QUERY_TOKEN", raising=False)
+    get_settings.cache_clear()
+    c = TestClient(app)
+    assert c.get("/api/overview?token=secret").status_code == 401
+    get_settings.cache_clear()
+
+
+def test_query_param_token_when_explicitly_enabled(monkeypatch):
+    monkeypatch.setenv("ACCESS_TOKEN", "secret")
+    monkeypatch.setenv("ALLOW_QUERY_TOKEN", "1")
+    get_settings.cache_clear()
+    c = TestClient(app)
+    assert c.get("/api/overview?token=secret").status_code in (200, 503)
+    get_settings.cache_clear()
 
 
 def test_bearer_header_works(guarded):

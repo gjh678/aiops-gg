@@ -451,6 +451,20 @@ async def verify_step(
 
 
 
+def check_executor_binding(case: TeamCase, actor: str) -> None:
+    """已批准工单只能由记录的审批人执行，防止用请求体 actor 伪造审批。"""
+    if case.status is not TeamStatus.APPROVED:
+        return
+    approver = str((case.approval or {}).get("approved_by") or "")
+    if not approver:
+        raise HTTPException(status_code=409, detail="工单缺少审批记录，不能执行")
+    if approver != actor:
+        raise HTTPException(
+            status_code=409,
+            detail=f"执行人与审批人不一致（审批人 {approver}），需重新审批",
+        )
+
+
 class ApproveExecRequest(BaseModel):
     actor: str = Field(min_length=1, max_length=64)
     note: str = Field(default="", max_length=2000)
@@ -491,6 +505,8 @@ async def approve_and_execute(
     action = {"restart": "restart_container", "start": "start_container", "stop": "stop_container"}[picked["verb"]]
     container = picked["container"]
     command = picked["command"]
+
+    check_executor_binding(case, req.actor)
 
     # 告警上下文：用于判定「这条告警还在不在」
     alert_name = instance = ""

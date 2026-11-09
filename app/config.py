@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     # ---------- 访问控制 ----------
     # 留空 = 不校验（本地开发）。部署到公网时必须设置，否则任何人都能花你的 token。
     access_token: str = ""
+    # 文档要求令牌不进 URL（会进访问日志/历史/截图）。页面用 localStorage + header。
+    allow_query_token: bool = False
 
     # ---------- 工单归档 ----------
     tickets_dir: str = "tickets"

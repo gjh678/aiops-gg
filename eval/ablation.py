@@ -17,7 +17,9 @@ from pathlib import Path
 
 import httpx
 
-TOKEN = os.environ.get("AIOPS_TOKEN", "kTQoFkXpf6EX-5C0_1JS0ZlO")
+TOKEN = os.environ.get("AIOPS_TOKEN", "")
+if not TOKEN:
+    raise SystemExit("缺少 AIOPS_TOKEN 环境变量（不要把令牌写进代码）")
 BASE = os.environ.get("AIOPS_BASE", "http://47.99.2.222:8000")
 HEADERS = {"X-Access-Token": TOKEN, "Content-Type": "application/json"}
 OUT = Path("eval") / f"ablation-results-{time.strftime('%Y%m%d-%H%M')}.json"

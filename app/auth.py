@@ -31,7 +31,10 @@ def _extract_token(request: Request) -> str | None:
     auth = request.headers.get("Authorization", "")
     if auth.lower().startswith("bearer "):
         return auth[7:].strip()
-    return request.query_params.get("token")
+    # 仅显式开启时才接受 URL 令牌（默认关闭，避免进访问日志）
+    if get_settings().allow_query_token:
+        return request.query_params.get("token")
+    return None
 
 
 async def require_access(request: Request) -> None:
