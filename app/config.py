@@ -38,7 +38,9 @@ class Settings(BaseSettings):
     llm_max_tokens: int = Field(default=2048, gt=0)
 
     # ---------- 预算闸门（护栏层雏形） ----------
-    budget_usd_per_run: float = Field(default=0.05, gt=0)
+    # 单次运行 $0.10：实测一次"三岗 + 16 次工具调用"的诊断约 $0.06，
+    # 原来设 $0.05 会在诊断中途被闸门掐断（报 role_failed:diagnosis:budget），演示会随机失败。
+    budget_usd_per_run: float = Field(default=0.10, gt=0)
     budget_usd_per_day: float = Field(default=1.0, gt=0)
 
     # ---------- 访问控制 ----------

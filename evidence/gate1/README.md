@@ -56,7 +56,19 @@ docker stop net-snmpd && sleep 300 && docker start net-snmpd
 systemctl is-enabled aiops-platform && systemctl status aiops-platform --no-pager
 ```
 
-## 5. 未覆盖（不要在这份证据上外推）
+## 5. 云端安全加固（同一晚完成）
+
+| 项目 | 结果 | 证据 |
+|---|---|---|
+| 访问令牌轮换 | 旧令牌 403 / 新令牌 200 / 无令牌 401 | `security-token-rotation.txt` |
+| webhook 鉴权改 Bearer | 令牌不再出现在 URL（原来在 `?token=`，会进访问日志与截图） | 同上 |
+| 端到端连通性 | 注入 `TokenRotateCheck` 后 12s 内进入平台告警流 | 同上 |
+| 配置校验 | `amtool check-config` SUCCESS | 同上 |
+
+新令牌只写在本机 `D:/aiops-gg/.secrets/`（gitignore 覆盖）与云端 `/root/aiops/.env`（600）；两者都不入库。
+**遗留**：GitHub 上曾暴露的 PAT 需要在 GitHub 后台手工撤销（本机无凭据、无网络权限，Agent 代做不了）。
+
+## 6. 未覆盖（不要在这份证据上外推）
 
 - 真实物理交换机未接入，只有 IF-MIB，没有厂商私有 MIB；
 - SNMPv3 未启用（lab 内网用 v2c 只读 community）；

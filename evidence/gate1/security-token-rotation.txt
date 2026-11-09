@@ -1,0 +1,28 @@
+# 云端（47.99.2.222）访问令牌轮换与 webhook 鉴权改造
+# 2026-11-10 01:51 CST；旧令牌已失效，新令牌值不入库（只在本机 .secrets/）
+## 令牌生效校验（/api/alerts/recent）
+  新令牌 = 200
+  旧令牌 = 403
+  无令牌 = 401
+
+## Alertmanager 配置（令牌已改为 Bearer，不再出现在 URL）
+receivers:
+  - name: aiops-platform
+    webhook_configs:
+      # 令牌走 Authorization: Bearer，不放在 query string
+      - url: 'http://host.docker.internal:8000/api/alerts/webhook'
+        send_resolved: true
+        http_config:
+          authorization:
+            type: Bearer
+            credentials: <masked>
+
+## amtool check-config
+Checking '/etc/alertmanager/alertmanager.yml'  SUCCESS
+Found:
+ - global config
+
+## 端到端：注入一条测试告警，确认 Bearer 能让 webhook 通过
+  TokenRotateCheck 2026-11-10T01:53:10+08:00 firing
+  InstanceDown 2026-11-04T17:02:30+08:00 resolved
+  OOMKillDetected 2026-11-04T16:57:08+08:00 resolved
