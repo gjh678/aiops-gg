@@ -7,7 +7,8 @@
       "asset_id": "host-cloud-01",
       "hostname": "aiops-cloud",
       "env": "prod",
-      "site": "aliyun-hz"
+      "site": "aliyun-hz",
+      "kind": "host"
     }
   },
   {
@@ -18,7 +19,8 @@
       "asset_id": "host-vm-01",
       "hostname": "gjh-vm",
       "env": "lab",
-      "site": "home-lab"
+      "site": "home-lab",
+      "kind": "host"
     }
   }
 ]

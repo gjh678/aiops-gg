@@ -100,7 +100,10 @@ class QueryMetricsTool(BaseTool):
                     "metric": {
                         k: v
                         for k, v in (item.get("metric") or {}).items()
-                        if k in ("__name__", "instance", "job", "mode", "device", "mountpoint", "service")
+                        # asset_id/service 是作用域过滤的依据，必须保留；
+                        # ifDescr/probe 用于网络设备与黑盒探测的可读性
+                        if k in ("__name__", "instance", "job", "mode", "device", "mountpoint",
+                                 "service", "asset_id", "kind", "ifDescr", "probe")
                     },
                     "value": _slim_value(item.get("value") or item.get("values"), max_points),
                 }
@@ -137,6 +140,10 @@ class GetTargetsTool(BaseTool):
             {
                 "job": t.get("labels", {}).get("job"),
                 "instance": t.get("labels", {}).get("instance"),
+                # 资产/服务标签必须透出：否则无法判断跨资产归属，也无法做作用域过滤
+                "asset_id": t.get("labels", {}).get("asset_id"),
+                "service": t.get("labels", {}).get("service"),
+                "kind": t.get("labels", {}).get("kind"),
                 "health": t.get("health"),
                 "last_error": (t.get("lastError") or "")[:120],
                 "last_scrape": t.get("lastScrape"),
@@ -167,6 +174,8 @@ class GetAlertsTool(BaseTool):
                 "name": a.get("labels", {}).get("alertname"),
                 "state": a.get("state"),
                 "severity": a.get("labels", {}).get("severity"),
+                "asset_id": a.get("labels", {}).get("asset_id"),
+                "service": a.get("labels", {}).get("service"),
                 "summary": (a.get("annotations") or {}).get("summary", "")[:160],
                 "active_at": a.get("activeAt"),
             }

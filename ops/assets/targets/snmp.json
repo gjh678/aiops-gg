@@ -1,0 +1,17 @@
+[
+  {
+    "targets": [
+      "172.28.0.10:161"
+    ],
+    "labels": {
+      "asset_id": "net-sw-01",
+      "hostname": "sim-sw-01",
+      "env": "lab",
+      "site": "home-lab",
+      "kind": "network",
+      "snmp_module": "if_mib",
+      "device_role": "access-switch",
+      "vendor": "simulated"
+    }
+  }
+]

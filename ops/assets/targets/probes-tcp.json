@@ -1,0 +1,50 @@
+[
+  {
+    "targets": [
+      "ms-frontend:8081"
+    ],
+    "labels": {
+      "asset_id": "host-vm-01",
+      "service": "svc-frontend",
+      "env": "lab",
+      "site": "home-lab",
+      "probe": "tcp"
+    }
+  },
+  {
+    "targets": [
+      "ms-carts:8082"
+    ],
+    "labels": {
+      "asset_id": "host-vm-01",
+      "service": "svc-carts",
+      "env": "lab",
+      "site": "home-lab",
+      "probe": "tcp"
+    }
+  },
+  {
+    "targets": [
+      "ms-catalogue:8083"
+    ],
+    "labels": {
+      "asset_id": "host-vm-01",
+      "service": "svc-catalogue",
+      "env": "lab",
+      "site": "home-lab",
+      "probe": "tcp"
+    }
+  },
+  {
+    "targets": [
+      "ms-orders:8084"
+    ],
+    "labels": {
+      "asset_id": "host-vm-01",
+      "service": "svc-orders",
+      "env": "lab",
+      "site": "home-lab",
+      "probe": "tcp"
+    }
+  }
+]

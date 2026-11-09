@@ -30,6 +30,60 @@ scrape_configs:
       - files: ["/etc/prometheus/targets/services.json"]
         refresh_interval: 30s
 
+  # 网络设备：目标地址是设备本身，抓取地址换成 snmp_exporter。
+  # __param_<name> 会变成请求参数，所以 per-device 的模块名也能从台账下发。
+  - job_name: assets-snmp
+    metrics_path: /snmp
+    params:
+      module: [if_mib]
+    scrape_interval: 30s
+    scrape_timeout: 10s
+    file_sd_configs:
+      - files: ["/etc/prometheus/targets/snmp.json"]
+        refresh_interval: 30s
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [snmp_module]
+        target_label: __param_module
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: snmp-exporter:9116
+
+  # 黑盒探测：ICMP 判"机器还在不在"，TCP 判"端口还在不在"
+  - job_name: assets-probe-icmp
+    metrics_path: /probe
+    params:
+      module: [icmp]
+    scrape_interval: 30s
+    file_sd_configs:
+      - files: ["/etc/prometheus/targets/probes-icmp.json"]
+        refresh_interval: 30s
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  - job_name: assets-probe-tcp
+    metrics_path: /probe
+    params:
+      module: [tcp_connect]
+    scrape_interval: 30s
+    file_sd_configs:
+      - files: ["/etc/prometheus/targets/probes-tcp.json"]
+        refresh_interval: 30s
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
   # 故障注入靶子：本机未监听端口，用于真实触发 InstanceDown
   - job_name: demo-unreachable
     scrape_interval: 10s
@@ -39,4 +93,5 @@ scrape_configs:
           asset_id: host-vm-01
           env: lab
           site: home-lab
+          kind: host
           service: demo-unreachable

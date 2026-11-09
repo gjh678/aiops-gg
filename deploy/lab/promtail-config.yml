@@ -1,0 +1,37 @@
+# Promtail：用 Docker API 做服务发现，按容器抓日志。
+# 选 docker_sd 而不是静态 /var/lib/docker/containers/*/*.log：
+# 容器重建后 container id 会变，静态路径会漏抓，docker_sd 自动跟上。
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+  log_level: warn
+
+positions:
+  filename: /var/lib/promtail/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  - job_name: docker
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock
+        refresh_interval: 15s
+    relabel_configs:
+      # 容器名去掉前导 /
+      - source_labels: ["__meta_docker_container_name"]
+        regex: "/(.*)"
+        target_label: "container"
+      # compose service 名：与资产台账的 service 标签对得上，才能做"按服务查日志"
+      - source_labels: ["__meta_docker_container_label_com_docker_compose_service"]
+        target_label: "service"
+      - source_labels: ["__meta_docker_container_label_com_docker_compose_project"]
+        target_label: "project"
+      - source_labels: ["__meta_docker_container_log_stream"]
+        target_label: "stream"
+      # 只留业务与关键基础设施容器，避免把 node-exporter 的心跳日志也灌进去
+      - source_labels: ["__meta_docker_container_name"]
+        regex: "/(ms-.*|net-snmpd|lab-.*|prometheus|alertmanager|grafana|loki)"
+        action: keep
+    pipeline_stages:
+      - docker: {}

@@ -45,7 +45,7 @@ ROLE_LABELS = {
 # 只读取证工具。只有诊断岗持有；调度岗与处置岗一律不给远程运维工具。
 READ_ONLY_TOOLS = (
     "query_metrics", "get_targets", "get_alerts",
-    "list_containers", "get_container_logs",
+    "list_containers", "get_container_logs", "query_logs",
     "list_processes", "check_disk_usage", "memory_detail",
     "cgroup_memory",
     "search_knowledge",

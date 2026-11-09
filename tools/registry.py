@@ -13,6 +13,7 @@ from tools.cgroup_tools import CgroupMemoryTool
 from tools.docker_tools import GetContainerLogsTool, ListContainersTool
 from tools.host_detail_tools import CheckDiskUsageTool, MemoryDetailTool
 from tools.knowledge_tool import SearchKnowledgeTool
+from tools.loki import QueryLogsTool
 from tools.prometheus import GetAlertsTool, GetTargetsTool, QueryMetricsTool
 from tools.system_tools import ListProcessesTool
 
@@ -57,6 +58,7 @@ def build_default_registry() -> ToolRegistry:
         .register(GetAlertsTool())
         .register(ListContainersTool())
         .register(GetContainerLogsTool())
+        .register(QueryLogsTool())
         .register(ListProcessesTool())
         .register(CheckDiskUsageTool())
         .register(MemoryDetailTool())

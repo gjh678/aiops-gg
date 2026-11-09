@@ -9,6 +9,15 @@
 
 标签契约（所有目标必须带）：``asset_id`` / ``env`` / ``site``；
 服务目标额外带 ``service``。保留标签不允许在 labels 里覆盖。
+
+三类采集面（各自渲染独立的 file_sd 文件，互不串线）：
+
+| 渲染器 | 文件 | 抓取器 | 适用资产 |
+|---|---|---|---|
+| ``host_targets`` | hosts.json | node-exporter | kind=host |
+| ``snmp_targets`` | snmp.json | snmp_exporter | kind=network |
+| ``probe_icmp_targets`` | probes-icmp.json | blackbox_exporter(icmp) | 全部资产的管理地址 |
+| ``probe_tcp_targets`` | probes-tcp.json | blackbox_exporter(tcp_connect) | 有端口的服务 |
 """
 
 from __future__ import annotations
@@ -22,7 +31,8 @@ from typing import Any, Iterable
 
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{2,63}$")
 ENVS = {"prod", "staging", "lab"}
-RESERVED_LABELS = {"job", "instance", "asset_id", "service", "env", "site", "hostname"}
+KINDS = {"host", "network"}
+RESERVED_LABELS = {"job", "instance", "asset_id", "service", "env", "site", "hostname", "kind"}
 
 
 class AssetError(ValueError):
@@ -41,6 +51,11 @@ class Asset:
     exporter_port: int = 9100
     # 抓取地址覆盖：mgmt_ip 是管理地址，exporter 可能只监听内网/容器名/隧道
     exporter_target: str = ""
+    # 资产类型：host=可装 node-exporter 的主机；network=只能用 SNMP 采的网络设备
+    kind: str = "host"
+    # 网络设备：SNMP 地址（留空则用 mgmt_ip:161）与 snmp_exporter 模块名
+    snmp_target: str = ""
+    snmp_module: str = "if_mib"
     maintenance_window: str = ""
     labels: dict[str, str] = field(default_factory=dict)
 
@@ -51,6 +66,8 @@ class Asset:
             "owner": self.owner, "platform": self.platform,
             "exporter_port": self.exporter_port,
             "exporter_target": self.exporter_target,
+            "kind": self.kind, "snmp_target": self.snmp_target,
+            "snmp_module": self.snmp_module,
             "maintenance_window": self.maintenance_window,
             "labels": dict(self.labels),
         }
@@ -135,12 +152,27 @@ class Registry:
             if not isinstance(port, int) or not 1 <= port <= 65535:
                 errors.append(f"{aid}: exporter_port 非法：{port}")
                 port = 9100
+            kind = str(item.get("kind", "host"))
+            if kind not in KINDS:
+                errors.append(f"{aid}: kind 必须是 {sorted(KINDS)} 之一")
+                kind = "host"
+            snmp_target = str(item.get("snmp_target", ""))
+            if kind == "network":
+                # 网络设备必须有可达的 SNMP 地址；否则渲染出的目标永远 up=0（假告警源）
+                target = snmp_target or f"{item['mgmt_ip']}:161"
+                host_part, _, port_part = target.rpartition(":")
+                if not host_part or not port_part.isdigit():
+                    errors.append(f"{aid}: snmp_target 需为 host:port，实际 {target}")
+            module = str(item.get("snmp_module", "if_mib"))
+            if not ID_RE.fullmatch(module.replace("_", "-")):
+                errors.append(f"{aid}: snmp_module 不合法：{module}")
             reg.assets.append(Asset(
                 asset_id=aid, hostname=str(item["hostname"]),
                 mgmt_ip=str(item["mgmt_ip"]), env=str(item["env"]),
                 site=str(item["site"]), owner=str(item.get("owner", "")),
                 platform=str(item.get("platform", "linux")),
                 exporter_port=port, exporter_target=str(item.get("exporter_target", "")),
+                kind=kind, snmp_target=snmp_target, snmp_module=module,
                 maintenance_window=str(item.get("maintenance_window", "")),
                 labels={str(k): str(v) for k, v in labels.items()},
             ))
@@ -234,16 +266,23 @@ class Registry:
 
     def summary(self) -> dict[str, Any]:
         by_env: dict[str, int] = {}
+        by_kind: dict[str, int] = {}
         for a in self.assets:
             by_env[a.env] = by_env.get(a.env, 0) + 1
-        return {"assets": len(self.assets), "services": len(self.services), "by_env": by_env}
+            by_kind[a.kind] = by_kind.get(a.kind, 0) + 1
+        return {
+            "assets": len(self.assets), "services": len(self.services),
+            "by_env": by_env, "by_kind": by_kind,
+        }
 
     # ---------- file_sd 渲染 ----------
     def host_targets(self) -> list[dict[str, Any]]:
         out = []
         for a in self.assets:
+            if a.kind != "host":
+                continue  # 网络设备没有 node-exporter，绝不渲染成主机目标
             labels = {"asset_id": a.asset_id, "hostname": a.hostname,
-                      "env": a.env, "site": a.site, **a.labels}
+                      "env": a.env, "site": a.site, "kind": a.kind, **a.labels}
             target = a.exporter_target or f"{a.mgmt_ip}:{a.exporter_port}"
             out.append({"targets": [target], "labels": labels})
         return out
@@ -260,12 +299,50 @@ class Registry:
             out.append({"targets": [target], "labels": labels})
         return out
 
+    def snmp_targets(self) -> list[dict[str, Any]]:
+        """网络设备：目标地址是设备本身，``__address__`` 由 prometheus 重写成 snmp_exporter。"""
+        out = []
+        for a in self.assets:
+            if a.kind != "network":
+                continue
+            labels = {"asset_id": a.asset_id, "hostname": a.hostname,
+                      "env": a.env, "site": a.site, "kind": a.kind,
+                      "snmp_module": a.snmp_module, **a.labels}
+            out.append({"targets": [a.snmp_target or f"{a.mgmt_ip}:161"], "labels": labels})
+        return out
+
+    def probe_icmp_targets(self) -> list[dict[str, Any]]:
+        """所有资产的管理地址做 ICMP 探测：主机失联与网络设备失联用同一口径判定。"""
+        out = []
+        for a in self.assets:
+            labels = {"asset_id": a.asset_id, "hostname": a.hostname,
+                      "env": a.env, "site": a.site, "kind": a.kind,
+                      "probe": "icmp", **a.labels}
+            out.append({"targets": [a.mgmt_ip], "labels": labels})
+        return out
+
+    def probe_tcp_targets(self) -> list[dict[str, Any]]:
+        """服务端口探测：port=0 的服务跳过（无监听端口，探了只会产生假告警）。"""
+        out = []
+        for s in self.services:
+            asset = self.get_asset(s.asset_id)
+            if not asset or not s.port:
+                continue
+            target = s.metrics_target or f"{asset.mgmt_ip}:{s.port}"
+            labels = {"asset_id": asset.asset_id, "service": s.service_id,
+                      "env": asset.env, "site": asset.site, "probe": "tcp"}
+            out.append({"targets": [target], "labels": labels})
+        return out
+
     def write_file_sd(self, out_dir: str | Path) -> list[Path]:
         d = Path(out_dir)
         d.mkdir(parents=True, exist_ok=True)
         written = []
         for name, rows in (("hosts.json", self.host_targets()),
-                           ("services.json", self.service_targets())):
+                           ("services.json", self.service_targets()),
+                           ("snmp.json", self.snmp_targets()),
+                           ("probes-icmp.json", self.probe_icmp_targets()),
+                           ("probes-tcp.json", self.probe_tcp_targets())):
             p = d / name
             p.write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
             written.append(p)

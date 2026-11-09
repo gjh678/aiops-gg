@@ -54,7 +54,13 @@ def reload_assets(reg: assets_mod.Registry = Depends(get_registry)) -> dict[str,
 @router.get("/file-sd")
 def file_sd(reg: assets_mod.Registry = Depends(get_registry)) -> dict[str, Any]:
     """渲染给 Prometheus file_sd 的目标列表（调试用，不落盘）。"""
-    return {"hosts": reg.host_targets(), "services": reg.service_targets()}
+    return {
+        "hosts": reg.host_targets(),
+        "services": reg.service_targets(),
+        "snmp": reg.snmp_targets(),
+        "probes_icmp": reg.probe_icmp_targets(),
+        "probes_tcp": reg.probe_tcp_targets(),
+    }
 
 
 @router.get("/services/{service_id}")

@@ -1,8 +1,9 @@
 groups:
   - name: lab-host
     rules:
+      # 只覆盖"exporter 型"目标：snmp / 黑盒探测各有专用规则，避免同一故障重复开案
       - alert: InstanceDown
-        expr: up == 0
+        expr: up{job=~"assets-hosts|assets-services|demo-unreachable"} == 0
         for: 30s
         labels:
           severity: critical
@@ -33,3 +34,53 @@ groups:
           severity: warning
         annotations:
           summary: "主机磁盘高：{{ $labels.asset_id }}"
+
+  - name: lab-network
+    rules:
+      - alert: SnmpTargetDown
+        expr: up{job="assets-snmp"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "网络设备 SNMP 不可达：{{ $labels.asset_id }}"
+          description: "{{ $labels.instance }} 持续 1 分钟采集不到 SNMP，设备可能断电/链路中断/ACL 拦截"
+
+      # ifOperStatus: 1=up 2=down 3=testing ...，只看物理业务口，跳过 lo
+      - alert: InterfaceDown
+        expr: ifOperStatus{job="assets-snmp", ifDescr!~"lo"} == 2
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "接口 down：{{ $labels.asset_id }}/{{ $labels.ifDescr }}"
+          description: "接口 {{ $labels.ifDescr }} 操作状态为 down，业务可能已中断"
+
+      # 交换机端口错误包持续增长：典型的光模块/网线劣化信号
+      - alert: InterfaceErrors
+        expr: rate(ifInErrors{job="assets-snmp"}[5m]) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "接口错误包增长：{{ $labels.asset_id }}/{{ $labels.ifDescr }}"
+
+  - name: lab-probe
+    rules:
+      - alert: ProbeFailed
+        expr: probe_success{job=~"assets-probe-.*"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.probe }} 探测失败：{{ $labels.asset_id }}"
+          description: "{{ $labels.instance }} 探测连续失败 1 分钟（来源：blackbox_exporter）"
+
+      # 探测耗时可作为"劣化但未中断"的先兆信号
+      - alert: ProbeSlow
+        expr: probe_duration_seconds{job=~"assets-probe-.*"} > 2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "探测变慢：{{ $labels.asset_id }} {{ $labels.instance }}"

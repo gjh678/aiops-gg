@@ -29,7 +29,11 @@ services:
       - GF_ANALYTICS_REPORTING_ENABLED=false
       - GF_USERS_ALLOW_SIGN_UP=false
       - GF_AUTH_ANONYMOUS_ENABLED=true
-    volumes: [grafana-data:/var/lib/grafana]
+    volumes:
+      - grafana-data:/var/lib/grafana
+      # 预置数据源与仪表板：容器起来就有图，不靠人工点
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on: [prometheus, loki]
     restart: unless-stopped
 
   alertmanager:
@@ -42,12 +46,75 @@ services:
     extra_hosts: ["host.docker.internal:host-gateway"]
     restart: unless-stopped
 
+  # ---------- 网络设备采集面（W4 补口） ----------
+  snmpd:
+    build:
+      context: ./snmpd
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-alpine:3.20}
+    container_name: net-snmpd
+    hostname: sim-sw-01
+    cap_add: ["NET_ADMIN"]
+    # 模拟设备只对外提供 SNMP（161/udp），不需要业务端口
+    networks:
+      lab-device:
+        ipv4_address: 172.28.0.10
+    restart: unless-stopped
+
+  snmp-exporter:
+    image: prom/snmp-exporter:v0.26.0
+    command:
+      - "--config.file=/etc/snmp_exporter/snmp.yml"
+      - "--snmp.module-concurrency=1"
+    ports: ["127.0.0.1:9116:9116"]
+    networks: [default, lab-device]
+    restart: unless-stopped
+
+  # ---------- 黑盒探测面 ----------
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.25.0
+    command: ["--config.file=/etc/blackbox_exporter/config.yml"]
+    ports: ["127.0.0.1:9115:9115"]
+    # ICMP 探测需要 raw socket；只给 NET_RAW，不给 NET_ADMIN/privileged
+    cap_add: ["NET_RAW"]
+    networks: [default, lab-device]
+    restart: unless-stopped
+
+  # ---------- 日志面 ----------
+  loki:
+    image: grafana/loki:3.1.2
+    command: ["-config.file=/etc/loki/loki-config.yml"]
+    ports: ["127.0.0.1:3100:3100"]
+    volumes:
+      - ./loki-config.yml:/etc/loki/loki-config.yml:ro
+      - loki-data:/loki
+    restart: unless-stopped
+
+  promtail:
+    image: grafana/promtail:3.1.2
+    command: ["-config.file=/etc/promtail/config.yml"]
+    volumes:
+      - ./promtail-config.yml:/etc/promtail/config.yml:ro
+      # 通过 docker API 做服务发现，比挂 /var/lib/docker 目录更稳（容器重建后仍能跟上）
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - promtail-positions:/var/lib/promtail
+    depends_on: [loki]
+    restart: unless-stopped
+
 volumes:
   prometheus-data:
   grafana-data:
   alertmanager-data:
+  loki-data:
+  promtail-positions:
 
 networks:
   default:
     external: true
     name: monitoring_default
+  # 模拟设备专用网段：静态 IP 让资产台账的 mgmt_ip 稳定，ICMP 探测才有意义
+  lab-device:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24

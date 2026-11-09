@@ -1,0 +1,43 @@
+[
+  {
+    "targets": [
+      "47.99.2.222"
+    ],
+    "labels": {
+      "asset_id": "host-cloud-01",
+      "hostname": "aiops-cloud",
+      "env": "prod",
+      "site": "aliyun-hz",
+      "kind": "host",
+      "probe": "icmp"
+    }
+  },
+  {
+    "targets": [
+      "192.168.1.4"
+    ],
+    "labels": {
+      "asset_id": "host-vm-01",
+      "hostname": "gjh-vm",
+      "env": "lab",
+      "site": "home-lab",
+      "kind": "host",
+      "probe": "icmp"
+    }
+  },
+  {
+    "targets": [
+      "172.28.0.10"
+    ],
+    "labels": {
+      "asset_id": "net-sw-01",
+      "hostname": "sim-sw-01",
+      "env": "lab",
+      "site": "home-lab",
+      "kind": "network",
+      "probe": "icmp",
+      "device_role": "access-switch",
+      "vendor": "simulated"
+    }
+  }
+]

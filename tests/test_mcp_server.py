@@ -16,6 +16,7 @@ SERVER = str(Path(__file__).resolve().parents[1] / "mcp_servers" / "aiops_tools.
 
 EXPECTED = {
     "query_metrics",
+    "query_logs",
     "get_targets",
     "get_alerts",
     "list_containers",

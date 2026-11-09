@@ -108,9 +108,67 @@ class TestFileSD:
     def test_write_file_sd(self, tmp_path):
         reg = seed_registry()
         paths = reg.write_file_sd(tmp_path)
-        assert {p.name for p in paths} == {"hosts.json", "services.json"}
+        assert {p.name for p in paths} == {
+            "hosts.json", "services.json", "snmp.json",
+            "probes-icmp.json", "probes-tcp.json",
+        }
         data = json.loads((tmp_path / "hosts.json").read_text(encoding="utf-8"))
         assert isinstance(data, list) and data
+
+
+class TestNetworkDevice:
+    """网络设备没有 node-exporter，只有 SNMP，渲染路径必须完全分开。"""
+
+    def _reg(self):
+        d = _data()
+        d["assets"].append({
+            "asset_id": "net-sw-01", "hostname": "sw", "mgmt_ip": "10.0.9.1",
+            "env": "lab", "site": "s1", "kind": "network",
+            "snmp_target": "10.0.9.1:161", "labels": {"device_role": "access-switch"},
+        })
+        return Registry.from_dict(d)
+
+    def test_network_not_in_host_targets(self):
+        reg = self._reg()
+        assert {r["labels"]["asset_id"] for r in reg.host_targets()} == {"host-a", "host-b"}
+
+    def test_snmp_targets_render(self):
+        reg = self._reg()
+        rows = reg.snmp_targets()
+        assert len(rows) == 1
+        assert rows[0]["targets"] == ["10.0.9.1:161"]
+        assert rows[0]["labels"]["kind"] == "network"
+        assert rows[0]["labels"]["snmp_module"] == "if_mib"
+        assert rows[0]["labels"]["device_role"] == "access-switch"
+
+    def test_snmp_target_defaults_to_161(self):
+        d = _data()
+        d["assets"].append({"asset_id": "net-sw-02", "hostname": "sw2", "mgmt_ip": "10.0.9.2",
+                            "env": "lab", "site": "s1", "kind": "network"})
+        reg = Registry.from_dict(d)
+        assert reg.snmp_targets()[0]["targets"] == ["10.0.9.2:161"]
+
+    def test_bad_kind_rejected(self):
+        d = _data()
+        d["assets"][0]["kind"] = "switch"
+        with pytest.raises(AssetError) as ei:
+            Registry.from_dict(d)
+        assert "kind 必须是" in str(ei.value)
+
+    def test_probe_targets_cover_hosts_and_services(self):
+        reg = self._reg()
+        icmp = reg.probe_icmp_targets()
+        assert {r["targets"][0] for r in icmp} == {"10.0.0.1", "10.0.0.2", "10.0.9.1"}
+        tcp = reg.probe_tcp_targets()
+        assert {r["targets"][0] for r in tcp} == {"10.0.0.1:8001", "10.0.0.2:8002"}
+
+    def test_zero_port_service_not_probed(self):
+        # redis 这类没有 /metrics 也没有端口发布的服务，探了只会产生假告警
+        d = _data()
+        d["services"].append({"service_id": "svc-noport", "name": "noport",
+                              "asset_id": "host-a", "port": 0})
+        reg = Registry.from_dict(d)
+        assert all(r["labels"]["service"] != "svc-noport" for r in reg.probe_tcp_targets())
 
 
 class TestAPI:
@@ -122,7 +180,9 @@ class TestAPI:
         r = client.get("/api/assets")
         assert r.status_code == 200
         d = r.json()
-        assert d["summary"]["assets"] == 2
+        # 2 台主机 + 1 台模拟网络设备
+        assert d["summary"]["assets"] == 3
+        assert d["summary"]["by_kind"] == {"host": 2, "network": 1}
         assert d["summary"]["services"] == 5
 
     def test_get_asset_with_services(self, client):
@@ -147,3 +207,7 @@ class TestAPI:
         assert r.status_code == 200
         d = r.json()
         assert len(d["hosts"]) == 2 and len(d["services"]) >= 4
+        # 网络设备只出现在 snmp 目标里，不进 hosts
+        assert [row["labels"]["asset_id"] for row in d["snmp"]] == ["net-sw-01"]
+        assert all(row["labels"]["kind"] == "network" for row in d["snmp"])
+        assert len(d["probes_icmp"]) == 3

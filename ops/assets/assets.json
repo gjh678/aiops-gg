@@ -22,6 +22,22 @@
       "platform": "linux",
       "exporter_port": 9100,
       "exporter_target": "192.168.1.4:9100"
+    },
+    {
+      "asset_id": "net-sw-01",
+      "hostname": "sim-sw-01",
+      "mgmt_ip": "172.28.0.10",
+      "env": "lab",
+      "site": "home-lab",
+      "owner": "will",
+      "platform": "network",
+      "kind": "network",
+      "snmp_target": "172.28.0.10:161",
+      "snmp_module": "if_mib",
+      "labels": {
+        "device_role": "access-switch",
+        "vendor": "simulated"
+      }
     }
   ],
   "services": [

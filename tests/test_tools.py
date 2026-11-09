@@ -144,6 +144,7 @@ def test_default_registry_has_all_tools():
     reg = build_default_registry()
     assert set(reg.names()) == {
         "query_metrics",
+        "query_logs",
         "get_targets",
         "get_alerts",
         "list_containers",
@@ -290,3 +291,74 @@ async def test_cgroup_memory_tool_reads_v2_events(tmp_path):
     assert item["oom_kill"] == 2
     assert item["memory_max"] == 33554432
     assert item["memory_current"] == 33000000
+
+
+class FakeLokiClient:
+    """Loki 固定返回：两条流、共 4 行，其中 1 行超长。"""
+
+    def __init__(self, fail: bool = False) -> None:
+        self.fail = fail
+        self.calls: list[dict] = []
+
+    async def query_range(self, query: str, minutes: int = 15, limit: int = 100, direction: str = "backward"):
+        if self.fail:
+            raise RuntimeError("connect timeout")
+        self.calls.append({"query": query, "minutes": minutes, "limit": limit})
+        long_line = "E" * 2000
+        return {
+            "status": "success",
+            "data": {
+                "resultType": "streams",
+                "result": [
+                    {
+                        "stream": {"container": "ms-orders", "service": "svc-orders", "stream": "stderr"},
+                        "values": [
+                            ["1762000000000000000", "order 123 created"],
+                            ["1762000060000000000", long_line],
+                        ],
+                    },
+                    {
+                        "stream": {"container": "ms-carts", "service": "svc-carts", "stream": "stdout"},
+                        "values": [
+                            ["1762000030000000000", "redis timeout error"],
+                            ["1762000090000000000", "retry ok"],
+                        ],
+                    },
+                ],
+            },
+        }
+
+
+async def test_query_logs_compresses_and_truncates():
+    from tools.loki import QueryLogsTool
+
+    client = FakeLokiClient()
+    result = await QueryLogsTool(client=client).run(query='{container=~".+"}', minutes=10, limit=50)
+
+    assert result.ok
+    assert result.data["streams"] == 2
+    assert result.data["matched_lines"] == 4
+    # 单行超长被截断，避免上下文被一条栈信息吃光
+    assert any("…(截断)" in row["line"] for row in result.data["logs"])
+    assert all(len(row["line"]) <= 420 for row in result.data["logs"])
+    # 只透出约定的标签，不把 Loki 内部标签全带出来
+    assert set(result.data["logs"][0]["labels"]) <= {"container", "service", "stream", "project"}
+    assert client.calls[0]["minutes"] == 10
+
+
+async def test_query_logs_keyword_filter():
+    from tools.loki import QueryLogsTool
+
+    result = await QueryLogsTool(client=FakeLokiClient()).run(query="{service=\"svc-carts\"}", keyword="ERROR")
+    assert result.ok
+    # 关键字过滤：只剩含 error 的那行（大小写不敏感）
+    assert result.data["returned"] == 1
+    assert "redis timeout" in result.data["logs"][0]["line"]
+
+
+async def test_query_logs_degrades_on_error():
+    from tools.loki import QueryLogsTool
+
+    result = await QueryLogsTool(client=FakeLokiClient(fail=True)).run(query="{container=\"x\"}")
+    assert result.ok is False
+    assert "connect timeout" in result.error
