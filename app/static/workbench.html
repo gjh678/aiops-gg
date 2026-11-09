@@ -1230,11 +1230,11 @@ function metric(label,val,sub){
     (sub?'<div class="sub">'+esc(sub)+'</div>':'')+'</div>';
 }
 function metric2(label,val,rows){
-  var sub=(rows&&rows.length)?'<div class="sub" style="line-height:1.5">'+rows.map(function(r){
-    return '<div><span style="color:#94a3b8">'+esc(r[0])+'</span> '+esc(r[1])+'</div>';
-  }).join('')+'</div>':'';
-  return '<div class="metric"><div class="label">'+esc(label)+'</div>'+
-    '<div class="value">'+esc(val)+'</div>'+sub+'</div>';
+  var body=(rows&&rows.length)?rows.map(function(r){
+    return '<div style="font-size:20px;font-weight:600;line-height:1.35">'+esc(r[1])+
+      ' <span style="font-size:11px;font-weight:400;color:#94a3b8">'+esc(r[0])+'</span></div>';
+  }).join(''):('<div class="value">'+esc(val)+'</div>');
+  return '<div class="metric"><div class="label">'+esc(label)+'</div>'+body+'</div>';
 }
 function renderOverview(){
   var box=$("overviewRegion"),m=$("ovMeta");
@@ -1262,10 +1262,10 @@ function renderOverview(){
     return (hsAll.length>1&&!sel)?hsAll.map(function(x){return [x.hostname||x.instance, pct(x[k])];}):null;
   };
   var html='<div class="group-label">主机资源 <select id="hostFilter" style="margin-left:8px;font-size:12px;padding:2px 6px;border:1px solid #d1d5db;border-radius:6px"><option value="">全部主机</option><option value="192.168.1.4:9100">host-vm-01</option><option value="host.docker.internal:19100">host-cloud-01</option></select></div><div class="stats stats--resource">'+
-    ((hsAll.length>1&&!sel)?metric2("CPU",pct(h.cpu_percent),rowsOf("cpu_percent")):metric("CPU",pct(h.cpu_percent)))+
-    ((hsAll.length>1&&!sel)?metric2("内存",pct(h.mem_percent),rowsOf("mem_percent")):metric("内存",pct(h.mem_percent)))+
-    ((hsAll.length>1&&!sel)?metric2("磁盘",pct(h.disk_percent),rowsOf("disk_percent")):metric("磁盘",pct(h.disk_percent)))+
-    metric("运行时长",fmtUptime(h.uptime_s))+
+    ((hsAll.length>1&&!sel)?metric2("CPU","",rowsOf("cpu_percent")):metric("CPU",pct(h.cpu_percent)))+
+    ((hsAll.length>1&&!sel)?metric2("内存","",rowsOf("mem_percent")):metric("内存",pct(h.mem_percent)))+
+    ((hsAll.length>1&&!sel)?metric2("磁盘","",rowsOf("disk_percent")):metric("磁盘",pct(h.disk_percent)))+
+    ((hsAll.length>1&&!sel)?metric2("运行时长","",hsAll.map(function(x){return [x.hostname||x.instance, fmtUptime(x.uptime_s)];})):metric("运行时长",fmtUptime(h.uptime_s)))+
     '</div>';
 
   html+='<div id="resourceHistory" class="stats">历史趋势加载中…</div>';
@@ -1523,7 +1523,7 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
 </script>
 <script>
 document.addEventListener('change', function(e){
-  if(e.target && e.target.id==='hostFilter'){ try{localStorage.setItem('aiops_host_filter',e.target.value||'')}catch(x){} loadResourceHistory(e.target.value || undefined); if(window.renderOverview)window.renderOverview(); }
+  if(e.target && e.target.id==='hostFilter'){ try{localStorage.setItem('aiops_host_filter',e.target.value||'')}catch(x){} if(window.renderOverview)window.renderOverview(); loadResourceHistory(e.target.value || undefined); }
 });
 </script>
 <script>
