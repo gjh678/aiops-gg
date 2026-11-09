@@ -1244,7 +1244,7 @@ function renderOverview(){
   var h=d.host||{},t=d.targets||{};
   var alerts=d.alerts||[];
   m.innerHTML='<span class="tag '+g[1]+'">'+esc(g[0])+'</span> <span class="mono" id="ovAgo">刚刚更新</span>';
-  var html='<div class="group-label">主机资源</div><div class="stats stats--resource">'+
+  var html='<div class="group-label">主机资源 <select id="hostFilter" style="margin-left:8px;font-size:12px;padding:2px 6px;border:1px solid #d1d5db;border-radius:6px"><option value="">全部主机</option><option value="192.168.1.4:9100">host-vm-01</option><option value="host.docker.internal:19100">host-cloud-01</option></select></div><div class="stats stats--resource">'+
     metric("CPU",pct(h.cpu_percent))+
     metric("内存",pct(h.mem_percent))+
     metric("磁盘",pct(h.disk_percent))+
@@ -1473,6 +1473,40 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
   }catch(e){}
   sel.onchange=function(){ loadResourceHistory(sel.value||undefined); };
 })();
+</script>
+<script>
+(function(){
+  var tries=0;
+  var timer=setInterval(function(){
+    tries++;
+    if(document.getElementById("hostFilter")){clearInterval(timer);return;}
+    var nodes=[].slice.call(document.querySelectorAll("div,h3,h4,span"));
+    var panel=nodes.find(function(e){return e.textContent && e.textContent.trim()==="主机资源";});
+    if(!panel){ if(tries>40) clearInterval(timer); return; }
+    clearInterval(timer);
+    var sel=document.createElement("select");
+    sel.id="hostFilter";
+    sel.style.cssText="margin-left:10px;font-size:12px;padding:2px 6px;border:1px solid #d1d5db;border-radius:6px;background:#fff;color:#111";
+    sel.innerHTML='<option value="">全部主机</option>';
+    panel.appendChild(sel);
+    var t=localStorage.getItem("aiops_token")||new URLSearchParams(location.search).get("token")||"";
+    fetch("/api/assets",{headers:t?{"X-Access-Token":t}:{}}).then(function(r){return r.ok?r.json():null;}).then(function(d){
+      if(!d)return;
+      (d.assets||[]).forEach(function(a){
+        var o=document.createElement("option");
+        o.value=a.exporter_target||a.mgmt_ip+":"+a.exporter_port;
+        o.textContent=a.asset_id+" ("+a.hostname+")";
+        sel.appendChild(o);
+      });
+    }).catch(function(){});
+    sel.onchange=function(){ loadResourceHistory(sel.value||undefined); };
+  },300);
+})();
+</script>
+<script>
+document.addEventListener('change', function(e){
+  if(e.target && e.target.id==='hostFilter'){ loadResourceHistory(e.target.value || undefined); }
+});
 </script>
 </body>
 </html>
