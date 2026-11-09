@@ -69,7 +69,7 @@ DISK_BY_HOST = (
     '(1 - node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay",' + _NODE + '}'
     ' / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay",' + _NODE + '}) * 100'
 )
-UPTIME_BY_HOST = 'time() - node_boot_time_seconds{' + _NODE + '}'
+UPTIME_BY_HOST = 'max(time() - node_boot_time_seconds{' + _NODE + '})'
 
 
 async def _vector(client: PrometheusClient, promql: str) -> dict[str, float]:
@@ -246,5 +246,12 @@ async def build_history(instance: str = "") -> dict:
         for row in value.get("data", {}).get("result", []):
             points = [[float(t), float(v) if math.isfinite(float(v)) else None] for t, v in row.get("values", [])]
             rows.append({"labels": row.get("metric", {}), "points": points})
+        # 同一实例可能被多个 job 抓到（node / assets-hosts）：只留点数最多的一条
+        best = {}
+        for r in rows:
+            key = (r["labels"].get("instance") or "") + "|" + (r["labels"].get("device") or "")
+            if key not in best or len(r["points"]) > len(best[key]["points"]):
+                best[key] = r
+        rows = sorted(best.values(), key=lambda x: len(x["points"]), reverse=True)[:2]
         series[name] = {"available": bool(rows), "series": rows}
     return {"source": "prometheus", "instance": instance, "start": end-3600, "end": end, "metrics": series}
