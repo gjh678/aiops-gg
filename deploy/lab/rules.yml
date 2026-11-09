@@ -1,0 +1,35 @@
+groups:
+  - name: lab-host
+    rules:
+      - alert: InstanceDown
+        expr: up == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "抓取目标不可达：{{ $labels.job }}"
+          description: "{{ $labels.instance }} 持续 30 秒无法抓取"
+
+      - alert: HostCpuHigh
+        expr: 100 - (avg by (asset_id) (rate(node_cpu_seconds_total{mode="idle"}[2m])) * 100) > 80
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "主机 CPU 高：{{ $labels.asset_id }}"
+
+      - alert: HostMemoryHigh
+        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 85
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "主机内存高：{{ $labels.asset_id }}"
+
+      - alert: HostDiskHigh
+        expr: (1 - node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}) * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "主机磁盘高：{{ $labels.asset_id }}"

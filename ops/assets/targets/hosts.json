@@ -1,7 +1,7 @@
 [
   {
     "targets": [
-      "47.99.2.222:9100"
+      "host.docker.internal:19100"
     ],
     "labels": {
       "asset_id": "host-cloud-01",

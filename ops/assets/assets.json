@@ -1,19 +1,75 @@
 {
   "version": 1,
   "assets": [
-    {"asset_id": "host-cloud-01", "hostname": "aiops-cloud", "mgmt_ip": "47.99.2.222",
-     "env": "prod", "site": "aliyun-hz", "owner": "will", "platform": "linux", "exporter_port": 9100},
-    {"asset_id": "host-vm-01", "hostname": "gjh-vm", "mgmt_ip": "192.168.1.4",
-     "env": "lab", "site": "home-lab", "owner": "will", "platform": "linux", "exporter_port": 9100}
+    {
+      "asset_id": "host-cloud-01",
+      "hostname": "aiops-cloud",
+      "mgmt_ip": "47.99.2.222",
+      "env": "prod",
+      "site": "aliyun-hz",
+      "owner": "will",
+      "platform": "linux",
+      "exporter_port": 9100,
+      "exporter_target": "host.docker.internal:19100"
+    },
+    {
+      "asset_id": "host-vm-01",
+      "hostname": "gjh-vm",
+      "mgmt_ip": "192.168.1.4",
+      "env": "lab",
+      "site": "home-lab",
+      "owner": "will",
+      "platform": "linux",
+      "exporter_port": 9100,
+      "exporter_target": "192.168.1.4:9100"
+    }
   ],
   "services": [
-    {"service_id": "svc-frontend", "name": "frontend", "asset_id": "host-cloud-01", "port": 8081,
-     "depends_on": ["svc-carts", "svc-catalogue", "svc-orders"]},
-    {"service_id": "svc-carts", "name": "carts", "asset_id": "host-cloud-01", "port": 8082,
-     "depends_on": ["svc-redis"]},
-    {"service_id": "svc-catalogue", "name": "catalogue", "asset_id": "host-cloud-01", "port": 8083},
-    {"service_id": "svc-orders", "name": "orders", "asset_id": "host-cloud-01", "port": 8084,
-     "depends_on": ["svc-carts", "svc-redis"]},
-    {"service_id": "svc-redis", "name": "redis", "asset_id": "host-cloud-01", "port": 6379}
+    {
+      "service_id": "svc-frontend",
+      "name": "frontend",
+      "asset_id": "host-vm-01",
+      "port": 8081,
+      "depends_on": [
+        "svc-carts",
+        "svc-catalogue",
+        "svc-orders"
+      ],
+      "metrics_target": "ms-frontend:8081"
+    },
+    {
+      "service_id": "svc-carts",
+      "name": "carts",
+      "asset_id": "host-vm-01",
+      "port": 8082,
+      "depends_on": [
+        "svc-redis"
+      ],
+      "metrics_target": "ms-carts:8082"
+    },
+    {
+      "service_id": "svc-catalogue",
+      "name": "catalogue",
+      "asset_id": "host-vm-01",
+      "port": 8083,
+      "metrics_target": "ms-catalogue:8083"
+    },
+    {
+      "service_id": "svc-orders",
+      "name": "orders",
+      "asset_id": "host-vm-01",
+      "port": 8084,
+      "depends_on": [
+        "svc-carts",
+        "svc-redis"
+      ],
+      "metrics_target": "ms-orders:8084"
+    },
+    {
+      "service_id": "svc-redis",
+      "name": "redis",
+      "asset_id": "host-vm-01",
+      "port": 0
+    }
   ]
 }

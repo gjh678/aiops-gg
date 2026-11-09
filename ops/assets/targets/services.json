@@ -1,62 +1,46 @@
 [
   {
     "targets": [
-      "47.99.2.222:8081"
+      "ms-frontend:8081"
     ],
     "labels": {
-      "asset_id": "host-cloud-01",
+      "asset_id": "host-vm-01",
       "service": "svc-frontend",
-      "env": "prod",
-      "site": "aliyun-hz"
-    },
-    "metrics_path": "/metrics"
+      "env": "lab",
+      "site": "home-lab"
+    }
   },
   {
     "targets": [
-      "47.99.2.222:8082"
+      "ms-carts:8082"
     ],
     "labels": {
-      "asset_id": "host-cloud-01",
+      "asset_id": "host-vm-01",
       "service": "svc-carts",
-      "env": "prod",
-      "site": "aliyun-hz"
-    },
-    "metrics_path": "/metrics"
+      "env": "lab",
+      "site": "home-lab"
+    }
   },
   {
     "targets": [
-      "47.99.2.222:8083"
+      "ms-catalogue:8083"
     ],
     "labels": {
-      "asset_id": "host-cloud-01",
+      "asset_id": "host-vm-01",
       "service": "svc-catalogue",
-      "env": "prod",
-      "site": "aliyun-hz"
-    },
-    "metrics_path": "/metrics"
+      "env": "lab",
+      "site": "home-lab"
+    }
   },
   {
     "targets": [
-      "47.99.2.222:8084"
+      "ms-orders:8084"
     ],
     "labels": {
-      "asset_id": "host-cloud-01",
+      "asset_id": "host-vm-01",
       "service": "svc-orders",
-      "env": "prod",
-      "site": "aliyun-hz"
-    },
-    "metrics_path": "/metrics"
-  },
-  {
-    "targets": [
-      "47.99.2.222:6379"
-    ],
-    "labels": {
-      "asset_id": "host-cloud-01",
-      "service": "svc-redis",
-      "env": "prod",
-      "site": "aliyun-hz"
-    },
-    "metrics_path": "/metrics"
+      "env": "lab",
+      "site": "home-lab"
+    }
   }
 ]

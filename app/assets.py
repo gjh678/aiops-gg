@@ -39,6 +39,8 @@ class Asset:
     owner: str = ""
     platform: str = "linux"
     exporter_port: int = 9100
+    # 抓取地址覆盖：mgmt_ip 是管理地址，exporter 可能只监听内网/容器名/隧道
+    exporter_target: str = ""
     maintenance_window: str = ""
     labels: dict[str, str] = field(default_factory=dict)
 
@@ -48,6 +50,7 @@ class Asset:
             "mgmt_ip": self.mgmt_ip, "env": self.env, "site": self.site,
             "owner": self.owner, "platform": self.platform,
             "exporter_port": self.exporter_port,
+            "exporter_target": self.exporter_target,
             "maintenance_window": self.maintenance_window,
             "labels": dict(self.labels),
         }
@@ -61,6 +64,8 @@ class Service:
     port: int = 0
     depends_on: tuple[str, ...] = ()
     metrics_path: str = "/metrics"
+    # 抓取地址覆盖：容器 DNS（同网络）或隧道，默认 asset IP:port
+    metrics_target: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -68,6 +73,7 @@ class Service:
             "asset_id": self.asset_id, "port": self.port,
             "depends_on": list(self.depends_on),
             "metrics_path": self.metrics_path,
+            "metrics_target": self.metrics_target,
         }
 
 
@@ -134,7 +140,7 @@ class Registry:
                 mgmt_ip=str(item["mgmt_ip"]), env=str(item["env"]),
                 site=str(item["site"]), owner=str(item.get("owner", "")),
                 platform=str(item.get("platform", "linux")),
-                exporter_port=port,
+                exporter_port=port, exporter_target=str(item.get("exporter_target", "")),
                 maintenance_window=str(item.get("maintenance_window", "")),
                 labels={str(k): str(v) for k, v in labels.items()},
             ))
@@ -163,6 +169,7 @@ class Registry:
                 service_id=sid, name=str(item["name"]), asset_id=str(item["asset_id"]),
                 port=port, depends_on=tuple(deps),
                 metrics_path=str(item.get("metrics_path", "/metrics")),
+                metrics_target=str(item.get("metrics_target", "")),
             ))
 
         errors.extend(reg._structural_errors())
@@ -237,7 +244,8 @@ class Registry:
         for a in self.assets:
             labels = {"asset_id": a.asset_id, "hostname": a.hostname,
                       "env": a.env, "site": a.site, **a.labels}
-            out.append({"targets": [f"{a.mgmt_ip}:{a.exporter_port}"], "labels": labels})
+            target = a.exporter_target or f"{a.mgmt_ip}:{a.exporter_port}"
+            out.append({"targets": [target], "labels": labels})
         return out
 
     def service_targets(self) -> list[dict[str, Any]]:
@@ -248,8 +256,8 @@ class Registry:
                 continue
             labels = {"asset_id": asset.asset_id, "service": s.service_id,
                       "env": asset.env, "site": asset.site}
-            out.append({"targets": [f"{asset.mgmt_ip}:{s.port}"],
-                        "labels": labels, "metrics_path": s.metrics_path})
+            target = s.metrics_target or f"{asset.mgmt_ip}:{s.port}"
+            out.append({"targets": [target], "labels": labels})
         return out
 
     def write_file_sd(self, out_dir: str | Path) -> list[Path]:

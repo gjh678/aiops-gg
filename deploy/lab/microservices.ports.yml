@@ -1,0 +1,11 @@
+# 实验 VM 专用：微服务端口发布到宿主机，供 Prometheus 容器抓取。
+# 仓库默认仍绑 127.0.0.1（云上不暴露端口），不要把这个覆盖文件用到公网环境。
+services:
+  ms-frontend:
+    ports: ["8081:8081"]
+  ms-carts:
+    ports: ["8082:8082"]
+  ms-catalogue:
+    ports: ["8083:8083"]
+  ms-orders:
+    ports: ["8084:8084"]
