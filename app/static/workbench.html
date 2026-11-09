@@ -431,10 +431,11 @@ function sparkline(points){
   +'</div>';
 }
 
-async function loadResourceHistory(){
+async function loadResourceHistory(instance){
   var box=$("resourceHistory");if(!box)return;
   try{
-    var d=await api("/api/overview/history");
+    var q=instance?("?instance="+encodeURIComponent(instance)):"";
+    var d=await api("/api/overview/history"+q);
     var keys=["cpu","memory","disk"];
     box.innerHTML=keys.map(function(k){
       var m=d.metrics[k]||{},series=(m.series||[]);
@@ -1455,6 +1456,22 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
     document.getElementById("ctlBudget").textContent="预算：单次 $"+((b.per_run_usd||0))+" / 日 $"+((b.per_day_usd||0));
     document.getElementById("ctlWarn").textContent=(sw.warnings||[]).join("；");
   }catch(e){document.getElementById("ctlWarn").textContent="控制状态不可用："+e.message;}
+})();
+</script>
+<script>
+(async function(){
+  const panel=[...document.querySelectorAll('div,h3,h4,span')].find(e=>e.textContent.trim()==="主机资源");
+  if(!panel) return;
+  const sel=document.createElement("select");
+  sel.id="hostFilter"; sel.style.cssText="margin-left:10px;font-size:12px;padding:2px 6px;border:1px solid #d1d5db;border-radius:6px;background:#fff;color:#111";
+  sel.innerHTML='<option value="">全部主机</option>';
+  panel.appendChild(sel);
+  try{
+    const t=localStorage.getItem("aiops_token")||new URLSearchParams(location.search).get("token")||"";
+    const r=await fetch("/api/assets",{headers:t?{"X-Access-Token":t}:{}});
+    if(r.ok){const d=await r.json();(d.assets||[]).forEach(a=>{const o=document.createElement("option");o.value=a.exporter_target||a.mgmt_ip+":"+a.exporter_port;o.textContent=a.asset_id+" ("+a.hostname+")";sel.appendChild(o);});}
+  }catch(e){}
+  sel.onchange=function(){ loadResourceHistory(sel.value||undefined); };
 })();
 </script>
 </body>

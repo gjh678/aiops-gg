@@ -231,7 +231,7 @@ async def build_history(instance: str = "") -> dict:
     scope = 'job=~"node|node-vm|assets-hosts"'
     if instance:
         scope += ",instance=" + json.dumps(instance)
-    cpu = '100-avg(rate(node_cpu_seconds_total{mode="idle",' + scope + '}[5m]))*100'
+    cpu = '100-avg by (instance) (rate(node_cpu_seconds_total{mode="idle",' + scope + '}[5m]))*100'
     mem = '(1-node_memory_MemAvailable_bytes{' + scope + '}/node_memory_MemTotal_bytes{' + scope + '})*100'
     disk_match = 'mountpoint="/",fstype!~"tmpfs|overlay",' + scope
     disk = '(1-node_filesystem_avail_bytes{' + disk_match + '}/node_filesystem_size_bytes{' + disk_match + '})*100'
@@ -249,7 +249,7 @@ async def build_history(instance: str = "") -> dict:
         # 同一实例可能被多个 job 抓到（node / assets-hosts）：只留点数最多的一条
         best = {}
         for r in rows:
-            key = (r["labels"].get("instance") or "") + "|" + (r["labels"].get("device") or "")
+            key = r["labels"].get("instance") or ""
             if key not in best or len(r["points"]) > len(best[key]["points"]):
                 best[key] = r
         rows = sorted(best.values(), key=lambda x: len(x["points"]), reverse=True)[:2]
