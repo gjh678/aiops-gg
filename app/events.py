@@ -70,7 +70,8 @@ class EventStore:
         return c
 
     # ---------- 入队 ----------
-    def enqueue(self, alert: dict[str, Any], *, priority: str = "P2", max_attempts: int = 3) -> tuple[dict, bool]:
+    def enqueue(self, alert: dict[str, Any], *, priority: str = "P2", max_attempts: int = 3,
+                cooldown_s: int = 1800) -> tuple[dict, bool]:
         """按 fingerprint 幂等入队。返回 (事件, 是否新建)。"""
         fp = str(alert.get("fingerprint") or "")
         if not fp:
@@ -84,6 +85,18 @@ class EventStore:
                 c.execute("UPDATE events SET repeats=repeats+1, updated_at=? WHERE id=?", (now, live["id"]))
                 row = c.execute("SELECT * FROM events WHERE id=?", (live["id"],)).fetchone()
                 return self._row(row), False
+            # 冷却窗：刚处理完的同 fingerprint 告警不重复开案（Alertmanager 会周期性重发）
+            if cooldown_s > 0:
+                from datetime import datetime, timedelta, timezone
+                cutoff = (datetime.now(timezone.utc) - timedelta(seconds=cooldown_s)).astimezone().isoformat(timespec="seconds")
+                done = c.execute(
+                    "SELECT * FROM events WHERE fingerprint=? AND status IN ('done','cancelled') AND updated_at>=? "
+                    "ORDER BY updated_at DESC LIMIT 1", (fp, cutoff)
+                ).fetchone()
+                if done:
+                    c.execute("UPDATE events SET repeats=repeats+1, updated_at=? WHERE id=?", (now, done["id"]))
+                    row = c.execute("SELECT * FROM events WHERE id=?", (done["id"],)).fetchone()
+                    return self._row(row), False
             eid = uuid.uuid4().hex[:12]
             c.execute(
                 """INSERT INTO events

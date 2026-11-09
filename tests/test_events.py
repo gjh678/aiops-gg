@@ -168,3 +168,17 @@ class TestBudgetGuard:
         assert "预算" in w.last_error
         assert store.get(ev["id"])["status"] == "queued"
         get_settings.cache_clear()
+
+
+class TestCooldown:
+    def test_done_then_repeat_does_not_create_new(self, store):
+        ev, _ = store.enqueue(_alert())
+        store.claim_next(); store.finish(ev["id"], "C-1")
+        ev2, created = store.enqueue(_alert())
+        assert created is False and ev2["id"] == ev["id"] and ev2["repeats"] == 2
+
+    def test_cooldown_zero_allows_new(self, store):
+        ev, _ = store.enqueue(_alert())
+        store.claim_next(); store.finish(ev["id"], "C-1")
+        ev2, created = store.enqueue(_alert(), cooldown_s=0)
+        assert created is True and ev2["id"] != ev["id"]

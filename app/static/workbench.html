@@ -1436,5 +1436,26 @@ document.addEventListener("DOMContentLoaded",function(){
 });
 window.addEventListener("hashchange",function(){if(typeof setView==="function"){var active=(location.hash||"").replace("#/","")||"desk";setView(active,false);getComputedStyle(document.body);document.getElementById("token").style.display=active==="settings"?"block":"none";document.getElementById("tokenSave").style.display=active==="settings"?"inline-flex":"none";}});
 </script>
+<div id="ctlBar" style="position:sticky;top:0;z-index:30;display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:8px 16px;background:#0f172a;color:#e5e7eb;font-size:12px">
+  <b>控制状态</b><span id="ctlAuto">诊断：-</span><span id="ctlExec">执行链：-</span><span id="ctlRemed">自动修复：-</span>
+  <span id="ctlWorker">worker：-</span><span id="ctlBudget">预算：-</span><span id="ctlWarn" style="color:#fbbf24"></span>
+</div>
+<script>
+(async function(){
+  const t=localStorage.getItem("aiops_token")||new URLSearchParams(location.search).get("token")||"";
+  try{
+    const r=await fetch("/api/system/switches",{headers:t?{"X-Access-Token":t}:{}});
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    const d=await r.json(), sw=d.switches||{}, wk=d.worker||{}, b=d.budget||{};
+    const on=(v)=>v?"<span style='color:#34d399'>开启</span>":"<span style='color:#94a3b8'>关闭</span>";
+    document.getElementById("ctlAuto").innerHTML="诊断："+on(sw.autodiagnose);
+    document.getElementById("ctlExec").innerHTML="执行链："+(sw.execution_mode==="approval_required"?"<span style='color:#fbbf24'>允许执行</span>":"<span style='color:#34d399'>dry-run</span>");
+    document.getElementById("ctlRemed").innerHTML="自动修复："+on(sw.auto_remediate);
+    document.getElementById("ctlWorker").textContent="worker："+(wk.running?"运行中":"停止")+" · 今日 $"+((wk.cost_today_usd||0).toFixed(4));
+    document.getElementById("ctlBudget").textContent="预算：单次 $"+((b.per_run_usd||0))+" / 日 $"+((b.per_day_usd||0));
+    document.getElementById("ctlWarn").textContent=(sw.warnings||[]).join("；");
+  }catch(e){document.getElementById("ctlWarn").textContent="控制状态不可用："+e.message;}
+})();
+</script>
 </body>
 </html>
