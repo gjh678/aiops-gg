@@ -19,7 +19,10 @@ from app.alerts import (
     stats,
     upsert,
 )
+from app import policy
 from app.auth import require_access
+from app.config import get_settings
+from app.events import EventStore
 from app.logging import get_logger
 
 router = APIRouter(
@@ -46,6 +49,28 @@ async def post_webhook(payload: dict[str, Any]) -> dict:
     for it in items:
         if it.get("status") == "resolved" and it.get("fingerprint"):
             resolve_by_fingerprint(it["fingerprint"], "Alertmanager 已恢复")
+    # W2：合规告警入持久化队列（开关关闭时只落库，不烧模型）
+    auto = {"enabled": False, "queued": 0, "skipped": []}
+    settings = get_settings()
+    if settings.aiops_autodiagnose == "on":
+        auto["enabled"] = True
+        store = EventStore(settings.event_db_path)
+        stored = {a.get("fingerprint"): a.get("id", "") for a in recent(200)}
+        for it in items:
+            fp = it.get("fingerprint") or ""
+            if it.get("status") == "resolved":
+                store.close_by_fingerprint(fp, "Alertmanager 已恢复")
+                continue
+            d = policy.decide(it, min_severity=settings.autodiagnose_min_severity,
+                              min_age_s=settings.autodiagnose_min_age_s)
+            if d["action"] == "enqueue":
+                it["id"] = stored.get(fp, it.get("id", ""))
+                _ev, created = store.enqueue(it, priority=d["priority"],
+                                             max_attempts=settings.event_max_attempts)
+                auto["queued"] += 1 if created else 0
+            else:
+                auto["skipped"].append(policy.explain(it, d))
+
     first = items[0]
     pushed = False
     for it in items:
@@ -55,6 +80,7 @@ async def post_webhook(payload: dict[str, Any]) -> dict:
     return {
         "accepted": len(items), "pushed": pushed, "dedupe": dedupe,
         "ids": [i["id"] for i in items],
+        "auto": auto,
         "hint": "已落盘 ops/alerts/alerts.jsonl；点 /console 或 /team 发起诊断",
     }
 

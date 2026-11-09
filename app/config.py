@@ -67,6 +67,17 @@ class Settings(BaseSettings):
     auto_close_false_positive: bool = True
     auto_close_min_confidence: float = Field(default=0.9, ge=0.0, le=1.0)
 
+    # ---------- W2/W3 自动开案与只读诊断 ----------
+    # off 时只保留 webhook 落库；on 才允许把合规告警排进只读三岗。
+    aiops_autodiagnose: str = "off"
+    event_db_path: str = "ops/state/events.db"
+    autodiagnose_min_severity: str = "critical"
+    autodiagnose_min_age_s: int = 60
+    autodiagnose_timeout_s: float = Field(default=300.0, gt=0)
+    event_max_attempts: int = Field(default=3, ge=1, le=10)
+    event_stale_s: int = Field(default=900, ge=60)
+    worker_interval_s: float = Field(default=3.0, gt=0)
+
 
 @lru_cache
 def get_settings() -> Settings:

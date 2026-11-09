@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.action_routes import router as action_router
 from app.api.asset_routes import router as asset_router
+from app.api.event_routes import router as event_router
 from app.api.alert_routes import router as alert_router
 from app.api.recovery_routes import router as recovery_router
 from app.api.routes import router
@@ -33,8 +34,30 @@ async def lifespan(app: FastAPI):
         "service starting",
         extra={"span": f"{settings.app_name} v{settings.app_version} env={settings.env}"},
     )
-    yield
-    logger.info("service stopping")
+    worker = None
+    if settings.aiops_autodiagnose == "on" and settings.llm_api_key:
+        try:
+            from app.api.team_routes import get_orchestrator
+            from app.events import EventStore
+            from app.worker import DiagnosisWorker
+
+            worker = DiagnosisWorker(
+                EventStore(settings.event_db_path), get_orchestrator,
+                interval_s=settings.worker_interval_s,
+                timeout_s=settings.autodiagnose_timeout_s,
+                tickets_dir=settings.tickets_dir,
+            )
+            await worker.start()
+            logger.info("auto diagnosis worker started")
+        except Exception as exc:  # noqa: BLE001 - 自动诊断起不来不能拖垮平台
+            logger.error("auto diagnosis worker failed to start: %s", exc)
+    app.state.worker = worker
+    try:
+        yield
+    finally:
+        if worker is not None:
+            await worker.stop()
+        logger.info("service stopping")
 
 
 def create_app() -> FastAPI:
@@ -51,6 +74,7 @@ def create_app() -> FastAPI:
     app.include_router(alert_router)
     app.include_router(recovery_router)
     app.include_router(asset_router)
+    app.include_router(event_router)
 
 
     # HTML 页面一律不缓存：改动频繁，浏览器按 last-modified 做的启发式缓存

@@ -45,6 +45,7 @@ def normalize(payload: dict[str, Any]) -> list[dict[str, Any]]:
             "severity": labels.get("severity", "warning"),
             "instance": labels.get("instance", ""),
             "service": labels.get("service", ""),
+            "labels": {str(k): str(v) for k, v in labels.items()},
             "summary": ann.get("summary", ""),
             "description": ann.get("description", ""),
             "starts_at": a.get("startsAt", ""),
