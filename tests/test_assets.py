@@ -126,10 +126,11 @@ class TestAPI:
         assert d["summary"]["services"] == 5
 
     def test_get_asset_with_services(self, client):
-        r = client.get("/api/assets/host-cloud-01")
+        # 服务跑在 lab VM 上；云主机只做只读纳管
+        r = client.get("/api/assets/host-vm-01")
         assert r.status_code == 200
         d = r.json()
-        assert d["asset_id"] == "host-cloud-01"
+        assert d["asset_id"] == "host-vm-01"
         assert any(s["service_id"] == "svc-carts" for s in d["services"])
 
     def test_get_service(self, client):

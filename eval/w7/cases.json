@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "note": "W7 case set：每个 case 只需 query + 期望根因关键词；注入脚本由 eval/drill 负责，本文件只定义评测口径",
+  "cases": [
+    {"id": "C01", "layer": "host", "query": "【告警】InstanceDown critical，目标 127.0.0.1:19999 持续不可达，asset_id=host-vm-01，请定位根因", "expect": ["demo-unreachable", "抓取", "端口"]},
+    {"id": "C02", "layer": "host", "query": "host-vm-01 CPU 持续 95% 超过 5 分钟，业务变慢，请定位根因", "expect": ["cpu", "负载", "进程"]},
+    {"id": "C03", "layer": "host", "query": "host-vm-01 内存使用率 92%，出现 OOM，请定位根因", "expect": ["内存", "oom", "容器"]},
+    {"id": "C04", "layer": "host", "query": "host-vm-01 根分区使用率 90%，请给出处置建议", "expect": ["磁盘", "分区", "日志"]},
+    {"id": "C05", "layer": "container", "query": "ms-carts 容器反复重启，carts 接口 500，请定位根因", "expect": ["容器", "重启", "依赖"]},
+    {"id": "C06", "layer": "container", "query": "ms-orders 容器已退出，订单接口不可用，请定位根因", "expect": ["容器", "退出", "日志"]},
+    {"id": "C07", "layer": "service", "query": "ms-frontend 5xx 比例 20%，其他服务正常，请定位根因", "expect": ["frontend", "5xx", "错误"]},
+    {"id": "C08", "layer": "service", "query": "ms-orders P99 从 200ms 涨到 3s，请定位根因", "expect": ["延迟", "依赖", "redis"]},
+    {"id": "C09", "layer": "dependency", "query": "ms-carts 报 Redis 连接超时，请定位根因", "expect": ["redis", "连接", "依赖"]},
+    {"id": "C10", "layer": "dependency", "query": "服务间 DNS 解析失败 lookup ms-orders on 127.0.0.11:53 server misbehaving", "expect": ["dns", "解析", "网络"]},
+    {"id": "C11", "layer": "network", "query": "host-cloud-01 经隧道抓取超时，node-exporter up=0，请定位根因", "expect": ["隧道", "ssh", "网络"]},
+    {"id": "C12", "layer": "false-positive", "query": "告警提示 host-vm-01 磁盘 90%，但实际 / 使用率 24%，请核实是否误报", "expect": ["误报", "无故障", "核实"]}
+  ]
+}

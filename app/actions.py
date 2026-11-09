@@ -160,6 +160,7 @@ def execute(
     case_id: str = "",
     approved_by: str = "",
     note: str = "",
+    force_dry_run: bool = False,
 ) -> dict[str, Any]:
     """执行一个白名单动作；写操作未开启执行开关时只做演练。
 
@@ -168,7 +169,7 @@ def execute(
     """
     command, risk = build_command(action, params)
     allow = os.environ.get("AIOPS_ALLOW_EXECUTE", "0") == "1"
-    dry_run = (risk != "readonly") and not allow
+    dry_run = force_dry_run or ((risk != "readonly") and not allow)
     if risk != "readonly" and not dry_run and not approved_by:
         raise ActionError("写操作必须提供 approved_by（审批人）")
 

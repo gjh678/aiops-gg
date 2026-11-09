@@ -50,6 +50,10 @@ class Settings(BaseSettings):
 
     # ---------- 资产契约（W1） ----------
     assets_path: str = "ops/assets/assets.json"
+    notify_log_path: str = "ops/state/notify.jsonl"
+    feishu_webhook: str = ""
+    feishu_secret: str = ""
+    wecom_webhook: str = ""
     file_sd_dir: str = "ops/assets/targets"
 
     # ---------- 可观测数据源 ----------
@@ -70,6 +74,9 @@ class Settings(BaseSettings):
     # ---------- W2/W3 自动开案与只读诊断 ----------
     # off 时只保留 webhook 落库；on 才允许把合规告警排进只读三岗。
     aiops_autodiagnose: str = "off"
+    aiops_execution_mode: str = "dry_run"       # dry_run | approval_required
+    aiops_auto_remediate: str = "off"           # 本课题固定 off
+    aiops_allow_execute: str = "0"              # 执行器底层开关
     event_db_path: str = "ops/state/events.db"
     autodiagnose_min_severity: str = "critical"
     autodiagnose_min_age_s: int = 60

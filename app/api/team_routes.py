@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app import alerts, checks, evidence, workflow
+from app.switches import effective_switches
 from app.team_jobs import jobs
 from team.orchestrator import new_case_id
 from app.auth import require_access
@@ -520,6 +521,7 @@ async def approve_and_execute(
     record = await asyncio.to_thread(
         execute, action, {"container": container},
         case_id=case.case_id, approved_by=req.actor, note=req.note or "一键批准并执行",
+        force_dry_run=not effective_switches().can_execute,
     )
     case.remediation.setdefault("execution_records", []).append(record)
 

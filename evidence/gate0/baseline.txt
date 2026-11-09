@@ -1,0 +1,5 @@
+repo=https://github.com/gjh678/aiops-gg.git
+sha=2db19f7b8a84e5aea853b3314122f965850dfbd9
+files=314
+cloud_diff=team/roles.py (missing cgroup_memory)
+compare=sha256 with CR stripped
