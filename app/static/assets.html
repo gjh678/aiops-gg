@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>资产台账 · AIOps</title>
+<style>
+  :root{--bg:#f6f7f9;--card:#fff;--text:#1f2328;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+  header{background:var(--card);border-bottom:1px solid var(--line);padding:14px 24px;display:flex;align-items:center;gap:12px}
+  header h1{font-size:16px;margin:0}
+  .tag{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+  main{max-width:1180px;margin:20px auto;padding:0 16px}
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .card .k{font-size:12px;color:var(--muted)}
+  .card .v{font-size:22px;font-weight:600;margin-top:4px}
+  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);font-size:13px}
+  th{background:#fafbfc;color:var(--muted);font-weight:500}
+  tr:last-child td{border-bottom:none}
+  .mono{font-family:ui-monospace,Consolas,monospace}
+  .muted{color:var(--muted)}
+  .err{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:10px 12px;border-radius:8px;margin-bottom:14px}
+  .section-title{margin:18px 0 8px;font-size:14px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1>资产台账</h1>
+  <span class="tag">W1 · asset_id / service_id 契约</span>
+  <span style="flex:1"></span>
+  <a class="muted" href="/workbench">返回工作台</a>
+</header>
+<main>
+  <div id="err" class="err" hidden></div>
+  <div class="cards">
+    <div class="card"><div class="k">主机</div><div class="v" id="n-assets">-</div></div>
+    <div class="card"><div class="k">服务</div><div class="v" id="n-services">-</div></div>
+    <div class="card"><div class="k">环境分布</div><div class="v" id="by-env" style="font-size:15px">-</div></div>
+  </div>
+  <div class="section-title">主机</div>
+  <table><thead><tr><th>asset_id</th><th>主机名</th><th>管理 IP</th><th>环境</th><th>站点</th><th>服务数</th></tr></thead>
+  <tbody id="assets"></tbody></table>
+  <div class="section-title">服务与依赖</div>
+  <table><thead><tr><th>service_id</th><th>名称</th><th>所属资产</th><th>端口</th><th>依赖</th></tr></thead>
+  <tbody id="services"></tbody></table>
+</main>
+<script>
+const q = new URLSearchParams(location.search);
+const token = q.get("token") || localStorage.getItem("aiops_token") || "";
+if (q.get("token")) localStorage.setItem("aiops_token", q.get("token"));
+const $ = (id) => document.getElementById(id);
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+async function load(){
+  try{
+    const r = await fetch("/api/assets", {headers: token ? {"X-Access-Token": token} : {}});
+    if(!r.ok) throw new Error("HTTP " + r.status + " " + (await r.text()).slice(0,120));
+    const d = await r.json();
+    $("n-assets").textContent = d.summary.assets;
+    $("n-services").textContent = d.summary.services;
+    $("by-env").textContent = Object.entries(d.summary.by_env).map(([k,v])=>k+": "+v).join(" · ");
+    const svcCount = {};
+    d.services.forEach(s => svcCount[s.asset_id] = (svcCount[s.asset_id]||0)+1);
+    $("assets").innerHTML = d.assets.map(a =>
+      "<tr><td class=mono>"+esc(a.asset_id)+"</td><td>"+esc(a.hostname)+"</td><td class=mono>"+esc(a.mgmt_ip)+"</td><td>"+esc(a.env)+"</td><td>"+esc(a.site)+"</td><td>"+(svcCount[a.asset_id]||0)+"</td></tr>"
+    ).join("") || "<tr><td colspan=6 class=muted>暂无</td></tr>";
+    $("services").innerHTML = d.services.map(s =>
+      "<tr><td class=mono>"+esc(s.service_id)+"</td><td>"+esc(s.name)+"</td><td class=mono>"+esc(s.asset_id)+"</td><td class=mono>"+(s.port||"-")+"</td><td class=muted>"+esc((s.depends_on||[]).join(", ")||"-")+"</td></tr>"
+    ).join("") || "<tr><td colspan=5 class=muted>暂无</td></tr>";
+  }catch(e){
+    $("err").hidden = false;
+    $("err").textContent = "加载失败：" + e.message + "（检查 ?token= 是否正确）";
+  }
+}
+load();
+</script>
+</body>
+</html>

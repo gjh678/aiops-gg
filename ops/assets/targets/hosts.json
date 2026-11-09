@@ -1,0 +1,24 @@
+[
+  {
+    "targets": [
+      "47.99.2.222:9100"
+    ],
+    "labels": {
+      "asset_id": "host-cloud-01",
+      "hostname": "aiops-cloud",
+      "env": "prod",
+      "site": "aliyun-hz"
+    }
+  },
+  {
+    "targets": [
+      "192.168.1.4:9100"
+    ],
+    "labels": {
+      "asset_id": "host-vm-01",
+      "hostname": "gjh-vm",
+      "env": "lab",
+      "site": "home-lab"
+    }
+  }
+]

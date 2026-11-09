@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     # ---------- 工单归档 ----------
     tickets_dir: str = "tickets"
 
+    # ---------- 资产契约（W1） ----------
+    assets_path: str = "ops/assets/assets.json"
+    file_sd_dir: str = "ops/assets/targets"
+
     # ---------- 可观测数据源 ----------
     prometheus_url: str = "http://127.0.0.1:9090"
     loki_url: str = "http://127.0.0.1:3100"

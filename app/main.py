@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.action_routes import router as action_router
+from app.api.asset_routes import router as asset_router
 from app.api.alert_routes import router as alert_router
 from app.api.recovery_routes import router as recovery_router
 from app.api.routes import router
@@ -49,6 +50,7 @@ def create_app() -> FastAPI:
     app.include_router(action_router)
     app.include_router(alert_router)
     app.include_router(recovery_router)
+    app.include_router(asset_router)
 
 
     # HTML 页面一律不缓存：改动频繁，浏览器按 last-modified 做的启发式缓存
@@ -85,6 +87,11 @@ def create_app() -> FastAPI:
     async def alerts_page() -> FileResponse:
         """告警中心：告警落地 → 选择是否唤起 agent 诊断。"""
         return _html("alerts.html")
+
+    @app.api_route("/assets", methods=["GET", "HEAD"], include_in_schema=False)
+    async def assets_page() -> FileResponse:
+        """资产台账：主机/服务/标签一屏可见（W1 最小实现）。"""
+        return _html("assets.html")
 
     @app.api_route("/workbench", methods=["GET", "HEAD"], include_in_schema=False)
     async def workbench() -> FileResponse:

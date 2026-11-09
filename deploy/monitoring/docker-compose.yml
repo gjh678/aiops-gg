@@ -11,6 +11,7 @@ services:
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./rules.yml:/etc/prometheus/rules.yml:ro
+      - ../../ops/assets/targets:/etc/prometheus/targets:ro
       - prometheus-data:/prometheus
     deploy:
       resources:

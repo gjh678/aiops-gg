@@ -53,3 +53,17 @@ scrape_configs:
           - ms-carts:8082
           - ms-catalogue:8083
           - ms-orders:8084
+
+  # ---- W1：资产台账驱动目标发现 ----
+  # 改 ops/assets/assets.json 后执行：
+  #   python scripts/gen_file_sd.py
+  #   curl -X POST http://127.0.0.1:9090/-/reload
+  - job_name: assets-hosts
+    file_sd_configs:
+      - files: ["/etc/prometheus/targets/hosts.json"]
+        refresh_interval: 30s
+
+  - job_name: assets-services
+    file_sd_configs:
+      - files: ["/etc/prometheus/targets/services.json"]
+        refresh_interval: 30s
