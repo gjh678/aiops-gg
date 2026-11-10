@@ -18,6 +18,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
+from app.config import get_settings
+
 SEVERITY_RANK = {"info": 1, "warning": 2, "critical": 3}
 
 
@@ -40,6 +42,7 @@ def decide(
     min_severity: str = "critical",
     min_age_s: int = 60,
     now: datetime | None = None,
+    skip_services: str | None = None,
 ) -> dict[str, Any]:
     """返回 {action: enqueue|skip, reason, priority}。"""
     now = now or datetime.now(timezone.utc)
@@ -58,6 +61,20 @@ def decide(
     asset_id = str(labels.get("asset_id") or alert.get("asset_id") or "").strip()
     if not asset_id:
         return {"action": "skip", "reason": "缺少 asset_id 标签，无法定位资产（进入标签治理）", "priority": "P2"}
+
+    service = str(labels.get("service") or alert.get("service") or "").strip()
+    raw_skip = (
+        skip_services
+        if skip_services is not None
+        else get_settings().autodiagnose_skip_services
+    )
+    skip = {s.strip() for s in raw_skip.split(",") if s.strip()}
+    if service and service in skip:
+        return {
+            "action": "skip",
+            "reason": f"service={service} 在自动开案跳过列表（常驻演示靶子）",
+            "priority": "P2",
+        }
 
     started = _parse_ts(str(alert.get("starts_at") or alert.get("startsAt") or ""))
     if started is not None:

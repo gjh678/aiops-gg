@@ -40,9 +40,9 @@ net-snmpd（172.28.0.10，模拟交换机 sim-sw-01）
 | assets-snmp | 172.28.0.10:161 | up | net-sw-01 | if_mib，43 个 if* 指标 |
 | assets-probe-icmp | 192.168.1.4 / 47.99.2.222 / 172.28.0.10 | up | 三台资产 | blackbox icmp |
 | assets-probe-tcp | ms-*:8081-8084 | up | host-vm-01 | blackbox tcp_connect |
-| demo-unreachable | 127.0.0.1:19999 | down（故意） | host-vm-01 | 真实触发 InstanceDown |
+| demo-unreachable | 127.0.0.1:19999 | down（故意） | host-vm-01 | 真实触发 InstanceDown；默认不自动开案 |
 
-14 个目标中 13 up、1 个故意 down；无"未知/无标签"目标。
+16 个目标中 15 up、1 个故意 down；`demo-unreachable` 由 `autodiagnose_skip_services` 跳过自动开案，避免常驻噪声；需要演示时把该配置置空。
 
 ## 3. 四类采集面的边界（为什么分开）
 
@@ -66,7 +66,7 @@ net-snmpd（172.28.0.10，模拟交换机 sim-sw-01）
 6. **网络设备混进 hosts.json** → `kind` 字段分流，`host_targets()` 直接跳过 `kind=network`；
 7. **per-device SNMP 模块名写死** → 目标带 `snmp_module` 标签，Prometheus 用 `__param_module` 下发；
 8. **绑定挂载的单文件改了不生效** → `prometheus.yml` 是 bind mount 文件，`sed`/覆盖写会换 inode，容器仍读旧内容；改文件后必须 `docker compose up -d --force-recreate prometheus`（**坑：`/-/reload` 也救不回来**）；
-9. **`up==0` 重复开案** → `InstanceDown` 限定 `job=~"assets-hosts|assets-services|demo-unreachable"`，snmp/探测各有专用规则；
+9. **`up==0` 重复开案** → `InstanceDown` 限定 `job=~"assets-hosts|assets-services|demo-unreachable"`，snmp/探测各有专用规则；`demo-unreachable` 再由策略层 `autodiagnose_skip_services` 跳过自动开案，避免常驻演示靶子持续烧预算；
 10. **ICMP 需要 raw socket** → blackbox 只加 `cap_add: NET_RAW`，不给 `privileged`；
 11. **模拟设备要能制造"接口 down"** → 容器内 `ip link add wan0 type dummy`（宿主 `modprobe dummy`），`ifOperStatus` 才会真的变 2，而不是伪造指标。
 

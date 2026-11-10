@@ -84,6 +84,9 @@ class Settings(BaseSettings):
     event_db_path: str = "ops/state/events.db"
     autodiagnose_min_severity: str = "critical"
     autodiagnose_min_age_s: int = 60
+    # 常驻故障演示靶子（demo-unreachable）不自动开案，避免持续烧预算；
+    # 需要演示自动开案时把它置空。
+    autodiagnose_skip_services: str = "demo-unreachable"
     autodiagnose_timeout_s: float = Field(default=300.0, gt=0)
     event_max_attempts: int = Field(default=3, ge=1, le=10)
     event_stale_s: int = Field(default=900, ge=60)

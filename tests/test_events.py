@@ -108,6 +108,11 @@ class TestPolicy:
         d = decide(fresh, min_age_s=60)
         assert d["action"] == "skip" and "持续时间" in d["reason"]
 
+    def test_skip_demo_target_by_default(self):
+        a = _alert(labels={"asset_id": "host-a", "service": "demo-unreachable"})
+        d = decide(a)
+        assert d["action"] == "skip" and "跳过" in d["reason"]
+
     def test_tolerates_bad_timestamp(self):
         assert decide(_alert(starts_at="not-a-time"))["action"] == "enqueue"
 
