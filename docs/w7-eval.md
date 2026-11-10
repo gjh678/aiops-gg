@@ -48,6 +48,8 @@ BASE_URL=http://192.168.1.4:8000 ACCESS_TOKEN=... \
 | C09 | Redis 连接超时 | `docker stop ms-redis` | `docker start ms-redis` | 未实测 |
 | C10 | DNS 失败 | `docker exec --privileged ms-carts sh -c 'echo 127.0.0.1 > /etc/resolv.conf'` | 重建容器 | 未实测 |
 | C11 | 隧道抓取超时 | `systemctl stop cloud-tunnel`（VM） | `systemctl start cloud-tunnel` | 未实测 |
+
+> C11 依赖 VM 本地的 `cloud-tunnel` systemd 单元；仓库目前只有文档引用，没有把该 unit 入库。答辩前需在 VM 上确认 `systemctl status cloud-tunnel` 存在，或改用“停止 node-exporter 容器”作为可复现的注入方式。
 | C12 | 误报核实 | 不改任何东西（磁盘本就 24%） | — | 已实测（误报路径） |
 
 跑法：
