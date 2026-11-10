@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -73,6 +74,10 @@ class CostStore:
         with self._lock:
             with self.path.open("a", encoding="utf-8") as fh:
                 fh.write(line)
+            try:
+                os.chmod(self.path, 0o600)
+            except OSError:
+                pass
 
     def records(self, *, days: int = 0) -> list[dict[str, Any]]:
         if not self.path.exists():
