@@ -660,11 +660,12 @@ function stateTag(a){
 function sevTag(a){return stateTag(a);}
 function alertRows(list,onPick){
   return list.map(function(a){
+    var origin=a.data_class==="historical_recovered"?'<span class="tag tag--default">历史恢复</span>':(a.data_class==="demo_fixture"?'<span class="tag tag--default">演示</span>':"");
     return '<tr class="row-link" data-id="'+esc(a.id)+'"><td class="nowrap">'+sevTag(a)+'</td>'+
-      '<td><div class="cell-title">'+esc(a.alertname||"unknown")+'</div><div class="cell-sub">'+esc(a.instance||a.service||"未知实例")+'</div></td>'+
+      '<td><div class="cell-title">'+esc(a.alertname||"unknown")+' '+origin+'</div><div class="cell-sub">'+esc(a.instance||a.service||"未知实例")+'</div></td>'+
       '<td><div class="cell-sub">'+esc(a.summary||a.description||"")+
         (Number(a.repeats||1)>1?' <span class="tag tag--warning">重复 '+(a.repeats-1)+' 次</span>':'')+'</div></td>'+
-      '<td class="col-num mono cell-sub">'+esc(fmtTime(a.received_at))+'</td>'+
+      '<td class="col-num mono cell-sub" title="接收时间；处置时间：'+esc(fmtTime(a.resolved_at)||"-")+'">'+esc(fmtTime(a.received_at))+'</td>'+
       (onPick?'<td class="right"><button class="btn btn--sm" type="button" data-pick="'+esc(a.id)+'">详情</button>'+
         '<button class="btn btn--sm btn--primary" type="button" data-diag="'+esc(a.id)+'" style="margin-left:6px">诊断</button></td>':'')+
       '</tr>';
@@ -753,8 +754,10 @@ function showAlert(id){
     '<div class="k">服务</div><div>'+esc(a.service||"-")+'</div>'+
     '<div class="k">摘要</div><div>'+esc(a.summary||"-")+'</div>'+
     '<div class="k">详情</div><div>'+esc(a.description||"-")+'</div>'+
+    '<div class="k">接收时间</div><div class="mono">'+esc(fmtTime(a.received_at))+'</div>'+
     '<div class="k">触发时间</div><div class="mono">'+esc(fmtTime(a.starts_at||a.received_at))+'</div>'+
     '<div class="k">来源</div><div>'+esc(a.source||"alertmanager")+'</div>'+
+    (a.data_class?'<div class="k">数据标记</div><div>'+esc(a.data_class)+(a.original_state?(' · 原始状态 '+esc(a.original_state)):'')+'</div>':"")+
     '<div class="k">处理状态</div><div>'+stateTag(a)+'</div>'+
     '<div class="k">关联工单</div><div>'+(a.case_id?'<a href="/workbench?trace='+encodeURIComponent(a.case_id)+'">'+esc(a.case_id)+'</a>':"未关联")+'</div>'+
     (a.resolution?'<div class="k">处置依据</div><div>'+esc(a.resolution)+" · "+esc(a.resolved_by||"")+" · "+esc(fmtTime(a.resolved_at))+'</div>':"")+
