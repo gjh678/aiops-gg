@@ -1461,3 +1461,29 @@ thead th::after {
   .chat-composer { padding: 10px 12px 4px; }
   .chat-bubble-wrap { max-width: 88%; }
 }
+
+/* 聊天页铺满内容区，避免底部留白 */
+#view-chat:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+#view-chat .chat-card {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+#view-chat .chat-shell {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+}
+
+body.chat-mode .content {
+  height: calc(100vh - 58px);
+}
+body.chat-mode #view-chat {
+  height: 100%;
+}
