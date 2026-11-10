@@ -234,9 +234,18 @@
 var $=function(id){return document.getElementById(id);};
 var TOKEN_KEY="aiops_token";
 var TOKEN=(function(){
-  var q=new URLSearchParams(location.search).get("token");
+  function clean(v){
+    v=String(v==null?"":v).trim();
+    for(var i=0;i<v.length;i++){var c=v.charCodeAt(i);if(c<0x20||c>0x7e)return "";}
+    return v;
+  }
+  var q=clean(new URLSearchParams(location.search).get("token"));
   if(q){try{sessionStorage.setItem(TOKEN_KEY,q);localStorage.setItem(TOKEN_KEY,q);}catch(e){}return q;}
-  try{return sessionStorage.getItem(TOKEN_KEY)||localStorage.getItem(TOKEN_KEY)||"";}catch(e){return "";}
+  try{
+    var s=clean(sessionStorage.getItem(TOKEN_KEY)||localStorage.getItem(TOKEN_KEY)||"");
+    if(!s){sessionStorage.removeItem(TOKEN_KEY);localStorage.removeItem(TOKEN_KEY);}
+    return s;
+  }catch(e){return "";}
 })();
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function toast(msg){var t=$("toast");t.textContent=msg;t.classList.add("show");clearTimeout(t._x);t._x=setTimeout(function(){t.classList.remove("show");},2400);}
@@ -1260,14 +1269,24 @@ function renderOverview(){
   var h=d.host||{},t=d.targets||{};
   var sel="";try{sel=localStorage.getItem("aiops_host_filter")||""}catch(e){}
   var hsAll=d.hosts||[];
-  if(sel){var picked=hsAll.filter(function(x){return (x.instance||"")===sel;})[0];if(picked)h=picked;}
+  if(sel){
+    var picked=hsAll.filter(function(x){return (x.instance||"")===sel;})[0];
+    if(picked){h=picked;}
+    else{sel="";try{localStorage.removeItem("aiops_host_filter")}catch(e){}}
+  }
   var alerts=d.alerts||[];
   m.innerHTML='<span class="tag '+g[1]+'">'+esc(g[0])+'</span> <span class="mono" id="ovAgo">刚刚更新</span>';
   var hsAll=d.hosts||[];
   var rowsOf=function(k){
     return (hsAll.length>1&&!sel)?hsAll.map(function(x){return [x.hostname||x.instance, pct(x[k])];}):null;
   };
-  var html='<div class="group-label">主机资源 <select id="hostFilter" style="margin-left:8px;font-size:12px;padding:2px 6px;border:1px solid #d1d5db;border-radius:6px"><option value="">全部主机</option><option value="192.168.1.4:9100">host-vm-01</option><option value="host.docker.internal:19100">host-cloud-01</option></select></div><div class="stats stats--resource">'+
+  var hostOpts='<option value="">全部主机</option>';
+  hsAll.forEach(function(x){
+    var v=x.instance||"";
+    var label=(x.hostname||v)+(x.down?"（离线）":"");
+    hostOpts+='<option value="'+esc(v)+'"'+(sel===v?' selected':'')+'>'+esc(label)+'</option>';
+  });
+  var html='<div class="group-label">主机资源 <select id="hostFilter" style="margin-left:8px;font-size:12px;padding:2px 6px;border:1px solid #d1d5db;border-radius:6px">'+hostOpts+'</select></div><div class="stats stats--resource">'+
     ((hsAll.length>1&&!sel)?metric2("CPU","",rowsOf("cpu_percent")):metric("CPU",pct(h.cpu_percent)))+
     ((hsAll.length>1&&!sel)?metric2("内存","",rowsOf("mem_percent")):metric("内存",pct(h.mem_percent)))+
     ((hsAll.length>1&&!sel)?metric2("磁盘","",rowsOf("disk_percent")):metric("磁盘",pct(h.disk_percent)))+
@@ -1482,58 +1501,13 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
   }catch(e){document.getElementById("ctlWarn").textContent="控制状态不可用："+e.message;}
 })();
 </script>
-<script>
-(async function(){
-  const panel=[...document.querySelectorAll('div,h3,h4,span')].find(e=>e.textContent.trim()==="主机资源");
-  if(!panel) return;
-  const sel=document.createElement("select");
-  sel.id="hostFilter"; sel.style.cssText="margin-left:10px;font-size:12px;padding:2px 6px;border:1px solid #d1d5db;border-radius:6px;background:#fff;color:#111";
-  sel.innerHTML='<option value="">全部主机</option>';
-  panel.appendChild(sel);
-  try{
-    const t=localStorage.getItem("aiops_token")||new URLSearchParams(location.search).get("token")||"";
-    const r=await fetch("/api/assets",{headers:t?{"X-Access-Token":t}:{}});
-    if(r.ok){const d=await r.json();(d.assets||[]).forEach(a=>{const o=document.createElement("option");o.value=a.exporter_target||a.mgmt_ip+":"+a.exporter_port;o.textContent=a.asset_id+" ("+a.hostname+")";sel.appendChild(o);});}
-  }catch(e){}
-  sel.onchange=function(){ loadResourceHistory(sel.value||undefined); };
-})();
-</script>
-<script>
-(function(){
-  var tries=0;
-  var timer=setInterval(function(){
-    tries++;
-    if(document.getElementById("hostFilter")){clearInterval(timer);return;}
-    var nodes=[].slice.call(document.querySelectorAll("div,h3,h4,span"));
-    var panel=nodes.find(function(e){return e.textContent && e.textContent.trim()==="主机资源";});
-    if(!panel){ if(tries>40) clearInterval(timer); return; }
-    clearInterval(timer);
-    var sel=document.createElement("select");
-    sel.id="hostFilter";
-    sel.style.cssText="margin-left:10px;font-size:12px;padding:2px 6px;border:1px solid #d1d5db;border-radius:6px;background:#fff;color:#111";
-    sel.innerHTML='<option value="">全部主机</option>';
-    panel.appendChild(sel);
-    var t=localStorage.getItem("aiops_token")||new URLSearchParams(location.search).get("token")||"";
-    fetch("/api/assets",{headers:t?{"X-Access-Token":t}:{}}).then(function(r){return r.ok?r.json():null;}).then(function(d){
-      if(!d)return;
-      (d.assets||[]).forEach(function(a){
-        var o=document.createElement("option");
-        o.value=a.exporter_target||a.mgmt_ip+":"+a.exporter_port;
-        o.textContent=a.asset_id+" ("+a.hostname+")";
-        sel.appendChild(o);
-      });
-    }).catch(function(){});
-    sel.onchange=function(){ loadResourceHistory(sel.value||undefined); };
-  },300);
-})();
-</script>
+
+
 <script>
 document.addEventListener('change', function(e){
   if(e.target && e.target.id==='hostFilter'){ try{localStorage.setItem('aiops_host_filter',e.target.value||'')}catch(x){} if(window.renderOverview)window.renderOverview(); loadResourceHistory(e.target.value || undefined); }
 });
 </script>
-<script>
-setInterval(function(){var s=document.getElementById("hostFilter");if(!s)return;var v="";try{v=localStorage.getItem("aiops_host_filter")||""}catch(e){}if(s.value!==v)s.value=v;},1000);
-</script>
+
 </body>
 </html>
