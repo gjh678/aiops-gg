@@ -4,6 +4,8 @@
 >
 > 核心不在于它说了什么，而在于：**每一条结论都能追到证据，每一次处置都要过审批，每一次关单都要过客观采证。**
 
+**当前版本：v0.2.1**（2026-11-10）
+
 自研 ReAct 内核 + 三岗协同状态机 + 症状探针采证 + 可插拔工具层，回答三个问题：
 **它怎么想的？它说的对不对？它花了多少钱？**
 
@@ -13,8 +15,9 @@
 
 | 指标 | 当前值 |
 |---|---|
+| 当前版本 | **0.2.1** |
 | 核心代码 | **约 15,000 行**（9 个业务模块 + 4 个采集面适配） |
-| 单元测试 | **258 passed**（23 个测试文件） |
+| 单元测试 | **272 passed**（25 个测试文件） |
 | 采集目标 | **16 个**（2 主机 + 4 服务 + 1 网络设备 + 7 探测 + 1 自抓 + 1 故障靶子） |
 | 资产类型 | 主机 2 台、网络设备 1 台（模拟交换机，SNMP if_mib） |
 | 数据源 | Prometheus / Loki / Docker / SSH / SNMP / blackbox 探测 |
@@ -22,6 +25,7 @@
 | 线上工单 | **43 张**（42 张闭环 / 1 张中止） |
 | 接入告警 | **58 条**（真实 Alertmanager webhook） |
 | RAG 检索 MRR | **0.947**（66 题，hybrid + rerank） |
+| 系统助手 | **多会话历史 + 文档引用 + 会话删除 + 两侧栏隐藏** |
 
 ---
 
@@ -99,6 +103,17 @@ remediation.steps = []
 
 四类目标全部由 `ops/assets/assets.json` 单一事实源渲染 file_sd；`kind=network` 的资产不会被渲染进 `hosts.json`。
 
+### 9. 系统助手（v0.2.1）
+
+工作台左侧新增「系统助手」，把平台文档、当前系统状态和运维建议放到同一个可追溯的对话入口：
+
+- 多会话历史：会话与消息落 SQLite（`ops/state/chat.db`），刷新或重启不丢；
+- 文档引用：回答基于 `docs/` 与 `rag/corpus` 的轻量检索，右侧展示命中的文档、章节和片段；
+- 会话管理：支持删除单个会话、清空全部会话；
+- 可读性布局：会话栏和引用栏固定宽度，可分别隐藏/展开，聊天区自动占满剩余空间；
+- 边界明确：只读问答，不执行命令、不改配置、不泄露 Key；没有资料时明确标注“通用建议”；
+- 当前限制：尚未接入用户自建知识库上传、企业 Wiki 连接器和向量检索，当前使用 BM25 文档检索。
+
 ---
 
 ## 架构
@@ -146,7 +161,7 @@ curl http://127.0.0.1:8000/tools
 
 ```bash
 pytest -q
-# 186 passed
+# 272 passed
 ```
 
 ### 单岗诊断
@@ -204,6 +219,9 @@ AIOPS_SSH_HOST=127.0.0.1     # 必须显式声明，执行层没有默认主机
 | POST | `/api/team/{case_id}/approve-execute` | 一键批准 + 执行 + 自动关单 |
 | POST | `/api/alerts/webhook` | Alertmanager 告警接入 |
 | GET | `/api/alerts/recent` | 最近告警 |
+| GET / POST | `/api/chat/conversations` | 列出 / 新建会话 |
+| GET / DELETE | `/api/chat/conversations/{id}` | 读取 / 删除单个会话 |
+| POST | `/api/chat/conversations/{id}/messages` | 发送消息并获得带引用的回答 |
 
 ---
 
@@ -253,6 +271,7 @@ AIOPS_SSH_HOST=127.0.0.1     # 必须显式声明，执行层没有默认主机
 
 - [论文素材整理](docs/aiops-paper-material.html)（下载后用浏览器打开）
 - [第二轮演练报告](docs/reports/演练报告-round2-2026-11-04.md)
+- [系统助手与自动诊断](docs/08-系统助手与自动诊断.md)
 - [监控栈配置说明](deploy/monitoring/README.md)
 - [故障演练脚本说明](eval/drill/README.md)
 
@@ -274,7 +293,7 @@ deploy/monitoring/   Prometheus / Alertmanager / Grafana / node-exporter
 deploy/microservices/ 轻量 6 服务基准（完整 Sock Shop 参考编排在 deploy/archive）
 deploy/archive/      旧版独立监控/日志/chaos 配置，仅历史参考
 eval/drill/          真实故障注入与演练驱动
-tests/               186 项单元测试
+tests/               272 项单元测试
 docs/                设计文档、演练报告、论文素材
   experiments/        viewer.html / wb.html 离线实验版本
 legacy/              旧版多岗实现，本地留档，不提交 Git

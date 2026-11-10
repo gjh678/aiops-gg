@@ -17,7 +17,7 @@ class Settings(BaseSettings):
 
     # ---------- 应用 ----------
     app_name: str = "aiops-agent"
-    app_version: str = "0.2.0"
+    app_version: str = "0.2.1"
     env: Literal["dev", "test", "prod"] = "dev"
     debug: bool = False
     host: str = "0.0.0.0"
