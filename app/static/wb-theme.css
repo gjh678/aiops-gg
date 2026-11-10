@@ -1479,10 +1479,34 @@ thead th::after {
   height: 100%;
   min-height: 0;
   max-height: none;
+  grid-template-rows: minmax(0, 1fr);
+}
+#view-chat .chat-main {
+  min-height: 0;
+  overflow: hidden;
+}
+#view-chat .chat-messages {
+  min-height: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong, var(--border)) transparent;
+}
+#view-chat .chat-messages::-webkit-scrollbar {
+  width: 8px;
+}
+#view-chat .chat-messages::-webkit-scrollbar-thumb {
+  background: var(--border-strong, var(--border));
+  border-radius: 8px;
+}
+#view-chat .chat-messages::-webkit-scrollbar-track {
+  background: transparent;
+}
+#view-chat .chat-composer {
+  flex-shrink: 0;
 }
 
 body.chat-mode .content {
-  height: calc(100vh - 58px);
+  height: calc(100vh - 58px - 12px);
+  height: calc(100dvh - 58px - 12px);
 }
 body.chat-mode #view-chat {
   height: 100%;
