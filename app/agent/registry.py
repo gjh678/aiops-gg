@@ -103,10 +103,14 @@ async def _query_alerts(limit: int = 8) -> Any:
     return {"ok": True, "count": len(items), "alerts": items}
 
 
-async def _query_tickets(limit: int = 8) -> Any:
+async def _query_tickets(limit: int = 8, tenant_id: str = "default") -> Any:
     from team.store import TicketStore
 
     items = TicketStore(get_settings().tickets_dir).list_recent(max(1, min(int(limit), 20)))
+    # 工单目录是平台级文件，目前没有 tenant_id 字段；非默认租户不返回，
+    # 避免把别的租户/平台的工单当成当前租户上下文。
+    if tenant_id != "default":
+        items = [item for item in items if item.get("tenant_id") == tenant_id]
     return {"ok": True, "count": len(items), "tickets": items}
 
 
@@ -192,7 +196,9 @@ def _metric_queries(question: str) -> list[tuple[str, str]]:
     return out[:3]
 
 
-async def _extra_tools(question: str) -> tuple[str, list[dict[str, Any]]]:
+async def _extra_tools(
+    question: str, *, tenant_id: str = "default", role: str = "owner"
+) -> tuple[str, list[dict[str, Any]]]:
     """按意图调用少量专家工具，避免每次聊天都扫全部数据。"""
     q = question or ""
     calls: list[tuple[str, Awaitable[Any]]] = []
@@ -202,10 +208,10 @@ async def _extra_tools(question: str) -> tuple[str, list[dict[str, Any]]]:
         calls.append(("query_logs", _query_logs('{container=~".+"} |~ "(?i)error|exception|failed"')))
     if re.search(r"拓扑|资产|服务清单|主机清单", q, re.IGNORECASE):
         calls.append(("get_topology", _get_topology()))
-    if re.search(r"告警|alert", q, re.IGNORECASE):
+    if tenant_id == "default" and re.search(r"告警|alert", q, re.IGNORECASE):
         calls.append(("query_alerts", _query_alerts()))
-    if re.search(r"工单|ticket|case", q, re.IGNORECASE):
-        calls.append(("query_tickets", _query_tickets()))
+    if tenant_id == "default" and re.search(r"工单|ticket|case", q, re.IGNORECASE):
+        calls.append(("query_tickets", _query_tickets(tenant_id=tenant_id)))
 
     if not calls:
         return "", []
@@ -250,9 +256,22 @@ async def build_agent_context(
     traces: list[dict[str, Any]] = [{"name": "expert_route", "expert": expert, "ok": True}]
 
     runtime_task = registry.run("runtime_observe", question=question)
-    ops_task = registry.run("alert_ticket_context", question=question)
+    if tenant_id == "default":
+        ops_task = registry.run("alert_ticket_context", question=question)
+    else:
+        async def _tenant_scope_result() -> ToolResult:
+            return ToolResult(
+                name="alert_ticket_context",
+                ok=False,
+                elapsed_ms=0,
+                error="非默认租户未启用平台级告警/工单上下文",
+            )
+
+        ops_task = _tenant_scope_result()
     runtime_result, ops_result = await asyncio.gather(runtime_task, ops_task)
-    extra_text, extra_traces = await _extra_tools(question)
+    extra_text, extra_traces = await _extra_tools(
+        question, tenant_id=tenant_id, role=role
+    )
 
     runtime_text = runtime_result.data if runtime_result.ok else "【运行时观测】采集失败；不要声称看到了实时状态。"
     traces.append(
