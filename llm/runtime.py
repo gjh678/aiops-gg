@@ -159,7 +159,7 @@ class LLMRuntime:
         ledger = CostLedger(
             budget_per_run_usd=None if probe else self.settings.budget_usd_per_run,
             budget_per_day_usd=None if probe else self.settings.budget_usd_per_day,
-            sink=None if probe or self.cost_store is None else self.cost_store.record,
+            sink=None if self.cost_store is None else self.cost_store.record,
             profile_id=profile.id,
             provider=profile.provider,
         )

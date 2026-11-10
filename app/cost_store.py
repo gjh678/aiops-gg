@@ -32,6 +32,8 @@ def _parse_at(value: str) -> datetime | None:
 def _role_from_tag(tag: str) -> str:
     """从 run:<case>/<role>:step:N 里解析岗位；解析不出就归为 single。"""
     value = str(tag or "")
+    if value.startswith("probe:"):
+        return "probe"
     if not value.startswith("run:"):
         return "single"
     body = value[4:]
