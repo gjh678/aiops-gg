@@ -27,6 +27,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 
+from app import alerts as alert_store  # noqa: E402
+from app.config import get_settings  # noqa: E402
+from team.store import TicketStore  # noqa: E402
 from tools import build_default_registry  # noqa: E402
 from tools.scope import (  # noqa: E402
     ENV_SCOPE,
@@ -44,7 +47,8 @@ mcp = MCPServer(
     instructions=(
         "AIOps 只读诊断工具集。所有工具都不会修改被观测系统："
         "query_metrics 查 PromQL、query_logs 查 Loki 日志、get_targets 看采集健康、"
-        "get_alerts 看 firing 告警、list_containers 看容器状态、get_container_logs 取日志。"
+        "get_alerts 看 firing 告警、query_alerts 查最近告警、query_tickets 查最近工单、"
+        "get_ticket 读工单详情、list_containers 看容器状态、get_container_logs 取日志。"
         "调用方可能只被授权部分资产，越权对象会被直接过滤掉。"
     ),
 )
@@ -121,6 +125,50 @@ async def get_alerts() -> str:
     if result.ok:
         result.data, _ = filter_alerts(result.data, _scope)
     return _dump(result)
+
+
+@mcp.tool(
+    name="query_alerts",
+    description="查看最近的告警记录（包含 state、严重度、实例和关联工单）。",
+)
+async def query_alerts(limit: int = 20) -> str:
+    data = {"alerts": alert_store.recent(max(1, min(int(limit), 50)))}
+    data, _ = filter_alerts(data, _scope)
+    return json.dumps({"ok": True, **data, "count": len(data["alerts"])}, ensure_ascii=False, default=str)
+
+
+@mcp.tool(
+    name="query_tickets",
+    description="查看最近的三岗协同工单（状态、关联告警、创建/更新时间）。",
+)
+async def query_tickets(limit: int = 20) -> str:
+    items = TicketStore(get_settings().tickets_dir).list_recent(max(1, min(int(limit), 50)))
+    if _scope.enabled:
+        items = [
+            item for item in items
+            if _scope.allows_labels({
+                "asset_id": item.get("asset_id"),
+                "service": (item.get("affected_services") or [None])[0],
+            })
+        ]
+    return json.dumps({"ok": True, "count": len(items), "tickets": items}, ensure_ascii=False, default=str)
+
+
+@mcp.tool(
+    name="get_ticket",
+    description="按工单号读取完整工单：诊断、处置方案、审批、验证和复盘。",
+)
+async def get_ticket(case_id: str) -> str:
+    case = TicketStore(get_settings().tickets_dir).load(case_id)
+    if case is None:
+        return json.dumps({"ok": False, "error": "工单不存在"}, ensure_ascii=False)
+    data = case.to_dict()
+    if _scope.enabled and not _scope.allows_labels({
+        "asset_id": data.get("asset_id"),
+        "service": (data.get("affected_services") or [None])[0],
+    }):
+        return _denied("get_ticket", "工单不属于当前作用域")
+    return json.dumps({"ok": True, "ticket": data}, ensure_ascii=False, default=str)
 
 
 @mcp.tool(

@@ -1185,6 +1185,38 @@ thead th::after {
   min-height: min(720px, calc(100vh - 190px));
   max-height: calc(100vh - 150px);
 }
+.chat-debug {
+  margin: 0 16px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-subtle, #f8fafc);
+  padding: 10px 12px;
+  max-height: 220px;
+  overflow: auto;
+}
+.chat-debug-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+.chat-debug-list {
+  display: grid;
+  gap: 5px;
+  font: 12px/1.35 var(--font-mono);
+  color: var(--text-2);
+}
+.chat-debug-row {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  border-bottom: 1px dashed var(--line);
+  padding-bottom: 4px;
+}
+.chat-debug-row b { color: var(--text); font-weight: 600; }
+.chat-debug-row .bad { color: #b42318; }
 .chat-panel-toggle {
   position: absolute;
   z-index: 5;
@@ -1647,6 +1679,10 @@ body.chat-mode #view-chat {
 }
 .kb-panel--shared {
   background: var(--bg-subtle, #f8fafc);
+}
+.kb-panel--wiki {
+  grid-column: 1 / -1;
+  margin-top: 16px;
 }
 .kb-panel-head {
   display: flex;

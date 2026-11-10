@@ -254,9 +254,14 @@
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                 <span class="tag tag--success" id="chatModel">模型读取中</span>
+                <button class="btn btn--sm" type="button" id="chatDebug">Agent 调试</button>
                 <button class="btn btn--sm" type="button" id="chatNewTop">新建</button>
                 <button class="btn btn--sm" type="button" id="chatClearTop">清空</button>
               </div>
+            </div>
+            <div id="chatDebugPanel" class="chat-debug" hidden>
+              <div class="chat-debug-head"><b>最近工具审计</b><button class="btn btn--sm" type="button" id="chatDebugClose">关闭</button></div>
+              <div id="chatDebugList" class="chat-debug-list"><div class="note">正在加载…</div></div>
             </div>
             <div id="chatMessages" class="chat-messages">
               <div class="chat-empty">
@@ -333,6 +338,25 @@
               <div id="kbShared" class="kb-shared"><div class="note">正在加载公共知识…</div></div>
             </aside>
           </div>
+          <section class="kb-panel kb-panel--wiki">
+            <div class="kb-panel-head">
+              <div>
+                <h3>Wiki 页面</h3>
+                <div class="note">先保存草稿，发布后才会进入私有知识检索</div>
+              </div>
+              <span class="note" id="kbWikiCount">0 个页面</span>
+            </div>
+            <div class="kb-paste">
+              <input id="kbWikiTitle" type="text" maxlength="120" placeholder="Wiki 标题">
+              <input id="kbWikiTopic" type="text" maxlength="1000" placeholder="AI 生成主题（可选，例如：客户网络故障排查）">
+              <textarea id="kbWikiContent" rows="5" placeholder="用 Markdown 写 Wiki 正文，例如：## 客户网络说明&#10;- 网关：...&#10;- 端口：..."></textarea>
+              <div class="kb-paste-actions">
+                <button class="btn btn--sm" type="button" id="kbWikiSave">保存草稿</button>
+                <button class="btn btn--sm" type="button" id="kbWikiGenerate">AI 生成草稿</button>
+              </div>
+            </div>
+            <div id="kbWikiList" class="kb-docs"><div class="note">正在加载 Wiki…</div></div>
+          </section>
         </div>
       </section>
     </section>
@@ -858,6 +882,21 @@ function renderKbShared(d){
     return '<div class="kb-shared-item"><span class="kb-shared-name">'+esc(x.name||"")+'</span><span class="kb-shared-path">'+esc(x.path||"")+'</span></div>';
   }).join(""):'<div class="kb-empty">没有公共知识文档。</div>';
 }
+function renderKbWiki(d){
+  var box=$("kbWikiList");if(!box)return;
+  var pages=d.pages||[];
+  if($("kbWikiCount"))$("kbWikiCount").textContent=pages.length+" 个页面";
+  if(!pages.length){box.innerHTML='<div class="kb-empty">还没有 Wiki 页面。保存草稿后，发布才会进入检索。</div>';return;}
+  box.innerHTML=pages.map(function(p){
+    return '<div class="kb-doc"><div class="kb-doc-main">'+
+      '<span class="kb-doc-title">'+esc(p.title||"未命名 Wiki")+'</span>'+
+      '<span class="kb-doc-meta">'+esc(p.status||"draft")+' · v'+Number(p.version||1)+' · '+esc(fmtTime(p.updated_at))+'</span>'+
+      '</div><button class="btn btn--sm" type="button" data-wiki-publish="'+esc(p.id||"")+'">发布</button>'+
+      '<button class="kb-doc-del" type="button" data-wiki-del="'+esc(p.id||"")+'" title="删除">×</button></div>';
+  }).join("");
+  box.querySelectorAll("[data-wiki-publish]").forEach(function(b){b.onclick=function(){publishKbWiki(b.getAttribute("data-wiki-publish"));};});
+  box.querySelectorAll("[data-wiki-del]").forEach(function(b){b.onclick=function(){deleteKbWiki(b.getAttribute("data-wiki-del"));};});
+}
 async function loadKbPage(){
   if(!$("kbDocs"))return;
   $("kbDocs").innerHTML='<div class="note">正在加载我的知识库…</div>';
@@ -867,10 +906,43 @@ async function loadKbPage(){
     renderKbDocuments(data);
     var shared=await api("/api/kb/shared");
     renderKbShared(shared);
+    var wiki=await api("/api/kb/wiki");
+    renderKbWiki(wiki);
   }catch(e){
     $("kbDocs").innerHTML='<div class="kb-empty">读取失败：'+esc(e.message)+'</div>';
     $("kbShared").innerHTML='<div class="kb-empty">读取失败：'+esc(e.message)+'</div>';
   }
+}
+async function saveKbWiki(){
+  var title=$("kbWikiTitle").value.trim(),content=$("kbWikiContent").value.trim();
+  if(!title||!content){toast("Wiki 标题和正文不能为空");return;}
+  try{
+    await api("/api/kb/wiki",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:title,content:content,source_refs:[]})});
+    toast("Wiki 草稿已保存");
+    $("kbWikiTitle").value="";$("kbWikiContent").value="";
+    await loadKbPage();
+  }catch(e){toast("保存 Wiki 失败："+e.message);}
+}
+async function generateKbWiki(){
+  var title=$("kbWikiTitle").value.trim(),topic=$("kbWikiTopic").value.trim();
+  if(!title||!topic){toast("AI 生成需要标题和主题");return;}
+  var btn=$("kbWikiGenerate");if(btn){btn.disabled=true;btn.textContent="生成中…";}
+  try{
+    var d=await api("/api/kb/wiki/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:title,topic:topic})});
+    if(d.page&&d.page.content){$("kbWikiContent").value=d.page.content;toast("已生成草稿，请审阅后发布");}
+    await loadKbPage();
+  }catch(e){toast("AI 生成失败："+e.message);}
+  finally{if(btn){btn.disabled=false;btn.textContent="AI 生成草稿";}}
+}
+async function publishKbWiki(id){
+  if(!id)return;
+  try{await api("/api/kb/wiki/"+encodeURIComponent(id)+"/publish",{method:"POST"});toast("Wiki 已发布并进入检索");await loadKbPage();}
+  catch(e){toast("发布 Wiki 失败："+e.message);}
+}
+async function deleteKbWiki(id){
+  if(!id||!confirm("删除这个 Wiki 页面？已发布的检索内容也会删除。"))return;
+  try{await api("/api/kb/wiki/"+encodeURIComponent(id),{method:"DELETE"});toast("Wiki 已删除");await loadKbPage();}
+  catch(e){toast("删除 Wiki 失败："+e.message);}
 }
 async function uploadKbFile(e){
   e.preventDefault();
@@ -907,6 +979,8 @@ async function deleteKbDocument(id){
 if($("kbRefresh"))$("kbRefresh").onclick=loadKbPage;
 if($("kbUploadForm"))$("kbUploadForm").onsubmit=uploadKbFile;
 if($("kbTextSave"))$("kbTextSave").onclick=saveKbText;
+if($("kbWikiSave"))$("kbWikiSave").onclick=saveKbWiki;
+if($("kbWikiGenerate"))$("kbWikiGenerate").onclick=generateKbWiki;
 
 /* ---------- 系统助手 ---------- */
 var chatState={conversations:[],currentId:null,messages:[],citations:[],sending:false,typing:false};
@@ -981,7 +1055,7 @@ function renderChatMessages(){
     return '<div class="chat-msg '+(user?"chat-msg--user":"")+'">'+
       '<div class="chat-avatar'+(user?"":" chat-avatar--bot")+'">'+(user?"你":'<img src="/static/chatbot-mascot.jpeg" alt="AI" width="28" height="28" style="width:28px;height:28px;object-fit:cover;display:block">')+'</div>'+
       '<div class="chat-bubble-wrap"><div class="chat-bubble">'+chatMd(m.content||"")+'</div>'+
-      '<div class="chat-meta">'+esc(fmtTime(m.created_at))+(m.model?(' · '+esc(m.model)): "")+(chips?(' '+chips):"")+'</div>'+
+      '<div class="chat-meta">'+esc(fmtTime(m.created_at))+(m.model?(' · '+esc(m.model)): "")+(m.cost_usd?(' · $'+Number(m.cost_usd).toFixed(6)): "")+(chips?(' '+chips):"")+'</div>'+
       (tools?'<div class="chat-tools">工具：'+tools+'</div>':"")+'</div></div>';
   }).join("");
   if(chatState.typing)html+='<div class="chat-msg"><div class="chat-avatar chat-avatar--bot"><img src="/static/chatbot-mascot.jpeg" alt="AI" width="28" height="28" style="width:28px;height:28px;object-fit:cover;display:block"></div><div class="chat-bubble chat-typing">正在检索资料并思考…</div></div>';
@@ -1118,6 +1192,7 @@ async function sendChatMessage(){
           assistant.content=event.text||assistant.content;
           assistant.model=event.model||assistant.model;
           assistant.tool_calls=event.tool_calls||assistant.tool_calls||[];
+          assistant.cost_usd=event.cost_usd||assistant.cost_usd||0;
           chatState.citations=event.citations||chatState.citations;
           if(event.conversation&&event.conversation.title){
             chatState.conversations=chatState.conversations.map(function(c){return c.id===chatState.currentId?Object.assign({},c,{title:event.conversation.title,message_count:(event.conversation.messages||[]).length,updated_at:new Date().toISOString()}):c;});
@@ -1143,6 +1218,24 @@ if($("chatNew"))$("chatNew").onclick=newChat;
 if($("chatNewTop"))$("chatNewTop").onclick=newChat;
 if($("chatClear"))$("chatClear").onclick=clearChats;
 if($("chatClearTop"))$("chatClearTop").onclick=clearChats;
+async function loadChatDebug(){
+  var box=$("chatDebugList");if(!box)return;
+  box.innerHTML='<div class="note">正在加载…</div>';
+  try{
+    var d=await api("/api/agent/audit?limit=30");
+    var rows=d.calls||[];
+    if(!rows.length){box.innerHTML='<div class="note">本租户还没有工具调用记录。</div>';return;}
+    box.innerHTML=rows.map(function(r){
+      return '<div class="chat-debug-row '+(r.ok?"":"bad")+'"><b>'+esc(r.tool_name||"tool")+'</b><span>'+(r.ok?"ok":"FAIL")+'</span><span>'+Number(r.elapsed_ms||0)+'ms</span><span>'+esc(r.role||"")+' · '+esc(fmtTime(r.created_at))+'</span>'+(r.error?'<span>'+esc(r.error)+'</span>':"")+'</div>';
+    }).join("");
+  }catch(e){box.innerHTML='<div class="note">加载失败：'+esc(e.message)+'</div>';}
+}
+if($("chatDebug"))$("chatDebug").onclick=function(){
+  var p=$("chatDebugPanel");if(!p)return;
+  p.hidden=!p.hidden;
+  if(!p.hidden)loadChatDebug();
+};
+if($("chatDebugClose"))$("chatDebugClose").onclick=function(){if($("chatDebugPanel"))$("chatDebugPanel").hidden=true;};
 if($("chatSend"))$("chatSend").onclick=sendChatMessage;
 if($("chatInput")){
   $("chatInput").onkeydown=function(e){

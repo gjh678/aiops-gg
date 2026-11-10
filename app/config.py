@@ -93,6 +93,11 @@ class Settings(BaseSettings):
     kb_db_path: str = "ops/state/kb.db"
     kb_upload_dir: str = "ops/state/kb_uploads"
     kb_max_upload_bytes: int = Field(default=5 * 1024 * 1024, gt=0, le=50 * 1024 * 1024)
+    tool_audit_db_path: str = "ops/state/tool_audit.db"
+    kb_vector_enabled: bool = False
+    kb_vector_max_chunks: int = Field(default=120, ge=1, le=500)
+    embedding_model: str = "text-embedding-v3"
+    embedding_cache_path: str = "artifacts/embed_cache.json"
     # 系统助手只读端口探测：精确 host allowlist，默认只允许本机回环
     chat_probe_hosts: str = "127.0.0.1,localhost,::1"
     chat_probe_timeout_s: float = Field(default=1.2, gt=0, le=5)

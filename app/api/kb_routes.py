@@ -17,6 +17,7 @@ from app.config import get_settings
 from app.file_parsers import UnsupportedDocument, extract_text
 from app.identity import Identity, get_identity
 from app.knowledge_store import get_knowledge_store, safe_upload_name
+from app.wiki_service import generate_wiki_draft
 
 router = APIRouter(prefix="/api/kb", tags=["knowledge"], dependencies=[Depends(require_access)])
 
@@ -27,6 +28,17 @@ class TextDocument(BaseModel):
     title: str = Field(default="", max_length=120)
     content: str = Field(min_length=1, max_length=2_000_000)
     source_name: str = Field(default="", max_length=200)
+
+
+class WikiPage(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    content: str = Field(min_length=1, max_length=2_000_000)
+    source_refs: list[str] = Field(default_factory=list)
+
+
+class WikiGenerate(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    topic: str = Field(min_length=1, max_length=1000)
 
 
 def _doc_view(doc: dict[str, Any]) -> dict[str, Any]:
@@ -131,3 +143,52 @@ def list_shared_documents(identity: Identity = Depends(get_identity)) -> dict[st
         for path in sorted(root.glob("*.md")):
             docs.append({"name": path.name, "path": str(path).replace("\\", "/")})
     return {"scope": "shared", "count": len(docs), "documents": docs}
+
+
+@router.get("/wiki")
+def list_wiki(identity: Identity = Depends(get_identity)) -> dict[str, Any]:
+    pages = get_knowledge_store().list_wiki(identity.tenant_id)
+    return {"count": len(pages), "pages": pages}
+
+
+@router.post("/wiki", status_code=status.HTTP_201_CREATED)
+def create_wiki(body: WikiPage, identity: Identity = Depends(get_identity)) -> dict[str, Any]:
+    try:
+        page = get_knowledge_store().create_wiki(
+            tenant_id=identity.tenant_id,
+            owner_id=identity.user_id,
+            title=body.title,
+            content=body.content,
+            source_refs=body.source_refs,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"page": page}
+
+
+@router.post("/wiki/generate")
+async def generate_wiki(body: WikiGenerate, identity: Identity = Depends(get_identity)) -> dict[str, Any]:
+    try:
+        return await generate_wiki_draft(
+            tenant_id=identity.tenant_id,
+            owner_id=identity.user_id,
+            title=body.title,
+            topic=body.topic,
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"生成 Wiki 失败：{exc}") from exc
+
+
+@router.post("/wiki/{wiki_id}/publish")
+def publish_wiki(wiki_id: str, identity: Identity = Depends(get_identity)) -> dict[str, Any]:
+    page = get_knowledge_store().publish_wiki(identity.tenant_id, wiki_id)
+    if page is None:
+        raise HTTPException(status_code=404, detail="Wiki 页面不存在")
+    return {"page": page}
+
+
+@router.delete("/wiki/{wiki_id}")
+def delete_wiki(wiki_id: str, identity: Identity = Depends(get_identity)) -> dict[str, Any]:
+    if not get_knowledge_store().delete_wiki(identity.tenant_id, wiki_id):
+        raise HTTPException(status_code=404, detail="Wiki 页面不存在")
+    return {"ok": True, "deleted": wiki_id}

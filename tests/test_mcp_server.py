@@ -19,6 +19,9 @@ EXPECTED = {
     "query_logs",
     "get_targets",
     "get_alerts",
+    "query_alerts",
+    "query_tickets",
+    "get_ticket",
     "list_containers",
     "get_container_logs",
 }

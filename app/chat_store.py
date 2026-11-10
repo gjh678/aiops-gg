@@ -52,6 +52,7 @@ class ChatStore:
                     content TEXT NOT NULL,
                     citations TEXT NOT NULL DEFAULT '[]',
                     tool_calls TEXT NOT NULL DEFAULT '[]',
+                    cost_usd REAL NOT NULL DEFAULT 0,
                     model TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL
                 );
@@ -68,6 +69,8 @@ class ChatStore:
             }
             if "tool_calls" not in columns:
                 conn.execute("ALTER TABLE messages ADD COLUMN tool_calls TEXT NOT NULL DEFAULT '[]'")
+            if "cost_usd" not in columns:
+                conn.execute("ALTER TABLE messages ADD COLUMN cost_usd REAL NOT NULL DEFAULT 0")
 
     def list_conversations(self, client_id: str) -> list[dict[str, Any]]:
         with self._connect() as conn:
@@ -133,6 +136,7 @@ class ChatStore:
         *,
         citations: list[dict[str, Any]] | None = None,
         tool_calls: list[dict[str, Any]] | None = None,
+        cost_usd: float = 0.0,
         model: str = "",
     ) -> dict[str, Any]:
         at = _now()
@@ -146,11 +150,11 @@ class ChatStore:
                 raise KeyError(f"会话不存在：{conversation_id}")
             cur = conn.execute(
                 """
-                INSERT INTO messages(conversation_id, role, content, citations, tool_calls, model, created_at)
-                VALUES(?,?,?,?,?,?,?)
+                INSERT INTO messages(conversation_id, role, content, citations, tool_calls, cost_usd, model, created_at)
+                VALUES(?,?,?,?,?,?,?,?)
                 """,
                 (conversation_id, role, content, citations_json,
-                 json.dumps(tool_calls or [], ensure_ascii=False), model, at),
+                 json.dumps(tool_calls or [], ensure_ascii=False), float(cost_usd or 0), model, at),
             )
             title = conv["title"]
             if role == "user" and (not title or title == "新会话"):
@@ -167,6 +171,7 @@ class ChatStore:
             "content": content,
             "citations": citations or [],
             "tool_calls": tool_calls or [],
+            "cost_usd": float(cost_usd or 0),
             "model": model,
             "created_at": at,
         }
@@ -200,6 +205,7 @@ class ChatStore:
             "content": row["content"],
             "citations": citations if isinstance(citations, list) else [],
             "tool_calls": tool_calls if isinstance(tool_calls, list) else [],
+            "cost_usd": float(row["cost_usd"] or 0),
             "model": row["model"],
             "created_at": row["created_at"],
         }

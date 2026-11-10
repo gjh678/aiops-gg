@@ -161,6 +161,7 @@ async def _prepare(
     *,
     tenant_id: str,
     user_id: str,
+    role: str = "owner",
 ) -> tuple[list[Message], list[ChatCitation], Any, list[dict[str, Any]]]:
     """构建一次回答所需的上下文；普通和流式回答共用。"""
     question = (question or "").strip()
@@ -183,7 +184,21 @@ async def _prepare(
             next_index += 1
     except Exception:
         private_citations = []
-    agent_context = await build_agent_context(question)
+    try:
+        vector_citations = await get_knowledge_store().search_vector(
+            tenant_id, question, top_k=3
+        )
+        seen = {(c.source, c.text) for c in private_citations}
+        for item in vector_citations:
+            if (item.source, item.text) in seen:
+                continue
+            private_citations.append(item)
+            seen.add((item.source, item.text))
+    except Exception:
+        pass
+    agent_context = await build_agent_context(
+        question, tenant_id=tenant_id, user_id=user_id, role=role
+    )
     runtime_context = agent_context.runtime_text
     operational_context = agent_context.operational_text
     try:
@@ -243,9 +258,10 @@ async def answer(
     *,
     tenant_id: str = "default",
     user_id: str = "owner",
+    role: str = "owner",
 ) -> ChatAnswer:
     messages, citations, profile, tool_calls = await _prepare(
-        question, history, tenant_id=tenant_id, user_id=user_id
+        question, history, tenant_id=tenant_id, user_id=user_id, role=role
     )
 
     try:
@@ -291,6 +307,7 @@ async def stream_answer(
     *,
     tenant_id: str = "default",
     user_id: str = "owner",
+    role: str = "owner",
 ):
     """SSE 事件流：meta / token / done / error。
 
@@ -298,7 +315,7 @@ async def stream_answer(
     退化为按小片段输出，至少不改变前端协议。
     """
     messages, citations, profile, tool_calls = await _prepare(
-        question, history, tenant_id=tenant_id, user_id=user_id
+        question, history, tenant_id=tenant_id, user_id=user_id, role=role
     )
     yield {
         "type": "meta",

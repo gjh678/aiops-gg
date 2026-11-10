@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api.action_routes import router as action_router
 from app.api.asset_routes import router as asset_router
 from app.api.chat_routes import router as chat_router
+from app.api.agent_routes import router as agent_router
 from app.api.kb_routes import router as kb_router
 from app.api.cost_routes import router as cost_router
 from app.api.event_routes import router as event_router
@@ -59,7 +60,14 @@ async def lifespan(app: FastAPI):
             logger.error("auto diagnosis worker failed to start: %s", exc)
     app.state.worker = worker
     try:
-        yield
+        # Mount 不会自动执行子应用的 lifespan；MCP 的 session manager 必须
+        # 在主应用 lifespan 内显式启动，否则请求会报 Task group not initialized。
+        mcp_app = getattr(app.state, "mcp_app", None)
+        if mcp_app is not None:
+            async with mcp_app.router.lifespan_context(mcp_app):
+                yield
+        else:
+            yield
     finally:
         if worker is not None:
             await worker.stop()
@@ -81,11 +89,26 @@ def create_app() -> FastAPI:
     app.include_router(recovery_router)
     app.include_router(asset_router)
     app.include_router(chat_router)
+    app.include_router(agent_router)
     app.include_router(kb_router)
     app.include_router(cost_router)
     app.include_router(event_router)
     app.include_router(system_router)
     app.include_router(notify_router)
+
+    # MCP Streamable HTTP：与主站同端口暴露 /mcp，供外部 Agent 发现和调用只读工具。
+    try:
+        from mcp_servers.aiops_tools import mcp as mcp_server
+
+        mcp_app = mcp_server.streamable_http_app(
+            streamable_http_path="/",
+            stateless_http=True,
+            host="0.0.0.0",
+        )
+        app.state.mcp_app = mcp_app
+        app.mount("/mcp", mcp_app)
+    except Exception as exc:  # pragma: no cover - 可选依赖/运行时保护
+        logger.warning("MCP mount skipped: %s", exc)
 
 
     # HTML 页面一律不缓存：改动频繁，浏览器按 last-modified 做的启发式缓存

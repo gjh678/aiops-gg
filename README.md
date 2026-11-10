@@ -232,7 +232,7 @@ curl http://127.0.0.1:8000/tools
 
 ```bash
 pytest -q
-# 282 passed
+# 284 passed
 ```
 
 ### 单岗诊断
@@ -294,6 +294,21 @@ AIOPS_SSH_HOST=127.0.0.1     # 必须显式声明，执行层没有默认主机
 | GET / DELETE | `/api/chat/conversations/{id}` | 读取 / 删除单个会话 |
 | POST | `/api/chat/conversations/{id}/messages` | 发送消息并获得带引用的回答 |
 | POST | `/api/chat/conversations/{id}/messages/stream` | SSE 流式回答 |
+| GET | `/api/agent/tools` | 工具目录（含只读标记） |
+| GET | `/api/agent/audit` | 当前租户最近工具调用审计 |
+| GET / POST | `/api/kb/wiki` | 列出 / 新建 Wiki 草稿 |
+| POST | `/api/kb/wiki/{id}/publish` | 发布 Wiki 并进入私有检索 |
+| POST | `/api/kb/wiki/generate` | 用当前模型生成 Wiki 草稿 |
+| POST | `/mcp/` | MCP Streamable HTTP 工具入口 |
+
+### Agent 工具层（2026-11-10）
+
+- 工具注册表覆盖运行时快照、PromQL、Loki、采集目标、告警、工单、拓扑；
+- 聊天先做 Expert 路由，再按问题按需调用工具，并把 `tool_calls` 写入消息与审计表；
+- 工具审计按 `tenant_id / user_id / role` 隔离，入口见 `/api/agent/audit`；
+- MCP 工具通过 `/mcp/` 暴露，只读，越权资产由作用域过滤；
+- Wiki 支持草稿 → 发布 → 进入私有检索；`KB_VECTOR_ENABLED=true` 且 embedding 可用时，
+  私有召回会叠加向量结果，失败自动回退 BM25，不做伪向量。
 
 ---
 

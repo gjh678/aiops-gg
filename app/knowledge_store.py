@@ -86,6 +86,21 @@ class KnowledgeStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_kb_chunks_tenant
                     ON kb_chunks(tenant_id, document_id, ord);
+                CREATE TABLE IF NOT EXISTS kb_wiki_pages (
+                    id TEXT PRIMARY KEY,
+                    tenant_id TEXT NOT NULL,
+                    owner_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'draft',
+                    source_refs TEXT NOT NULL DEFAULT '[]',
+                    document_id TEXT NOT NULL DEFAULT '',
+                    version INTEGER NOT NULL DEFAULT 1,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_kb_wiki_tenant
+                    ON kb_wiki_pages(tenant_id, updated_at);
                 """
             )
 
@@ -206,6 +221,95 @@ class KnowledgeStore:
                 pass
         return True
 
+    def list_wiki(self, tenant_id: str) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, tenant_id, title, status, version, source_refs, "
+                "created_at, updated_at FROM kb_wiki_pages "
+                "WHERE tenant_id=? ORDER BY updated_at DESC",
+                (tenant_id,),
+            ).fetchall()
+        out = []
+        for row in rows:
+            item = dict(row)
+            try:
+                item["source_refs"] = json.loads(item.get("source_refs") or "[]")
+            except json.JSONDecodeError:
+                item["source_refs"] = []
+            out.append(item)
+        return out
+
+    def get_wiki(self, tenant_id: str, wiki_id: str) -> dict[str, Any] | None:
+        if not _SAFE_ID.match(wiki_id or ""):
+            return None
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM kb_wiki_pages WHERE id=? AND tenant_id=?",
+                (wiki_id, tenant_id),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def create_wiki(
+        self,
+        *,
+        tenant_id: str,
+        owner_id: str,
+        title: str,
+        content: str,
+        source_refs: list[str] | None = None,
+    ) -> dict[str, Any]:
+        title = self._clean_title(title, "未命名 Wiki")
+        content = (content or "").strip()
+        if not content:
+            raise ValueError("Wiki 内容不能为空")
+        wiki_id = uuid.uuid4().hex
+        at = _now()
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO kb_wiki_pages(
+                    id, tenant_id, owner_id, title, content, status,
+                    source_refs, document_id, version, created_at, updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (wiki_id, tenant_id, owner_id, title, content, "draft",
+                 json.dumps(source_refs or [], ensure_ascii=False), "", 1, at, at),
+            )
+        return self.get_wiki(tenant_id, wiki_id) or {}
+
+    def publish_wiki(self, tenant_id: str, wiki_id: str) -> dict[str, Any] | None:
+        wiki = self.get_wiki(tenant_id, wiki_id)
+        if wiki is None:
+            return None
+        # 先删掉旧 document/chunks，避免编辑后仍召回旧版本
+        if wiki.get("document_id"):
+            self.delete_document(tenant_id, str(wiki["document_id"]))
+        document = self.ingest_text(
+            tenant_id=tenant_id,
+            owner_id=wiki["owner_id"],
+            title=wiki["title"],
+            text=wiki["content"],
+            source_name="wiki",
+            mime_type="text/markdown",
+        )
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                "UPDATE kb_wiki_pages SET status='published', document_id=?, "
+                "version=version+1, updated_at=? WHERE id=? AND tenant_id=?",
+                (document["id"], _now(), wiki_id, tenant_id),
+            )
+        return self.get_wiki(tenant_id, wiki_id)
+
+    def delete_wiki(self, tenant_id: str, wiki_id: str) -> bool:
+        wiki = self.get_wiki(tenant_id, wiki_id)
+        if wiki is None:
+            return False
+        if wiki.get("document_id"):
+            self.delete_document(tenant_id, str(wiki["document_id"]))
+        with self._lock, self._connect() as conn:
+            conn.execute("DELETE FROM kb_wiki_pages WHERE id=? AND tenant_id=?", (wiki_id, tenant_id))
+        return True
+
     def _tenant_index(self, tenant_id: str) -> tuple[BM25, list[dict[str, Any]]]:
         with self._connect() as conn:
             rows = conn.execute(
@@ -249,6 +353,60 @@ class KnowledgeStore:
                 if len(out) >= top_k:
                     break
         return out
+
+    async def search_vector(
+        self, tenant_id: str, query: str, *, top_k: int = 3
+    ) -> list[KBCitation]:
+        """可选的向量召回；只有显式开启且 embedding 可用时才走这里。
+
+        BM25 仍是默认路径。这里不做“伪向量”：embedding 失败直接返回空，
+        由调用方保留 BM25 结果。
+        """
+        settings = get_settings()
+        if not settings.kb_vector_enabled or not (query or "").strip():
+            return []
+        _, chunks = self._tenant_index(tenant_id)
+        if not chunks:
+            return []
+        chunks = chunks[: settings.kb_vector_max_chunks]
+        try:
+            from rag.embedder import Embedder
+
+            vectors = await Embedder(
+                model=settings.embedding_model,
+                cache_path=settings.embedding_cache_path,
+            ).embed([query] + [c["text"] for c in chunks])
+        except Exception:
+            return []
+        if len(vectors) != len(chunks) + 1:
+            return []
+        query_vec = vectors[0]
+        q_norm = sum(x * x for x in query_vec) ** 0.5
+        if not q_norm:
+            return []
+        scored: list[tuple[float, dict[str, Any]]] = []
+        for vec, chunk in zip(vectors[1:], chunks):
+            norm = sum(x * x for x in vec) ** 0.5
+            if not norm:
+                continue
+            score = sum(a * b for a, b in zip(query_vec, vec)) / (q_norm * norm)
+            scored.append((score, chunk))
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, title FROM kb_documents WHERE tenant_id=?",
+                (tenant_id,),
+            ).fetchall()
+        titles = {row["id"]: row["title"] for row in rows}
+        return [
+            KBCitation(
+                source=f"私人知识库/{titles.get(c['document_id'], '未命名文档')}",
+                section=c.get("section") or "正文",
+                text=c["text"],
+                score=float(score),
+            )
+            for score, c in scored[: max(1, top_k)]
+        ]
 
 
 _STORE: KnowledgeStore | None = None

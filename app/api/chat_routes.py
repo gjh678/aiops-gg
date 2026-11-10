@@ -103,7 +103,13 @@ async def send_message(
     user_message = store.add_message(conversation_id, "user", content)
     history = store.list_messages(conversation_id, client_id)[:-1]
     try:
-        result = await answer(content, history, tenant_id=identity.tenant_id, user_id=identity.user_id)
+        result = await answer(
+            content,
+            history,
+            tenant_id=identity.tenant_id,
+            user_id=identity.user_id,
+            role=identity.role,
+        )
     except Exception as exc:  # noqa: BLE001 - API 层要返回可读错误，不把 500 抛给聊天框
         raise HTTPException(status_code=502, detail=f"助手调用失败：{type(exc).__name__}: {exc}") from exc
 
@@ -113,6 +119,7 @@ async def send_message(
         result.text,
         citations=[c.to_dict() for c in result.citations],
         tool_calls=result.tool_calls or [],
+        cost_usd=result.cost_usd,
         model=result.model,
     )
     assistant_message["usage"] = result.usage
@@ -156,6 +163,7 @@ async def stream_message(
                 history,
                 tenant_id=identity.tenant_id,
                 user_id=identity.user_id,
+                role=identity.role,
             ):
                 if event.get("type") == "token":
                     answer_text += event.get("text", "")
@@ -170,6 +178,7 @@ async def stream_message(
                         answer_text,
                         citations=citations,
                         tool_calls=event.get("tool_calls") or [],
+                        cost_usd=float(event.get("cost_usd") or 0),
                         model=event.get("model") or "",
                     )
                     assistant_message["usage"] = event.get("usage") or {}
@@ -186,6 +195,7 @@ async def stream_message(
                         answer_text,
                         citations=citations,
                         tool_calls=event.get("tool_calls") or [],
+                        cost_usd=0.0,
                         model=event.get("model") or "",
                     )
                     assistant_message["tool_calls"] = event.get("tool_calls") or []

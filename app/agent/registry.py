@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
+from app.agent.audit import record_tool_trace
 from app.config import get_settings
 from app.operational_context import OperationalCitation, build_operational_context
 from app.runtime_probe import build_runtime_context
@@ -93,6 +94,20 @@ async def _runtime_observe(question: str) -> str:
 async def _alert_ticket_context(question: str) -> Any:
     # 文件读取是同步的，但数据量很小；放进线程避免阻塞事件循环
     return await asyncio.to_thread(build_operational_context, question)
+
+
+async def _query_alerts(limit: int = 8) -> Any:
+    from app import alerts as alert_store
+
+    items = alert_store.recent(max(1, min(int(limit), 20)))
+    return {"ok": True, "count": len(items), "alerts": items}
+
+
+async def _query_tickets(limit: int = 8) -> Any:
+    from team.store import TicketStore
+
+    items = TicketStore(get_settings().tickets_dir).list_recent(max(1, min(int(limit), 20)))
+    return {"ok": True, "count": len(items), "tickets": items}
 
 
 registry.register(
@@ -187,6 +202,10 @@ async def _extra_tools(question: str) -> tuple[str, list[dict[str, Any]]]:
         calls.append(("query_logs", _query_logs('{container=~".+"} |~ "(?i)error|exception|failed"')))
     if re.search(r"拓扑|资产|服务清单|主机清单", q, re.IGNORECASE):
         calls.append(("get_topology", _get_topology()))
+    if re.search(r"告警|alert", q, re.IGNORECASE):
+        calls.append(("query_alerts", _query_alerts()))
+    if re.search(r"工单|ticket|case", q, re.IGNORECASE):
+        calls.append(("query_tickets", _query_tickets()))
 
     if not calls:
         return "", []
@@ -204,6 +223,8 @@ registry.register(
     ToolSpec("alert_ticket_context", "读取最近告警/工单表，按 ID 展开指定详情"),
     _alert_ticket_context,
 )
+registry.register(ToolSpec("query_alerts", "查询最近告警"), _query_alerts)
+registry.register(ToolSpec("query_tickets", "查询最近工单"), _query_tickets)
 
 
 def route_expert(question: str) -> str:
@@ -218,7 +239,13 @@ def route_expert(question: str) -> str:
     return "general_expert"
 
 
-async def build_agent_context(question: str) -> AgentContext:
+async def build_agent_context(
+    question: str,
+    *,
+    tenant_id: str = "default",
+    user_id: str = "owner",
+    role: str = "owner",
+) -> AgentContext:
     expert = route_expert(question)
     traces: list[dict[str, Any]] = [{"name": "expert_route", "expert": expert, "ok": True}]
 
@@ -252,7 +279,7 @@ async def build_agent_context(question: str) -> AgentContext:
         }
     )
 
-    return AgentContext(
+    context = AgentContext(
         expert=expert,
         runtime_text=runtime_text,
         operational_text=operational_text,
@@ -260,3 +287,6 @@ async def build_agent_context(question: str) -> AgentContext:
         extra_text=extra_text,
         traces=traces + extra_traces,
     )
+    for trace in context.traces:
+        record_tool_trace(trace, tenant_id=tenant_id, user_id=user_id, role=role)
+    return context
