@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" data-page-node-id="JJsyCjoq6srQtfbO9uzcwv">
 <title>AIOps 控制台</title>
 <meta name="description" content="状态总览、告警接入、多岗与单岗诊断、人工审批执行、轨迹回放，全部在单页内完成。" data-page-node-id="cDVa3qbyok5gpjaSq8N7T4">
-  <link rel="stylesheet" href="/static/wb-theme.css?v=49">
+  <link rel="stylesheet" href="/static/wb-theme.css?v=50">
 <style>/* 页面特有覆盖：其余样式见 wb-theme.css */</style>
 <script>
 /* 主题初始化必须早于渲染，否则会先闪一下默认色再变 */
@@ -227,7 +227,8 @@
     <section class="view" id="view-chat" hidden>
       <section class="card chat-card">
         <div class="chat-shell">
-          <button class="chat-panels-toggle" type="button" id="chatPanelsToggle" title="收起两侧栏" aria-label="收起两侧栏">‹</button>
+          <button class="chat-panel-toggle chat-panel-toggle--left" type="button" id="chatSideToggle" title="收起会话栏" aria-label="收起会话栏">‹</button>
+          <button class="chat-panel-toggle chat-panel-toggle--right" type="button" id="chatSourcesToggle" title="收起引用栏" aria-label="收起引用栏">›</button>
           <aside class="chat-side" id="chatSide">
             <div class="chat-side-head">
               <div>
@@ -979,26 +980,30 @@ function initChatPanels(){
   var shell=document.querySelector(".chat-shell");
   if(!shell||shell.dataset.panelsReady)return;
   shell.dataset.panelsReady="1";
-  var btn=$("chatPanelsToggle");
   try{
-    if(localStorage.getItem("aiops_chat_panels_collapsed")==="1")shell.classList.add("is-panels-collapsed");
+    if(localStorage.getItem("aiops_chat_left_collapsed")==="1")shell.classList.add("is-left-collapsed");
+    if(localStorage.getItem("aiops_chat_right_collapsed")==="1")shell.classList.add("is-right-collapsed");
   }catch(e){}
-  function collapsed(){return shell.classList.contains("is-panels-collapsed");}
-  function update(){
+  function collapsed(side){return shell.classList.contains("is-"+side+"-collapsed");}
+  function update(side){
+    var btn=$(side==="left"?"chatSideToggle":"chatSourcesToggle");
     if(!btn)return;
-    btn.textContent=collapsed()?"›":"‹";
-    btn.title=collapsed()?"展开两侧栏":"收起两侧栏";
+    var isCollapsed=collapsed(side);
+    btn.textContent=side==="left"?(isCollapsed?"›":"‹"):(isCollapsed?"‹":"›");
+    btn.title=(isCollapsed?"展开":"收起")+(side==="left"?"会话栏":"引用栏");
     btn.setAttribute("aria-label",btn.title);
-    btn.setAttribute("aria-expanded",collapsed()?"false":"true");
+    btn.setAttribute("aria-expanded",isCollapsed?"false":"true");
   }
-  function toggle(){
-    var next=!collapsed();
-    shell.classList.toggle("is-panels-collapsed",next);
-    try{localStorage.setItem("aiops_chat_panels_collapsed",next?"1":"0");}catch(e){}
-    update();
+  function toggle(side){
+    var next=!collapsed(side);
+    shell.classList.toggle("is-"+side+"-collapsed",next);
+    try{localStorage.setItem("aiops_chat_"+side+"_collapsed",next?"1":"0");}catch(e){}
+    update(side);
   }
-  if(btn)btn.onclick=toggle;
-  update();
+  if($("chatSideToggle"))$("chatSideToggle").onclick=function(){toggle("left");};
+  if($("chatSourcesToggle"))$("chatSourcesToggle").onclick=function(){toggle("right");};
+  update("left");
+  update("right");
 }
 initChatPanels();
 window.loadLlmStatus=loadLlmStatus;
