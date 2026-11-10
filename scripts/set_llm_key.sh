@@ -157,6 +157,7 @@ esac
 OWNER="$(stat -c '%u:%g' "$ENV_FILE")"
 BACKUP="${ENV_FILE}.bak-$(date +%Y%m%d-%H%M%S)-$$"
 cp -a "$ENV_FILE" "$BACKUP"
+chmod 600 "$BACKUP"
 
 echo "配置文件：$ENV_FILE"
 echo "备份：$BACKUP"
