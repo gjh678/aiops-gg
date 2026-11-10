@@ -117,6 +117,7 @@ async def send_message(
     assistant_message["usage"] = result.usage
     assistant_message["cost_usd"] = result.cost_usd
     assistant_message["error"] = result.error
+    assistant_message["tool_calls"] = result.tool_calls or []
     return {
         "conversation": store.get_conversation(conversation_id, client_id),
         "user_message": user_message,
@@ -171,6 +172,7 @@ async def stream_message(
                     )
                     assistant_message["usage"] = event.get("usage") or {}
                     assistant_message["cost_usd"] = event.get("cost_usd") or 0.0
+                    assistant_message["tool_calls"] = event.get("tool_calls") or []
                     event["assistant_message"] = assistant_message
                     event["conversation"] = store.get_conversation(conversation_id, client_id)
                 elif event.get("type") == "error":
@@ -183,6 +185,7 @@ async def stream_message(
                         citations=citations,
                         model=event.get("model") or "",
                     )
+                    assistant_message["tool_calls"] = event.get("tool_calls") or []
                     event["assistant_message"] = assistant_message
                     event["conversation"] = store.get_conversation(conversation_id, client_id)
                 yield "data: " + json.dumps(event, ensure_ascii=False) + "\n\n"

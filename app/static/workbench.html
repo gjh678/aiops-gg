@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" data-page-node-id="JJsyCjoq6srQtfbO9uzcwv">
 <title>AIOps 控制台</title>
 <meta name="description" content="状态总览、告警接入、多岗与单岗诊断、人工审批执行、轨迹回放，全部在单页内完成。" data-page-node-id="cDVa3qbyok5gpjaSq8N7T4">
-  <link rel="stylesheet" href="/static/wb-theme.css?v=51">
+  <link rel="stylesheet" href="/static/wb-theme.css?v=52">
 <style>/* 页面特有覆盖：其余样式见 wb-theme.css */</style>
 <script>
 /* 主题初始化必须早于渲染，否则会先闪一下默认色再变 */
@@ -977,10 +977,12 @@ function renderChatMessages(){
   var html=list.map(function(m){
     var user=m.role==="user";
     var chips=(m.citations||[]).map(function(c){return '<span class="chat-cite-chip">['+Number(c.index||0)+'] '+esc(c.section||"来源")+'</span>';}).join(" ");
+    var tools=(m.tool_calls||[]).map(function(t){return esc(t.name||"tool")+(t.ok===false?" 失败":"")+(t.elapsed_ms!==undefined?" "+Number(t.elapsed_ms)+"ms":"");}).join(" · ");
     return '<div class="chat-msg '+(user?"chat-msg--user":"")+'">'+
       '<div class="chat-avatar'+(user?"":" chat-avatar--bot")+'">'+(user?"你":'<img src="/static/chatbot-mascot.jpeg" alt="AI" width="28" height="28" style="width:28px;height:28px;object-fit:cover;display:block">')+'</div>'+
       '<div class="chat-bubble-wrap"><div class="chat-bubble">'+chatMd(m.content||"")+'</div>'+
-      '<div class="chat-meta">'+esc(fmtTime(m.created_at))+(m.model?(' · '+esc(m.model)): "")+(chips?(' '+chips):"")+'</div></div></div>';
+      '<div class="chat-meta">'+esc(fmtTime(m.created_at))+(m.model?(' · '+esc(m.model)): "")+(chips?(' '+chips):"")+'</div>'+
+      (tools?'<div class="chat-tools">工具：'+tools+'</div>':"")+'</div></div>';
   }).join("");
   if(chatState.typing)html+='<div class="chat-msg"><div class="chat-avatar chat-avatar--bot"><img src="/static/chatbot-mascot.jpeg" alt="AI" width="28" height="28" style="width:28px;height:28px;object-fit:cover;display:block"></div><div class="chat-bubble chat-typing">正在检索资料并思考…</div></div>';
   box.innerHTML=html;
@@ -1104,6 +1106,7 @@ async function sendChatMessage(){
         if(event.type==="meta"){
           chatState.typing=false;
           chatState.citations=event.citations||[];
+          assistant.tool_calls=event.tool_calls||[];
           if(event.model)assistant.model=event.model;
           renderChatCitations();paint();
         }else if(event.type==="token"){
@@ -1114,6 +1117,7 @@ async function sendChatMessage(){
           chatState.typing=false;
           assistant.content=event.text||assistant.content;
           assistant.model=event.model||assistant.model;
+          assistant.tool_calls=event.tool_calls||assistant.tool_calls||[];
           chatState.citations=event.citations||chatState.citations;
           if(event.conversation&&event.conversation.title){
             chatState.conversations=chatState.conversations.map(function(c){return c.id===chatState.currentId?Object.assign({},c,{title:event.conversation.title,message_count:(event.conversation.messages||[]).length,updated_at:new Date().toISOString()}):c;});

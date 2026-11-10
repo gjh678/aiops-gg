@@ -17,7 +17,7 @@
 |---|---|
 | 当前版本 | **0.2.1** |
 | 核心代码 | **约 15,000 行**（9 个业务模块 + 4 个采集面适配） |
-| 单元测试 | **280 passed**（28 个测试文件） |
+| 单元测试 | **282 passed**（29 个测试文件） |
 | 采集目标 | **16 个**（2 主机 + 4 服务 + 1 网络设备 + 7 探测 + 1 自抓 + 1 故障靶子） |
 | 资产类型 | 主机 2 台、网络设备 1 台（模拟交换机，SNMP if_mib） |
 | 数据源 | Prometheus / Loki / Docker / SSH / SNMP / blackbox 探测 |
@@ -173,6 +173,15 @@ remediation.steps = []
 <p align="center"><img src="docs/assets/thesis/fig12-ops-auto-context.png" alt="告警与工单自动上下文" width="960"></p>
 <p align="center"><sub>告警/工单上下文：落盘记录 → 请求时读取 → 注入模型，不依赖人工上传。</sub></p>
 
+### 12. Tool / Expert / Trace
+
+借鉴 DataBuff 的 AI 原生思路，系统助手不再把所有数据直接塞进 Prompt，而是先经过一个轻量 Tool 运行时：
+
+- **Expert 路由**：按问题选择 `ops_expert` / `runtime_expert` / `knowledge_expert` / `general_expert`；
+- **Tool 注册表**：`runtime_observe` 读取服务器快照，`alert_ticket_context` 读取告警/工单；
+- **Trace**：每次回答记录工具名、状态、耗时，随 SSE `meta/done` 返回，前端显示“工具：runtime_observe 524ms…”；
+- 当前工具全部只读，后续再注册指标、日志、拓扑和 MCP 工具，不需要改聊天主流程。
+
 ---
 
 ## 架构
@@ -223,7 +232,7 @@ curl http://127.0.0.1:8000/tools
 
 ```bash
 pytest -q
-# 280 passed
+# 282 passed
 ```
 
 ### 单岗诊断
@@ -366,7 +375,7 @@ deploy/monitoring/   Prometheus / Alertmanager / Grafana / node-exporter
 deploy/microservices/ 轻量 6 服务基准（完整 Sock Shop 参考编排在 deploy/archive）
 deploy/archive/      旧版独立监控/日志/chaos 配置，仅历史参考
 eval/drill/          真实故障注入与演练驱动
-tests/               280 项单元测试
+tests/               282 项单元测试
 docs/                设计文档、演练报告、论文素材
   experiments/        viewer.html / wb.html 离线实验版本
 legacy/              旧版多岗实现，本地留档，不提交 Git

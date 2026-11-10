@@ -14,11 +14,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from app.agent.registry import build_agent_context
 from app.config import get_settings
 from app.knowledge_store import get_knowledge_store
 from app.llm_runtime import get_runtime
-from app.operational_context import build_operational_context
-from app.runtime_probe import build_runtime_context
 from app.switches import effective_switches
 from llm.base import LLMError, Message
 from llm.errors import classify_llm_error
@@ -52,6 +51,7 @@ class ChatAnswer:
     usage: dict[str, int]
     cost_usd: float
     error: dict[str, Any] | None = None
+    tool_calls: list[dict[str, Any]] | None = None
 
 
 class ChatKnowledge:
@@ -161,7 +161,7 @@ async def _prepare(
     *,
     tenant_id: str,
     user_id: str,
-) -> tuple[list[Message], list[ChatCitation], Any]:
+) -> tuple[list[Message], list[ChatCitation], Any, list[dict[str, Any]]]:
     """构建一次回答所需的上下文；普通和流式回答共用。"""
     question = (question or "").strip()
     knowledge = get_knowledge()
@@ -183,15 +183,12 @@ async def _prepare(
             next_index += 1
     except Exception:
         private_citations = []
+    agent_context = await build_agent_context(question)
+    runtime_context = agent_context.runtime_text
+    operational_context = agent_context.operational_text
     try:
-        runtime_context = await build_runtime_context(question)
-    except Exception:
-        runtime_context = "【运行时观测】采集失败；不要声称看到了实时状态。"
-    try:
-        operational = build_operational_context(question)
-        operational_context = operational.text
         next_index = len(citations) + 1
-        for item in operational.citations:
+        for item in agent_context.operational_citations:
             citations.append(
                 ChatCitation(
                     index=next_index,
@@ -203,7 +200,7 @@ async def _prepare(
             )
             next_index += 1
     except Exception:
-        operational_context = "【告警与工单】读取失败；不要编造不存在的告警或工单。"
+        pass
     runtime = get_runtime()
     profile = runtime.current_profile()
     messages: list[Message] = [
@@ -237,7 +234,7 @@ async def _prepare(
         if role in {"user", "assistant"} and content:
             messages.append(Message(role=role, content=content[:2000]))
     messages.append(Message(role="user", content=question))
-    return messages, citations, profile
+    return messages, citations, profile, agent_context.traces
 
 
 async def answer(
@@ -247,7 +244,7 @@ async def answer(
     tenant_id: str = "default",
     user_id: str = "owner",
 ) -> ChatAnswer:
-    messages, citations, profile = await _prepare(
+    messages, citations, profile, tool_calls = await _prepare(
         question, history, tenant_id=tenant_id, user_id=user_id
     )
 
@@ -273,6 +270,7 @@ async def answer(
                 "total_tokens": completion.usage.total_tokens,
             },
             cost_usd=completion.cost_usd,
+            tool_calls=tool_calls,
         )
     except LLMError as exc:
         payload = classify_llm_error(exc)
@@ -283,6 +281,7 @@ async def answer(
             usage={"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
             cost_usd=0.0,
             error=payload,
+            tool_calls=tool_calls,
         )
 
 
@@ -298,13 +297,14 @@ async def stream_answer(
     真正的 token 流式依赖 provider 的 stream_chat；旧客户端没有实现时，
     退化为按小片段输出，至少不改变前端协议。
     """
-    messages, citations, profile = await _prepare(
+    messages, citations, profile, tool_calls = await _prepare(
         question, history, tenant_id=tenant_id, user_id=user_id
     )
     yield {
         "type": "meta",
         "citations": [c.to_dict() for c in citations],
         "model": profile.model,
+        "tool_calls": tool_calls,
     }
 
     runtime = get_runtime()
@@ -372,4 +372,5 @@ async def stream_answer(
             "total_tokens": usage_total,
         },
         "cost_usd": cost_usd,
+        "tool_calls": tool_calls,
     }
