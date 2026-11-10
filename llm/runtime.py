@@ -227,6 +227,7 @@ class LLMRuntime:
         with self._lock:
             self._current_id = profile.id
             self._save_state(profile.id)
+            self._last_error = None
         return self.status()
 
     # ---------- 切换前探测 ----------
@@ -280,6 +281,8 @@ class LLMRuntime:
         self._last_probe = result
         if error:
             self._last_error = {**error, "at": result["finished_at"], "profile_id": profile.id}
+        else:
+            self._last_error = None
         return result
 
     async def _probe_basic(
