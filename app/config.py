@@ -86,6 +86,8 @@ class Settings(BaseSettings):
     cost_log_path: str = "ops/state/llm_calls.jsonl"
     # 当前模型档位选择（服务重启后保持）
     llm_state_path: str = "ops/state/llm_profile.json"
+    # 聊天会话历史
+    chat_db_path: str = "ops/state/chat.db"
     autodiagnose_min_severity: str = "critical"
     autodiagnose_min_age_s: int = 60
     # 常驻故障演示靶子（demo-unreachable）不自动开案，避免持续烧预算；

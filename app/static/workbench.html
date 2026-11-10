@@ -55,6 +55,9 @@
         <li data-page-node-id="wAqkxkSXMmpqfuVxCbS5Co"><a data-view="desk" data-page-node-id="NH9h3ZbXvRyGmGMUCNuKP3">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" data-page-node-id="9zzHGd8kKU2Incvqb4ljGj"><rect x="3" y="3" width="7" height="7" rx="1" data-page-node-id="N15H63RnH9PfMKAoyudyll"/><rect x="14" y="3" width="7" height="7" rx="1" data-page-node-id="ABX881adD1BotWzK6S759N"/><rect x="3" y="14" width="7" height="7" rx="1" data-page-node-id="U1Tuzp2NJ8ZWwGUWAMFYdc"/><rect x="14" y="14" width="7" height="7" rx="1" data-page-node-id="FF5MCcePRHazO6BhAQOVSf"/></svg>
           状态总览</a></li>
+        <li><a data-view="chat">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-8.5 8.5H6l-3 2v-5.2A8.5 8.5 0 1 1 21 12z"/><path d="M8 10h8M8 14h5"/></svg>
+          系统助手</a></li>
         <li data-page-node-id="xrOxAULLnQjkQGPVrex6Dl"><a data-view="alerts" data-page-node-id="ZBtSEYg9jDzzFJpxiGAL9k">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" data-page-node-id="MCQGeQrrUuX0rDgQfqavds"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" data-page-node-id="ai5XQHSkeifjHPxnd3FORg"/><path d="M13.7 21a2 2 0 0 1-3.4 0" data-page-node-id="4WXx0Ems3gdKKaha2Zf1H8"/></svg>
           告警中心<span class="badge" id="navAlerts" data-zero="1" data-page-node-id="BcbcleXpAdptRMEnO5Bszu">0</span></a></li>
@@ -220,6 +223,64 @@
       </section>
     </section>
 
+    <!-- 系统助手 -->
+    <section class="view" id="view-chat" hidden>
+      <section class="card chat-card">
+        <div class="chat-shell">
+          <aside class="chat-side">
+            <div class="chat-side-head">
+              <div>
+                <div class="chat-eyebrow">AIOps Copilot</div>
+                <h2>会话</h2>
+              </div>
+              <button class="btn btn--sm btn--primary" type="button" id="chatNew" title="新建会话">＋ 新建</button>
+            </div>
+            <div id="chatConversations" class="chat-conversations"><div class="note">正在加载会话…</div></div>
+            <div class="chat-side-foot">历史消息保存在服务端；刷新页面不会丢失。</div>
+          </aside>
+          <main class="chat-main">
+            <div class="chat-head">
+              <div>
+                <div class="chat-eyebrow">知识库 / 系统状态 / 运维建议</div>
+                <h2>系统助手</h2>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <span class="tag tag--success" id="chatModel">模型读取中</span>
+                <button class="btn btn--sm" type="button" id="chatNewTop">新建</button>
+              </div>
+            </div>
+            <div id="chatMessages" class="chat-messages">
+              <div class="chat-empty">
+                <div class="chat-empty-icon">✦</div>
+                <h3>问系统，也问运维</h3>
+                <p>我可以查平台文档、回答系统功能问题，并给出有出处的排查建议。回答只读，不会执行命令。</p>
+                <div class="chat-suggestions">
+                  <button type="button" data-chat-prompt="这个系统的多岗协同是怎么工作的？">多岗协同怎么工作？</button>
+                  <button type="button" data-chat-prompt="自动诊断怎么开启，开启后会发生什么？">自动诊断怎么开？</button>
+                  <button type="button" data-chat-prompt="CPU 使用率打满时，应该按什么顺序排查？">CPU 打满怎么排查？</button>
+                  <button type="button" data-chat-prompt="当前模型和今日成本是多少？">当前模型和成本？</button>
+                </div>
+              </div>
+            </div>
+            <div class="chat-composer">
+              <textarea id="chatInput" rows="2" placeholder="问系统功能、故障排查、知识库内容…（Enter 发送，Shift+Enter 换行）"></textarea>
+              <button class="btn btn--primary" type="button" id="chatSend">发送</button>
+            </div>
+            <div class="chat-hint">回答基于 docs/ 与运维知识库；没有找到资料时会明确标注“通用建议”。</div>
+          </main>
+          <aside class="chat-sources">
+            <div class="chat-sources-head">
+              <h3>引用来源</h3>
+              <span class="note">仅显示最近一条回答</span>
+            </div>
+            <div id="chatCitations" class="chat-citations">
+              <div class="note">提问后，这里会显示命中的文档片段。</div>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </section>
+
     <!-- 模型 -->
     <section class="view" id="view-models" hidden>
       <section class="card">
@@ -377,7 +438,7 @@ $("mask").onclick=function(){closeDrawer();$("sider").setAttribute("data-open","
 document.addEventListener("keydown",function(e){if(e.key==="Escape"){closeDrawer();}});
 
 /* ---------- 视图切换（不跳页） ---------- */
-var VIEWS=["desk","alerts","multi","models","cost","single","trace","actions","settings"];
+var VIEWS=["desk","chat","alerts","multi","models","cost","single","trace","actions","settings"];
 window.setView=null;
 function setView(v,writeHash){
   if(VIEWS.indexOf(v)<0)v="desk";
@@ -388,6 +449,7 @@ function setView(v,writeHash){
   });
   if(v==="models"&&typeof loadModelCatalog==="function")loadModelCatalog();
   if(v==="cost"&&typeof loadCostPage==="function")loadCostPage();
+  if(v==="chat"&&typeof loadChatPage==="function")loadChatPage();
   if(writeHash!==false&&location.hash!=="#/"+v)history.replaceState(null,"","#/"+v);window.setView=setView;
 }
 document.querySelectorAll(".menu a[data-view]").forEach(function(a){
@@ -438,6 +500,7 @@ function loadLlmStatus(){
     $("llm").textContent=model||"未配置";
     $("llm").title=(d.profile_id||"")+" · "+(d.provider||"")+" / "+(model||"");
     if($("ctlModel"))$("ctlModel").textContent="模型："+(model||"-");
+    if($("chatModel"))$("chatModel").textContent=model?("当前 "+model):"模型未配置";
     var u=d.usage||{};
     if($("ctlUsage")){
       $("ctlUsage").textContent="今日："+(u.total_tokens||0).toLocaleString()+" tokens / "+usd(u.cost_usd);
@@ -715,6 +778,159 @@ if($("modelExpandAll"))$("modelExpandAll").onclick=function(){
 };
 if($("costRange"))$("costRange").onchange=loadCostPage;
 if($("costRefresh"))$("costRefresh").onclick=loadCostPage;
+
+/* ---------- 系统助手 ---------- */
+var chatState={conversations:[],currentId:null,messages:[],citations:[],sending:false,typing:false};
+function chatClientId(){
+  try{
+    var key="aiops_chat_client";
+    var v=localStorage.getItem(key);
+    if(!v){v=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():("c-"+Date.now()+"-"+Math.random().toString(16).slice(2));localStorage.setItem(key,v);}
+    return v;
+  }catch(e){return "web";}
+}
+function chatApi(path,opt){
+  opt=opt||{};
+  opt.headers=Object.assign({"X-Client-Id":chatClientId()},opt.headers||{});
+  return api(path,opt);
+}
+function chatMd(text){
+  var blocks=[];
+  var s=esc(String(text||""));
+  s=s.replace(/```(?:[a-zA-Z0-9_-]+)?\s*([\s\S]*?)```/g,function(_,code){
+    blocks.push("<pre><code>"+code.replace(/^\n+|\n+$/g,"")+"</code></pre>");
+    return "\u0000B"+(blocks.length-1)+"\u0000";
+  });
+  s=s.replace(/`([^`]+)`/g,"<code>$1</code>");
+  s=s.replace(/\*\*([^*\n]+)\*\*/g,"<b>$1</b>");
+  s=s.replace(/\n/g,"<br>");
+  return s.replace(/\u0000B(\d+)\u0000/g,function(_,i){return blocks[Number(i)];});
+}
+function chatEmptyHtml(){
+  return '<div class="chat-empty"><div class="chat-empty-icon">✦</div><h3>问系统，也问运维</h3>'+
+    '<p>我可以查平台文档、回答系统功能问题，并给出有出处的排查建议。回答只读，不会执行命令。</p>'+
+    '<div class="chat-suggestions">'+
+    '<button type="button" data-chat-prompt="这个系统的多岗协同是怎么工作的？">多岗协同怎么工作？</button>'+
+    '<button type="button" data-chat-prompt="自动诊断怎么开启，开启后会发生什么？">自动诊断怎么开？</button>'+
+    '<button type="button" data-chat-prompt="CPU 使用率打满时，应该按什么顺序排查？">CPU 打满怎么排查？</button>'+
+    '<button type="button" data-chat-prompt="当前模型和今日成本是多少？">当前模型和成本？</button>'+
+    '</div></div>';
+}
+function bindChatPrompts(){
+  document.querySelectorAll("[data-chat-prompt]").forEach(function(b){
+    b.onclick=function(){
+      var input=$("chatInput");
+      if(input){input.value=b.getAttribute("data-chat-prompt");input.focus();}
+    };
+  });
+}
+function renderChatConversations(){
+  var box=$("chatConversations");if(!box)return;
+  var list=chatState.conversations||[];
+  if(!list.length){box.innerHTML='<div class="note" style="padding:8px">还没有会话。点右上角“新建”。</div>';return;}
+  box.innerHTML=list.map(function(c){
+    var active=c.id===chatState.currentId?" is-active":"";
+    return '<button type="button" class="chat-conv'+active+'" data-chat-id="'+esc(c.id)+'">'+
+      '<span class="chat-conv-title">'+esc(c.title||"新会话")+'</span>'+
+      '<span class="chat-conv-meta">'+Number(c.message_count||0)+' 条 · '+esc(fmtTime(c.updated_at))+'</span></button>';
+  }).join("");
+  box.querySelectorAll("[data-chat-id]").forEach(function(b){b.onclick=function(){openChat(b.getAttribute("data-chat-id"));};});
+}
+function renderChatMessages(){
+  var box=$("chatMessages");if(!box)return;
+  var list=chatState.messages||[];
+  if(!list.length&&!chatState.typing){box.innerHTML=chatEmptyHtml();bindChatPrompts();return;}
+  var html=list.map(function(m){
+    var user=m.role==="user";
+    var chips=(m.citations||[]).map(function(c){return '<span class="chat-cite-chip">['+Number(c.index||0)+'] '+esc(c.section||"来源")+'</span>';}).join(" ");
+    return '<div class="chat-msg '+(user?"chat-msg--user":"")+'">'+
+      '<div class="chat-avatar">'+(user?"你":"AI")+'</div>'+
+      '<div class="chat-bubble-wrap"><div class="chat-bubble">'+chatMd(m.content||"")+'</div>'+
+      '<div class="chat-meta">'+esc(fmtTime(m.created_at))+(m.model?(' · '+esc(m.model)): "")+(chips?(' '+chips):"")+'</div></div></div>';
+  }).join("");
+  if(chatState.typing)html+='<div class="chat-msg"><div class="chat-avatar">AI</div><div class="chat-bubble chat-typing">正在检索资料并思考…</div></div>';
+  box.innerHTML=html;
+  box.scrollTop=box.scrollHeight;
+}
+function renderChatCitations(){
+  var box=$("chatCitations");if(!box)return;
+  var list=chatState.citations||[];
+  if(!list.length){box.innerHTML='<div class="note">提问后，这里会显示命中的文档片段。</div>';return;}
+  box.innerHTML=list.map(function(c,i){
+    return '<div class="chat-citation"><b>['+Number(c.index||i+1)+'] '+esc(c.section||"文档片段")+'</b>'+
+      '<div class="path">'+esc(c.source||"")+'</div>'+
+      '<p>'+esc(c.text||"")+'</p></div>';
+  }).join("");
+}
+async function newChat(){
+  try{
+    var d=await chatApi("/api/chat/conversations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:"新会话"})});
+    chatState.currentId=d.id;
+    chatState.messages=[];
+    chatState.citations=[];
+    await loadChatPage();
+    if($("chatInput"))$("chatInput").focus();
+  }catch(e){toast("新建会话失败："+e.message);}
+}
+async function openChat(id){
+  try{
+    var d=await chatApi("/api/chat/conversations/"+encodeURIComponent(id));
+    chatState.currentId=d.id;
+    chatState.messages=d.messages||[];
+    var lastAssistant=chatState.messages.slice().reverse().filter(function(m){return m.role==="assistant";})[0];
+    chatState.citations=(lastAssistant&&lastAssistant.citations)||[];
+    renderChatConversations();renderChatMessages();renderChatCitations();
+  }catch(e){toast("读取会话失败："+e.message);}
+}
+async function loadChatPage(){
+  try{
+    var d=await chatApi("/api/chat/conversations");
+    chatState.conversations=d.conversations||[];
+    if(chatState.currentId){
+      var exists=chatState.conversations.some(function(c){return c.id===chatState.currentId;});
+      if(!exists)chatState.currentId=null;
+    }
+    if(!chatState.currentId&&chatState.conversations.length)chatState.currentId=chatState.conversations[0].id;
+    renderChatConversations();
+    if(chatState.currentId&&!chatState.messages.length)await openChat(chatState.currentId);
+    else {renderChatMessages();renderChatCitations();}
+  }catch(e){
+    var box=$("chatConversations");if(box)box.innerHTML='<div class="note" style="padding:8px">读取会话失败：'+esc(e.message)+'</div>';
+  }
+}
+async function sendChatMessage(){
+  var input=$("chatInput");if(!input||chatState.sending)return;
+  var content=input.value.trim();if(!content)return;
+  if(!chatState.currentId)await newChat();
+  if(!chatState.currentId)return;
+  input.value="";chatState.sending=true;chatState.typing=true;
+  chatState.messages.push({role:"user",content:content,created_at:new Date().toISOString(),citations:[]});
+  renderChatMessages();
+  try{
+    var d=await chatApi("/api/chat/conversations/"+encodeURIComponent(chatState.currentId)+"/messages",{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({content:content})
+    });
+    chatState.messages=(d.conversation&&d.conversation.messages)||chatState.messages;
+    var last=d.assistant_message||chatState.messages[chatState.messages.length-1];
+    chatState.citations=(last&&last.citations)||[];
+    if(d.conversation&&d.conversation.title)chatState.conversations=chatState.conversations.map(function(c){return c.id===chatState.currentId?Object.assign({},c,{title:d.conversation.title,message_count:chatState.messages.length,updated_at:new Date().toISOString()}):c;});
+  }catch(e){
+    chatState.messages.push({role:"assistant",content:"请求失败："+e.message,created_at:new Date().toISOString(),citations:[]});
+    toast("助手请求失败："+e.message);
+  }finally{
+    chatState.sending=false;chatState.typing=false;
+    renderChatConversations();renderChatMessages();renderChatCitations();
+  }
+}
+if($("chatNew"))$("chatNew").onclick=newChat;
+if($("chatNewTop"))$("chatNewTop").onclick=newChat;
+if($("chatSend"))$("chatSend").onclick=sendChatMessage;
+if($("chatInput")){
+  $("chatInput").onkeydown=function(e){
+    if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendChatMessage();}
+  };
+}
+bindChatPrompts();
 window.loadLlmStatus=loadLlmStatus;
 window.loadLlmSettings=loadLlmSettings;
 window.openCostDrawer=openCostDrawer;
