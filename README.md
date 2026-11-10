@@ -32,6 +32,11 @@
 <p align="center"><img src="docs/assets/screenshots/01-dashboard.png" alt="AIOps 状态总览" width="960"></p>
 <p align="center"><sub>状态总览：资源曲线、平台健康度、工单与告警统计、当前模型和 Token 预算。</sub></p>
 
+### 研究技术路线
+
+<p align="center"><img src="docs/assets/thesis/fig9-research-roadmap.png" alt="研究技术路线 W1-W12" width="960"></p>
+<p align="center"><sub>论文图：从项目骨架、工具层、ReAct 内核到三岗协同和消融实验的 W1–W12 路线。</sub></p>
+
 ---
 
 ## 核心能力
@@ -267,6 +272,9 @@ AIOPS_SSH_HOST=127.0.0.1     # 必须显式声明，执行层没有默认主机
 
 66 题（关键词型 27 / 语义型 39），语料 123 个 chunk，top_k = 3。
 
+<p align="center"><img src="docs/assets/thesis/fig7-rag-comparison.png" alt="检索策略对比" width="960"></p>
+<p align="center"><sub>论文图：向量、BM25、hybrid、hybrid + rerank 的 MRR 对比。</sub></p>
+
 ### 第一轮真实演练（10 条低危）
 
 | 指标 | 值 |
@@ -293,6 +301,9 @@ AIOPS_SSH_HOST=127.0.0.1     # 必须显式声明，执行层没有默认主机
 首轮卡住的 `IowaitHigh` / `ContextSwitchHigh` / `OOMKillDetected` 全部关单。
 `instance_down` 由平台自主执行 `docker restart demo-unreachable`，`exit_code=0`，
 探针 `min(up) >= 1` 连续两次通过，10.1 秒后关单。
+
+<p align="center"><img src="docs/assets/thesis/fig8-drill-results.png" alt="两轮故障演练结果" width="960"></p>
+<p align="center"><sub>论文图：两轮真实故障演练的告警覆盖率、诊断准确率、闭环率和自动执行率。</sub></p>
 
 ---
 
