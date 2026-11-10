@@ -210,8 +210,9 @@ async def _prepare(
         Message(
             role="system",
             content=(
-                "你是唯品会 AIOps 平台的系统助手。用中文回答，语气专业、直接。\n"
+                "你是 AIOps 智能运维平台的系统助手。用中文回答，语气专业、直接。\n"
                 "规则：\n"
+                "0. 不要主动提及公司名或品牌名；引用资料里出现公司名时，用“平台”代称。\n"
                 "1. 优先依据【参考资料】和【当前系统状态】回答；引用资料时在句末使用 [1][2]。"
                 "【私人知识库/...】的引用只属于当前租户，不能推断或引用其他租户内容。\n"
                 "2. 如果资料没有覆盖，明确说“知识库没有找到相关文档”，可以补充通用运维建议，但要标注“通用建议”。\n"
@@ -251,7 +252,7 @@ async def answer(
     )
 
     try:
-        client = runtime.build_client()
+        client = get_runtime().build_client()
         async with client:
             completion = await client.chat(
                 messages,
