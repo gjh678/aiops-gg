@@ -1180,34 +1180,9 @@ thead th::after {
 }
 .chat-shell {
   display: grid;
-  grid-template-columns: var(--chat-left-width, 228px) 6px minmax(0, 1fr) 6px var(--chat-right-width, 270px);
+  grid-template-columns: var(--chat-left-width, 228px) minmax(0, 1fr) var(--chat-right-width, 270px);
   min-height: min(720px, calc(100vh - 190px));
   max-height: calc(100vh - 150px);
-}
-.chat-resizer {
-  position: relative;
-  z-index: 2;
-  min-width: 6px;
-  cursor: col-resize;
-  touch-action: none;
-  user-select: none;
-  background: var(--surface-solid);
-}
-.chat-resizer::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 2px;
-  width: 2px;
-  border-radius: 2px;
-  background: transparent;
-  transition: background .15s ease;
-}
-.chat-resizer:hover::after,
-.chat-resizer:focus-visible::after,
-.chat-resizer.is-dragging::after {
-  background: color-mix(in srgb, var(--primary) 45%, var(--border));
 }
 .chat-shell.is-left-collapsed {
   --chat-left-width: 0px !important;
@@ -1535,14 +1510,15 @@ thead th::after {
 .chat-citation .path { color: var(--text-3); font-size: 10px; margin-top: 2px; word-break: break-all; }
 .chat-citation p { color: var(--text-2); font-size: 11px; line-height: 1.55; margin: 6px 0 0; }
 @media (max-width: 1100px) {
-  .chat-shell { grid-template-columns: var(--chat-left-width, 205px) 6px minmax(0, 1fr); }
-  .chat-sources,
-  .chat-resizer[data-resizer="right"] { display: none; }
+  .chat-shell { grid-template-columns: 205px minmax(0, 1fr); }
+  .chat-shell.is-left-collapsed { grid-template-columns: 0 minmax(0, 1fr); }
+  .chat-sources { display: none; }
 }
 @media (max-width: 720px) {
-  .chat-shell { grid-template-columns: minmax(0, 1fr); }
-  .chat-side,
-  .chat-resizer { display: none; }
+  .chat-shell,
+  .chat-shell.is-left-collapsed,
+  .chat-shell.is-right-collapsed { grid-template-columns: minmax(0, 1fr); }
+  .chat-side { display: none; }
   .chat-messages { padding: 16px; }
   .chat-head { padding: 14px 16px; }
   .chat-composer { padding: 10px 12px 4px; }
