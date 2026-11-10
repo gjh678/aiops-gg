@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" data-page-node-id="JJsyCjoq6srQtfbO9uzcwv">
 <title>AIOps 控制台</title>
 <meta name="description" content="状态总览、告警接入、多岗与单岗诊断、人工审批执行、轨迹回放，全部在单页内完成。" data-page-node-id="cDVa3qbyok5gpjaSq8N7T4">
-  <link rel="stylesheet" href="/static/wb-theme.css?v=45">
+  <link rel="stylesheet" href="/static/wb-theme.css?v=46">
 <style>/* 页面特有覆盖：其余样式见 wb-theme.css */</style>
 <script>
 /* 主题初始化必须早于渲染，否则会先闪一下默认色再变 */
@@ -227,7 +227,7 @@
     <section class="view" id="view-chat" hidden>
       <section class="card chat-card">
         <div class="chat-shell">
-          <aside class="chat-side">
+          <aside class="chat-side" id="chatSide">
             <div class="chat-side-head">
               <div>
                 <div class="chat-eyebrow">AIOps Copilot</div>
@@ -236,11 +236,13 @@
               <div class="chat-side-actions">
                 <button class="btn btn--sm btn--primary" type="button" id="chatNew" title="新建会话">＋ 新建</button>
                 <button class="btn btn--sm" type="button" id="chatClear" title="清空全部会话">清空</button>
+                <button class="btn btn--sm" type="button" id="chatSideCollapse" title="收起会话栏">‹</button>
               </div>
             </div>
             <div id="chatConversations" class="chat-conversations"><div class="note">正在加载会话…</div></div>
             <div class="chat-side-foot">历史消息保存在服务端；刷新页面不会丢失。</div>
           </aside>
+          <div class="chat-resizer" data-resizer="left" role="separator" aria-orientation="vertical" tabindex="0" title="拖拽调整会话栏宽度"></div>
           <main class="chat-main">
             <div class="chat-head">
               <div>
@@ -249,6 +251,8 @@
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                 <span class="tag tag--success" id="chatModel">模型读取中</span>
+                <button class="btn btn--sm" type="button" id="chatSideToggle" title="展开或收起会话栏">会话</button>
+                <button class="btn btn--sm" type="button" id="chatSourcesToggle" title="展开或收起引用栏">引用</button>
                 <button class="btn btn--sm" type="button" id="chatNewTop">新建</button>
                 <button class="btn btn--sm" type="button" id="chatClearTop">清空</button>
               </div>
@@ -272,10 +276,12 @@
             </div>
             <div class="chat-hint">回答基于 docs/ 与运维知识库；没有找到资料时会明确标注“通用建议”。</div>
           </main>
-          <aside class="chat-sources">
+          <div class="chat-resizer" data-resizer="right" role="separator" aria-orientation="vertical" tabindex="0" title="拖拽调整引用栏宽度"></div>
+          <aside class="chat-sources" id="chatSources">
             <div class="chat-sources-head">
               <h3>引用来源</h3>
               <span class="note">仅显示最近一条回答</span>
+              <button class="btn btn--sm" type="button" id="chatSourcesCollapse" title="收起引用栏">›</button>
             </div>
             <div id="chatCitations" class="chat-citations">
               <div class="note">提问后，这里会显示命中的文档片段。</div>
@@ -974,6 +980,84 @@ if($("chatInput")){
   };
 }
 bindChatPrompts();
+function initChatResizers(){
+  var shell=document.querySelector(".chat-shell");
+  if(!shell||shell.dataset.resizersReady)return;
+  shell.dataset.resizersReady="1";
+  var leftKey="aiops_chat_left_width",rightKey="aiops_chat_right_width";
+  function clamp(side,n){
+    var min=side==="left"?150:180;
+    var max=side==="left"?420:460;
+    return Math.max(min,Math.min(max,Math.round(n)));
+  }
+  function readWidth(side,fallback){
+    var v=parseFloat(getComputedStyle(shell).getPropertyValue("--chat-"+side+"-width"));
+    return isFinite(v)?v:fallback;
+  }
+  function setWidth(side,n){
+    shell.style.setProperty("--chat-"+side+"-width",clamp(side,n)+"px");
+  }
+  try{
+    var lw=parseInt(localStorage.getItem(leftKey)||"",10);
+    var rw=parseInt(localStorage.getItem(rightKey)||"",10);
+    if(lw)setWidth("left",lw);
+    if(rw)setWidth("right",rw);
+    if(localStorage.getItem("aiops_chat_left_collapsed")==="1")shell.classList.add("is-left-collapsed");
+    if(localStorage.getItem("aiops_chat_right_collapsed")==="1")shell.classList.add("is-right-collapsed");
+  }catch(e){}
+  function collapsed(side){return shell.classList.contains("is-"+side+"-collapsed");}
+  function toggle(side){
+    var next=!collapsed(side);
+    shell.classList.toggle("is-"+side+"-collapsed",next);
+    try{localStorage.setItem("aiops_chat_"+side+"_collapsed",next?"1":"0");}catch(e){}
+    updateButtons();
+  }
+  function updateButtons(){
+    var lt=$("chatSideToggle"),rt=$("chatSourcesToggle");
+    if(lt){lt.textContent=collapsed("left")?"展开会话":"收起会话";lt.title=collapsed("left")?"展开会话栏":"收起会话栏";}
+    if(rt){rt.textContent=collapsed("right")?"展开引用":"收起引用";rt.title=collapsed("right")?"展开引用栏":"收起引用栏";}
+  }
+  shell.querySelectorAll("[data-resizer]").forEach(function(handle){
+    var side=handle.getAttribute("data-resizer");
+    function start(e){
+      if(window.matchMedia("(max-width: 720px)").matches)return;
+      if(collapsed(side))shell.classList.remove("is-"+side+"-collapsed");
+      var startX=e.clientX;
+      var startW=readWidth(side,side==="left"?228:270);
+      if(startW<40)startW=side==="left"?228:270;
+      handle.classList.add("is-dragging");
+      function move(ev){
+        var delta=ev.clientX-startX;
+        setWidth(side,side==="left"?startW+delta:startW-delta);
+      }
+      function end(){
+        handle.classList.remove("is-dragging");
+        try{localStorage.setItem(side==="left"?leftKey:rightKey,readWidth(side,228));}catch(e){}
+        window.removeEventListener("pointermove",move);
+        window.removeEventListener("pointerup",end);
+        updateButtons();
+      }
+      e.preventDefault();
+      window.addEventListener("pointermove",move);
+      window.addEventListener("pointerup",end);
+    }
+    handle.addEventListener("pointerdown",start);
+    handle.addEventListener("dblclick",function(){toggle(side);});
+    handle.addEventListener("keydown",function(e){
+      if(e.key!=="ArrowLeft"&&e.key!=="ArrowRight")return;
+      var delta=(e.key==="ArrowRight"?1:-1)*(side==="left"?16:-16);
+      setWidth(side,readWidth(side,side==="left"?228:270)+delta);
+      try{localStorage.setItem(side==="left"?leftKey:rightKey,readWidth(side,228));}catch(err){}
+      e.preventDefault();
+    });
+  });
+  if($("chatSideCollapse"))$("chatSideCollapse").onclick=function(){toggle("left");};
+  if($("chatSourcesCollapse"))$("chatSourcesCollapse").onclick=function(){toggle("right");};
+  if($("chatSideToggle"))$("chatSideToggle").onclick=function(){toggle("left");};
+  if($("chatSourcesToggle"))$("chatSourcesToggle").onclick=function(){toggle("right");};
+  updateButtons();
+}
+initChatResizers();
 window.loadLlmStatus=loadLlmStatus;
 window.loadLlmSettings=loadLlmSettings;
 window.openCostDrawer=openCostDrawer;
