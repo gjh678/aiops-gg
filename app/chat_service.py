@@ -155,13 +155,14 @@ def _clean_answer(text: str) -> str:
     return value.strip()
 
 
-async def answer(
+async def _prepare(
     question: str,
     history: list[dict[str, Any]],
     *,
-    tenant_id: str = "default",
-    user_id: str = "owner",
-) -> ChatAnswer:
+    tenant_id: str,
+    user_id: str,
+) -> tuple[list[Message], list[ChatCitation], Any]:
+    """构建一次回答所需的上下文；普通和流式回答共用。"""
     question = (question or "").strip()
     knowledge = get_knowledge()
     citations = knowledge.search(question, top_k=4)
@@ -235,6 +236,19 @@ async def answer(
         if role in {"user", "assistant"} and content:
             messages.append(Message(role=role, content=content[:2000]))
     messages.append(Message(role="user", content=question))
+    return messages, citations, profile
+
+
+async def answer(
+    question: str,
+    history: list[dict[str, Any]],
+    *,
+    tenant_id: str = "default",
+    user_id: str = "owner",
+) -> ChatAnswer:
+    messages, citations, profile = await _prepare(
+        question, history, tenant_id=tenant_id, user_id=user_id
+    )
 
     try:
         client = runtime.build_client()
@@ -269,3 +283,92 @@ async def answer(
             cost_usd=0.0,
             error=payload,
         )
+
+
+async def stream_answer(
+    question: str,
+    history: list[dict[str, Any]],
+    *,
+    tenant_id: str = "default",
+    user_id: str = "owner",
+):
+    """SSE 事件流：meta / token / done / error。
+
+    真正的 token 流式依赖 provider 的 stream_chat；旧客户端没有实现时，
+    退化为按小片段输出，至少不改变前端协议。
+    """
+    messages, citations, profile = await _prepare(
+        question, history, tenant_id=tenant_id, user_id=user_id
+    )
+    yield {
+        "type": "meta",
+        "citations": [c.to_dict() for c in citations],
+        "model": profile.model,
+    }
+
+    runtime = get_runtime()
+    pieces: list[str] = []
+    usage_prompt = usage_completion = usage_total = 0
+    cost_usd = 0.0
+    try:
+        client = runtime.build_client()
+        async with client:
+            streamer = getattr(client, "stream_chat", None)
+            if callable(streamer):
+                async for chunk in streamer(
+                    messages,
+                    temperature=0.2,
+                    max_tokens=1200,
+                    ledger_tag="chat:web:stream",
+                ):
+                    if chunk.text:
+                        pieces.append(chunk.text)
+                        yield {"type": "token", "text": chunk.text}
+                    if chunk.usage is not None:
+                        usage_prompt = chunk.usage.prompt_tokens
+                        usage_completion = chunk.usage.completion_tokens
+                        usage_total = chunk.usage.total_tokens
+                    if chunk.cost_usd:
+                        cost_usd = chunk.cost_usd
+            else:
+                completion = await client.chat(
+                    messages,
+                    temperature=0.2,
+                    max_tokens=1200,
+                    ledger_tag="chat:web:stream-fallback",
+                )
+                text = completion.text or ""
+                for i in range(0, len(text), 3):
+                    piece = text[i:i + 3]
+                    pieces.append(piece)
+                    yield {"type": "token", "text": piece}
+                usage_prompt = completion.usage.prompt_tokens
+                usage_completion = completion.usage.completion_tokens
+                usage_total = completion.usage.total_tokens
+                cost_usd = completion.cost_usd
+    except LLMError as exc:
+        payload = classify_llm_error(exc)
+        yield {
+            "type": "error",
+            "error": payload,
+            "text": f"{payload.get('title', '模型调用失败')}：{payload.get('message', '')}",
+            "citations": [c.to_dict() for c in citations],
+            "model": profile.model,
+        }
+        return
+
+    text = _clean_answer("".join(pieces))
+    if not text:
+        text = "模型没有返回有效内容。请换一种问法，或检查当前模型是否正常。"
+    yield {
+        "type": "done",
+        "text": text,
+        "citations": [c.to_dict() for c in citations],
+        "model": profile.model,
+        "usage": {
+            "prompt_tokens": usage_prompt,
+            "completion_tokens": usage_completion,
+            "total_tokens": usage_total,
+        },
+        "cost_usd": cost_usd,
+    }

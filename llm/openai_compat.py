@@ -9,9 +9,10 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import random
 import time
-from typing import Any, Callable, Sequence
+from typing import Any, AsyncIterator, Callable, Sequence
 
 import httpx
 
@@ -24,6 +25,7 @@ from llm.base import (
     LLMRateLimited,
     LLMTimeout,
     Message,
+    StreamChunk,
     Usage,
 )
 from llm.cost import CostLedger, estimate_cost
@@ -137,6 +139,78 @@ class OpenAICompatibleClient:
             latency_ms=round(latency_ms, 2),
             cost_usd=record.cost_usd,
             attempts=attempts,
+        )
+
+    async def stream_chat(
+        self,
+        messages: Sequence[Message],
+        *,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        ledger_tag: str = "",
+    ) -> AsyncIterator[StreamChunk]:
+        """OpenAI 兼容的 SSE 流式调用；不支持的 provider 由上层回退到 chat。"""
+        if not self._api_key:
+            raise LLMNotConfigured(
+                "未配置 LLM_API_KEY：请复制 .env.example 为 .env 并填入 key。"
+            )
+
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "messages": [m.to_api() for m in messages],
+            "temperature": self._temperature if temperature is None else temperature,
+            "max_tokens": self._max_tokens if max_tokens is None else max_tokens,
+            "stream": True,
+        }
+        approx_prompt = sum(len(m.content or "") for m in messages) // 4
+        projected = estimate_cost(
+            self.model,
+            Usage(prompt_tokens=approx_prompt, completion_tokens=payload["max_tokens"]),
+        )
+        self._ledger.ensure_within_budget(projected_usd=projected)
+
+        client = await self._get_client()
+        usage = Usage()
+        model = self.model
+        try:
+            async with client.stream("POST", "/chat/completions", json=payload) as resp:
+                if resp.status_code >= 400:
+                    await resp.aread()
+                    raise self._response_error(resp)
+                async for line in resp.aiter_lines():
+                    if not line or not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if not data or data == "[DONE]":
+                        break
+                    try:
+                        event = json.loads(data)
+                    except json.JSONDecodeError:
+                        continue
+                    if event.get("usage"):
+                        usage = Usage.from_api(event["usage"])
+                    model = event.get("model") or model
+                    for choice in event.get("choices") or []:
+                        delta = choice.get("delta") or {}
+                        content = delta.get("content") or ""
+                        finish = choice.get("finish_reason")
+                        if content:
+                            yield StreamChunk(text=content, model=model)
+                        if finish:
+                            yield StreamChunk(model=model, finish_reason=finish)
+        except LLMError:
+            raise
+        except httpx.TimeoutException as exc:
+            raise LLMTimeout(f"流式请求超时（{self._timeout_s}s）: {exc}") from exc
+        except httpx.TransportError as exc:
+            raise LLMTimeout(f"流式传输错误: {exc}") from exc
+
+        record = self._ledger.record(model, usage, tag=ledger_tag)
+        yield StreamChunk(
+            model=model,
+            usage=usage,
+            finish_reason="stop",
+            cost_usd=record.cost_usd,
         )
 
     # ---------- 内部 ----------

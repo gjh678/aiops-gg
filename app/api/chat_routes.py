@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.auth import require_access
-from app.chat_service import answer
+from app.chat_service import answer, stream_answer
 from app.chat_store import ChatStore
 from app.config import get_settings
 from app.identity import Identity, get_identity
@@ -120,3 +122,80 @@ async def send_message(
         "user_message": user_message,
         "assistant_message": assistant_message,
     }
+
+
+@router.post("/conversations/{conversation_id}/messages/stream")
+async def stream_message(
+    conversation_id: str,
+    body: SendMessage,
+    x_client_id: str | None = Header(default=None, alias="X-Client-Id"),
+    identity: Identity = Depends(get_identity),
+) -> StreamingResponse:
+    """SSE 流式回答；token 事件逐段返回，done 事件落库。"""
+    store = get_store()
+    client_id = _client_id(x_client_id, identity)
+    conversation = store.get_conversation(conversation_id, client_id)
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="会话不存在")
+    content = body.content.strip()
+    if not content:
+        raise HTTPException(status_code=400, detail="消息不能为空")
+
+    user_message = store.add_message(conversation_id, "user", content)
+    history = store.list_messages(conversation_id, client_id)[:-1]
+
+    async def event_stream():
+        answer_text = ""
+        citations: list[dict[str, Any]] = []
+        assistant_message: dict[str, Any] | None = None
+        try:
+            async for event in stream_answer(
+                content,
+                history,
+                tenant_id=identity.tenant_id,
+                user_id=identity.user_id,
+            ):
+                if event.get("type") == "token":
+                    answer_text += event.get("text", "")
+                elif event.get("type") == "meta":
+                    citations = event.get("citations") or []
+                elif event.get("type") == "done":
+                    answer_text = event.get("text") or answer_text
+                    citations = event.get("citations") or citations
+                    assistant_message = store.add_message(
+                        conversation_id,
+                        "assistant",
+                        answer_text,
+                        citations=citations,
+                        model=event.get("model") or "",
+                    )
+                    assistant_message["usage"] = event.get("usage") or {}
+                    assistant_message["cost_usd"] = event.get("cost_usd") or 0.0
+                    event["assistant_message"] = assistant_message
+                    event["conversation"] = store.get_conversation(conversation_id, client_id)
+                elif event.get("type") == "error":
+                    answer_text = event.get("text") or answer_text or "模型调用失败"
+                    citations = event.get("citations") or citations
+                    assistant_message = store.add_message(
+                        conversation_id,
+                        "assistant",
+                        answer_text,
+                        citations=citations,
+                        model=event.get("model") or "",
+                    )
+                    event["assistant_message"] = assistant_message
+                    event["conversation"] = store.get_conversation(conversation_id, client_id)
+                yield "data: " + json.dumps(event, ensure_ascii=False) + "\n\n"
+        except Exception as exc:  # noqa: BLE001 - 流已经开始，只能把错误作为事件返回
+            payload = {"type": "error", "text": f"流式回答失败：{type(exc).__name__}: {exc}"}
+            yield "data: " + json.dumps(payload, ensure_ascii=False) + "\n\n"
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )

@@ -136,6 +136,7 @@ remediation.steps = []
 - 文档引用：回答基于 `docs/` 与 `rag/corpus` 的轻量检索，右侧展示命中的文档、章节和片段；
 - 运行时观测：可读取本机负载/内存/磁盘、LISTEN 端口、Prometheus 目标和当前告警，并支持按问题检测指定本机端口；
 - 告警与工单上下文：每次请求读取最近告警和工单摘要；问题里带告警 ID 或 `C...` 工单号时，自动展开对应详情；
+- 流式回答：`/messages/stream` 通过 SSE 逐段返回，前端按 token 追加渲染；
 - 会话管理：支持删除单个会话、清空全部会话；
 - 可读性布局：会话栏和引用栏固定宽度，聊天区左右边缘各有一个独立按钮，分别收起/展开会话栏和引用栏，聊天区自动占满剩余空间；
 - 边界明确：只读问答，不执行命令、不改配置、不泄露 Key；没有资料时明确标注“通用建议”；
@@ -255,6 +256,7 @@ AIOPS_SSH_HOST=127.0.0.1     # 必须显式声明，执行层没有默认主机
 | GET / POST | `/api/chat/conversations` | 列出 / 新建会话 |
 | GET / DELETE | `/api/chat/conversations/{id}` | 读取 / 删除单个会话 |
 | POST | `/api/chat/conversations/{id}/messages` | 发送消息并获得带引用的回答 |
+| POST | `/api/chat/conversations/{id}/messages/stream` | SSE 流式回答 |
 
 ---
 

@@ -56,6 +56,17 @@ class Usage:
 
 
 @dataclass(slots=True)
+class StreamChunk:
+    """流式响应的一小段；最后一个 chunk 可带 usage/cost。"""
+
+    text: str = ""
+    model: str = ""
+    usage: Usage | None = None
+    finish_reason: str | None = None
+    cost_usd: float = 0.0
+
+
+@dataclass(slots=True)
 class Completion:
     text: str
     model: str

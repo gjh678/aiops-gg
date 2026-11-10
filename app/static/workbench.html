@@ -1070,17 +1070,65 @@ async function sendChatMessage(){
   if(!chatState.currentId)return;
   input.value="";chatState.sending=true;chatState.typing=true;
   chatState.messages.push({role:"user",content:content,created_at:new Date().toISOString(),citations:[]});
+  var assistant={role:"assistant",content:"",created_at:new Date().toISOString(),citations:[],model:""};
+  chatState.messages.push(assistant);
   renderChatMessages();
+  var paintQueued=false;
+  function paint(){
+    if(paintQueued)return;
+    paintQueued=true;
+    requestAnimationFrame(function(){paintQueued=false;renderChatMessages();});
+  }
   try{
-    var d=await chatApi("/api/chat/conversations/"+encodeURIComponent(chatState.currentId)+"/messages",{
-      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({content:content})
+    var resp=await fetch("/api/chat/conversations/"+encodeURIComponent(chatState.currentId)+"/messages/stream",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","X-Client-Id":chatClientId(),"X-Access-Token":TOKEN},
+      body:JSON.stringify({content:content})
     });
-    chatState.messages=(d.conversation&&d.conversation.messages)||chatState.messages;
-    var last=d.assistant_message||chatState.messages[chatState.messages.length-1];
-    chatState.citations=(last&&last.citations)||[];
-    if(d.conversation&&d.conversation.title)chatState.conversations=chatState.conversations.map(function(c){return c.id===chatState.currentId?Object.assign({},c,{title:d.conversation.title,message_count:chatState.messages.length,updated_at:new Date().toISOString()}):c;});
+    if(!resp.ok){
+      var errText="HTTP "+resp.status;
+      try{var errData=await resp.json();errText=(errData.detail&&errData.detail.message)||errData.detail||errText;}catch(e){}
+      throw new Error(errText);
+    }
+    var reader=resp.body.getReader(),decoder=new TextDecoder(),buffer="";
+    while(true){
+      var part=await reader.read();
+      if(part.done)break;
+      buffer+=decoder.decode(part.value,{stream:true});
+      var chunks=buffer.split("\n\n");buffer=chunks.pop();
+      for(var i=0;i<chunks.length;i++){
+        var line=chunks[i].trim();
+        if(!line.startsWith("data:"))continue;
+        var event;
+        try{event=JSON.parse(line.slice(5).trim());}catch(e){continue;}
+        if(event.type==="meta"){
+          chatState.typing=false;
+          chatState.citations=event.citations||[];
+          if(event.model)assistant.model=event.model;
+          renderChatCitations();paint();
+        }else if(event.type==="token"){
+          chatState.typing=false;
+          assistant.content+=event.text||"";
+          paint();
+        }else if(event.type==="done"){
+          chatState.typing=false;
+          assistant.content=event.text||assistant.content;
+          assistant.model=event.model||assistant.model;
+          chatState.citations=event.citations||chatState.citations;
+          if(event.conversation&&event.conversation.title){
+            chatState.conversations=chatState.conversations.map(function(c){return c.id===chatState.currentId?Object.assign({},c,{title:event.conversation.title,message_count:(event.conversation.messages||[]).length,updated_at:new Date().toISOString()}):c;});
+          }
+          renderChatConversations();renderChatCitations();paint();
+        }else if(event.type==="error"){
+          chatState.typing=false;
+          assistant.content=event.text||"模型调用失败";
+          chatState.citations=event.citations||chatState.citations;
+          toast(assistant.content);paint();
+        }
+      }
+    }
   }catch(e){
-    chatState.messages.push({role:"assistant",content:"请求失败："+e.message,created_at:new Date().toISOString(),citations:[]});
+    assistant.content="请求失败："+e.message;
     toast("助手请求失败："+e.message);
   }finally{
     chatState.sending=false;chatState.typing=false;
