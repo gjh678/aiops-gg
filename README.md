@@ -25,7 +25,8 @@
 | 线上工单 | **43 张**（42 张闭环 / 1 张中止） |
 | 接入告警 | **58 条**（真实 Alertmanager webhook） |
 | RAG 检索 MRR | **0.947**（66 题，hybrid + rerank） |
-| 系统助手 | **多会话历史 + 文档引用 + 会话删除 + 两侧栏隐藏** |
+| 系统助手 | **多租户私有知识 + 文档引用 + SSE 流式 + 运行时/告警/工单上下文** |
+| 知识库 | 公共 `docs/` 只读 + 租户私有 `kb.db`；按 `tenant_id` 隔离 |
 
 ### 状态总览
 
@@ -140,10 +141,37 @@ remediation.steps = []
 - 会话管理：支持删除单个会话、清空全部会话；
 - 可读性布局：会话栏和引用栏固定宽度，聊天区左右边缘各有一个独立按钮，分别收起/展开会话栏和引用栏，聊天区自动占满剩余空间；
 - 边界明确：只读问答，不执行命令、不改配置、不泄露 Key；没有资料时明确标注“通用建议”；
-- 当前限制：尚未接入用户自建知识库上传、企业 Wiki 连接器和向量检索，当前使用 BM25 文档检索。
+- 当前限制：PDF/Word 解析和私有知识库上传已接入；企业 Wiki 页面、向量检索/rerank 仍属于 P3，当前私有检索使用 BM25。
 
 <p align="center"><img src="docs/assets/screenshots/04-system-assistant.png" alt="系统助手" width="960"></p>
 <p align="center"><sub>系统助手：多会话历史、消息区、引用来源和固定宽度的两侧栏。</sub></p>
+
+### 10. 多租户知识库（P1/P2）
+
+公共知识和客户私有知识分开存储、分开检索：
+
+- 公共知识：`docs/` + `rag/corpus/`，所有租户只读；
+- 私有知识：`ops/state/kb.db` + `ops/state/kb_uploads/<tenant_id>/`；
+- 身份：访问令牌只保存 SHA-256 摘要，服务端解析出 `tenant_id + user_id`；
+- 上传：Markdown / 文本 / PDF / Word；
+- 检索：先按 `tenant_id` 过滤，再合并公共与私有引用，不能先召回全量再靠提示词隔离；
+- 管理：`scripts/create_tenant.py` 创建租户，前端知识库页面上传和删除文档。
+
+<p align="center"><img src="docs/assets/thesis/fig10-multitenant-kb-architecture.png" alt="多租户知识库架构" width="960"></p>
+<p align="center"><sub>P1 架构：身份解析 → 公共/私有双层检索 → 带来源引用；租户边界在检索前生效。</sub></p>
+
+### 11. 流式回答与自动上下文
+
+- SSE：`POST /api/chat/conversations/{id}/messages/stream` 返回 `meta → token → done`；
+- 前端收到 token 就逐段追加，形成真正的打字机效果；
+- 告警/工单：每次回答前读取最新 `alerts.jsonl` 和 `tickets/*/case.json`，不需要手动上传；
+- 工单详情：问题包含告警 ID 或 `C...` 工单号时自动展开。
+
+<p align="center"><img src="docs/assets/thesis/fig11-sse-streaming.png" alt="SSE 流式时序" width="960"></p>
+<p align="center"><sub>流式链路：FastAPI 不等待整段回答，模型每返回一段就通过 SSE 推给浏览器。</sub></p>
+
+<p align="center"><img src="docs/assets/thesis/fig12-ops-auto-context.png" alt="告警与工单自动上下文" width="960"></p>
+<p align="center"><sub>告警/工单上下文：落盘记录 → 请求时读取 → 注入模型，不依赖人工上传。</sub></p>
 
 ---
 
