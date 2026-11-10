@@ -50,6 +50,7 @@ def case_from_dict(d: dict) -> TeamCase:
             steps=list(r.get("steps") or []),
             notes=list(r.get("notes") or []),
             error=r.get("error", ""),
+            error_info=dict(r.get("error_info") or {}),
         )
 
     if not d.get("created_at") or not d.get("updated_at"):

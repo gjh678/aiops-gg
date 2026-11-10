@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import threading
 from dataclasses import dataclass, field
-from datetime import date
-from typing import Any
+from datetime import date, datetime, timezone
+from typing import Any, Callable
 
 from llm.base import LLMBudgetExceeded, Usage
 
@@ -64,6 +64,7 @@ class CostRecord:
     usage: Usage
     cost_usd: float
     tag: str = ""
+    at: str = ""
 
 
 @dataclass(slots=True)
@@ -84,9 +85,15 @@ class CostLedger:
         *,
         budget_per_run_usd: float | None = None,
         budget_per_day_usd: float | None = None,
+        sink: Callable[[dict[str, Any]], None] | None = None,
+        profile_id: str = "",
+        provider: str = "",
     ) -> None:
         self.budget_per_run_usd = budget_per_run_usd
         self.budget_per_day_usd = budget_per_day_usd
+        self._sink = sink
+        self.profile_id = profile_id
+        self.provider = provider
         self._lock = threading.Lock()
         self._records: list[CostRecord] = []
         self._run_usd = 0.0
@@ -97,12 +104,37 @@ class CostLedger:
 
     def record(self, model: str, usage: Usage, *, tag: str = "") -> CostRecord:
         cost = estimate_cost(model, usage)
+        total_tokens = usage.total_tokens or (usage.prompt_tokens + usage.completion_tokens)
         with self._lock:
             self._rollover_day_if_needed()
-            rec = CostRecord(model=model, usage=usage, cost_usd=cost, tag=tag)
+            rec = CostRecord(
+                model=model,
+                usage=usage,
+                cost_usd=cost,
+                tag=tag,
+                at=datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
+            )
             self._records.append(rec)
             self._run_usd += cost
             self._day_usd += cost
+            if self._sink is not None:
+                try:
+                    self._sink(
+                        {
+                            "at": rec.at,
+                            "profile_id": self.profile_id,
+                            "provider": self.provider,
+                            "model": model,
+                            "prompt_tokens": usage.prompt_tokens,
+                            "completion_tokens": usage.completion_tokens,
+                            "total_tokens": total_tokens,
+                            "cost_usd": cost,
+                            "tag": tag,
+                        }
+                    )
+                except Exception:
+                    # 记账失败不能中断正在跑的诊断
+                    pass
             return rec
 
     def reset_run(self) -> None:
@@ -168,6 +200,7 @@ class CostLedger:
                     "completion_tokens": r.usage.completion_tokens,
                     "cost_usd": round(r.cost_usd, 8),
                     "tag": r.tag,
+                    "at": r.at,
                 }
                 for r in self._records
             ]

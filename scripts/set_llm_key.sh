@@ -25,6 +25,7 @@ PORT="${PORT:-8000}"
 PROVIDER=""
 MODEL=""
 BASE_URL=""
+KEY_ENV=""
 NO_RESTART=0
 SHOW=0
 
@@ -37,6 +38,7 @@ usage() {
   --provider <name>   同时切换 provider：deepseek / qwen / moonshot / openai / local
   --model <name>      同时切换模型名
   --base-url <url>    同时切换 OpenAI 兼容端点
+  --key-env <name>    写入哪个环境变量（默认按 provider 推导，未指定 provider 时用 LLM_API_KEY）
   --env-file <path>   指定 .env 路径（默认 <repo>/.env）
   --service <name>    指定 systemd 服务名（默认 aiops-platform）
   --port <port>       健康检查端口（默认 8000）
@@ -47,6 +49,7 @@ usage() {
 示例：
   sudo bash scripts/set_llm_key.sh
   sudo bash scripts/set_llm_key.sh --provider qwen
+  sudo bash scripts/set_llm_key.sh --provider deepseek
   sudo bash scripts/set_llm_key.sh --provider deepseek --model deepseek-chat
 EOF
 }
@@ -56,6 +59,7 @@ while [[ $# -gt 0 ]]; do
     --provider) PROVIDER="${2:?--provider 需要参数}"; shift 2 ;;
     --model) MODEL="${2:?--model 需要参数}"; shift 2 ;;
     --base-url) BASE_URL="${2:?--base-url 需要参数}"; shift 2 ;;
+    --key-env) KEY_ENV="${2:?--key-env 需要参数}"; shift 2 ;;
     --env-file) ENV_FILE="${2:?--env-file 需要参数}"; shift 2 ;;
     --service) SERVICE_NAME="${2:?--service 需要参数}"; shift 2 ;;
     --port) PORT="${2:?--port 需要参数}"; shift 2 ;;
@@ -93,7 +97,9 @@ print(f"配置文件：{p}")
 print(f"LLM_PROVIDER={value('LLM_PROVIDER')}")
 print(f"LLM_MODEL={value('LLM_MODEL')}")
 print(f"LLM_BASE_URL={value('LLM_BASE_URL')}")
-print("LLM_API_KEY=" + ("***（已配置）" if key and key != "(未设置)" else "(未配置)"))
+for name in ("LLM_API_KEY", "QWEN_API_KEY", "DEEPSEEK_API_KEY", "MOONSHOT_API_KEY", "OPENAI_API_KEY"):
+    v = value(name)
+    print(f"{name}=" + ("***（已配置）" if v and v != "(未设置)" else "(未配置)"))
 PY
   exit 0
 fi
@@ -128,6 +134,26 @@ case "$PROVIDER" in
     ;;
 esac
 
+if [[ -z "$KEY_ENV" ]]; then
+  DEFAULT_PROVIDER="$PROVIDER"
+  if [[ -z "$DEFAULT_PROVIDER" ]]; then
+    DEFAULT_PROVIDER="$(awk -F= '/^LLM_PROVIDER=/{print $2; exit}' "$ENV_FILE" | tr -d '"')"
+  fi
+  case "$DEFAULT_PROVIDER" in
+    deepseek) KEY_ENV="DEEPSEEK_API_KEY" ;;
+    qwen) KEY_ENV="QWEN_API_KEY" ;;
+    moonshot) KEY_ENV="MOONSHOT_API_KEY" ;;
+    openai) KEY_ENV="OPENAI_API_KEY" ;;
+    local) KEY_ENV="LLM_API_KEY" ;;
+    *) KEY_ENV="LLM_API_KEY" ;;
+  esac
+fi
+
+case "$KEY_ENV" in
+  LLM_API_KEY|QWEN_API_KEY|DEEPSEEK_API_KEY|MOONSHOT_API_KEY|OPENAI_API_KEY) ;;
+  *) echo "不支持的 key 环境变量：$KEY_ENV" >&2; exit 2 ;;
+esac
+
 OWNER="$(stat -c '%u:%g' "$ENV_FILE")"
 BACKUP="${ENV_FILE}.bak-$(date +%Y%m%d-%H%M%S)-$$"
 cp -a "$ENV_FILE" "$BACKUP"
@@ -139,10 +165,11 @@ if [[ -n "$PROVIDER" ]]; then
   echo "目标模型：$MODEL"
   echo "目标端点：$BASE_URL"
 fi
+echo "写入变量：$KEY_ENV"
 echo "请输入新的 API Key（输入不回显）。"
 
 # Key 只在 Python 进程内停留；不通过命令行参数或环境变量传递。
-NEW_PROVIDER="$PROVIDER" NEW_MODEL="$MODEL" NEW_BASE_URL="$BASE_URL" \
+NEW_PROVIDER="$PROVIDER" NEW_MODEL="$MODEL" NEW_BASE_URL="$BASE_URL" NEW_KEY_ENV="$KEY_ENV" \
 python3 - "$ENV_FILE" <<'PY'
 import getpass, json, os, pathlib, re, sys
 
@@ -167,7 +194,7 @@ def set_value(name: str, value: str) -> None:
             text += "\n"
         text += line + "\n"
 
-set_value("LLM_API_KEY", key)
+set_value(os.environ.get("NEW_KEY_ENV", "LLM_API_KEY"), key)
 
 provider = os.environ.get("NEW_PROVIDER", "").strip()
 model = os.environ.get("NEW_MODEL", "").strip()
@@ -181,7 +208,7 @@ if model:
     set_value("LLM_MODEL", model)
 
 p.write_text(text, encoding="utf-8")
-print("已更新 LLM_API_KEY（值未显示）")
+print(f"已更新 {os.environ.get('NEW_KEY_ENV', 'LLM_API_KEY')}（值未显示）")
 if provider:
     print(f"已更新 provider={provider} model={model} base_url={base_url}")
 PY
@@ -189,9 +216,9 @@ PY
 chmod 600 "$ENV_FILE"
 chown "$OWNER" "$ENV_FILE"
 
-COUNT="$(grep -c '^LLM_API_KEY=' "$ENV_FILE" || true)"
+COUNT="$(grep -c "^${KEY_ENV}=" "$ENV_FILE" || true)"
 if [[ "$COUNT" -ne 1 ]]; then
-  echo "警告：.env 中 LLM_API_KEY 行数为 $COUNT，请检查" >&2
+  echo "警告：.env 中 ${KEY_ENV} 行数为 $COUNT，请检查" >&2
 fi
 
 if [[ "$NO_RESTART" -eq 1 ]]; then

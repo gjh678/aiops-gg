@@ -17,8 +17,8 @@ from app.team_jobs import jobs
 from team.orchestrator import new_case_id
 from app.auth import require_access
 from app.config import get_settings
+from app.llm_runtime import get_runtime
 from app.logging import get_logger
-from llm.registry import build_client
 from team import Orchestrator, ReactRoleRunner, TeamCase, TeamStatus
 from team.evidence_audit import false_positive_verdict
 from team.store import TicketStore
@@ -52,16 +52,23 @@ def get_orchestrator() -> Orchestrator:
     global _orchestrator
     if _orchestrator is None:
         settings = get_settings()
-        if not settings.llm_api_key:
+        runtime = get_runtime()
+        if not runtime.key_configured():
             raise HTTPException(
                 status_code=503,
-                detail="未配置 LLM_API_KEY：三岗各要调用一次模型，无法运行",
+                detail="未配置当前模型档位的 Key：三岗各要调用一次模型，无法运行",
             )
         _orchestrator = Orchestrator(
-            ReactRoleRunner.build(build_client(settings), build_default_registry(), event_sink=jobs.emit),
+            ReactRoleRunner.build(runtime.build_client(), build_default_registry(), event_sink=jobs.emit),
             event_sink=jobs.emit
         )
     return _orchestrator
+
+
+def reset_orchestrator() -> None:
+    """模型切换后清掉旧 orchestrator，下一次三岗任务用新 profile。"""
+    global _orchestrator
+    _orchestrator = None
 
 
 def get_store() -> TicketStore:
@@ -86,6 +93,10 @@ def _payload(case: TeamCase, store: TicketStore) -> dict:
 
 
 _tasks: set[asyncio.Task] = set()
+
+
+def has_active_job() -> bool:
+    return any(not task.done() for task in _tasks)
 
 # 同一工单的执行必须串行：并发请求会从磁盘 load 到「已批准」的旧快照，
 # 导致同一条命令被执行两遍。per-case 锁把「检查 → 迁移 → 落盘」收成原子操作。

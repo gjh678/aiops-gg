@@ -275,8 +275,27 @@ function api(path,opt){
   function done(){if(tid)clearTimeout(tid);}
   return fetch(path,opts).then(function(r){
     done();
-    if(r.status===401||r.status===403)throw new Error("鉴权失败（401）：令牌不对或已失效");
-    return r.json().then(function(d){if(!r.ok)throw new Error(d.detail||("HTTP "+r.status));return d;});
+    return r.json().then(function(d){
+      if(!r.ok){
+        var detail=d&&d.detail;
+        var payload=null;
+        var full=detail&&typeof detail==="object"?detail:null;
+        var text="";
+        if(detail&&typeof detail==="object"){
+          payload=full.error||full;
+          text=payload.message||payload.title||JSON.stringify(detail);
+        }else{
+          text=detail||("HTTP "+r.status);
+        }
+        if(r.status===401||r.status===403){
+          text="鉴权失败（"+r.status+"）：令牌不对或已失效"+(text?" · "+text:"");
+        }
+        var err=new Error(text);
+        err.status=r.status;err.payload=payload;err.detail=full;
+        throw err;
+      }
+      return d;
+    });
   }).catch(function(e){
     done();
     if(e && (e.name==="AbortError"||/abort/i.test(e.message||"")))throw new Error("请求超时（10 秒无响应）："+path);
@@ -333,8 +352,10 @@ function loadMeta(){
     $("envTag").textContent="环境 "+(d.env||"未知");
     $("version").textContent=d.version||"未知";
     $("uptime").textContent=fmtUptime(d.uptime_s);
-    $("llm").textContent=d.llm_configured?"已配置":"未配置";
+    $("llm").textContent=d.llm_model||(d.llm_configured?"已配置":"未配置");
+    $("llm").title=(d.llm_profile?("档位 "+d.llm_profile+" · "):"")+(d.llm_provider||"")+" / "+(d.llm_model||"");
   }).catch(function(){$("envTag").textContent="环境 取不到";$("version").textContent="取不到";});
+  loadLlmStatus();
   api("/api/overview").then(function(d){
     state.overview=d;state.ovErr=null;setTimeout(loadResourceHistory,0);
     var t=d.targets||{},total=t.total,down=t.down;
@@ -347,6 +368,147 @@ function loadMeta(){
     renderOverview();
   });
 }
+
+/* ---------- 模型与成本 ---------- */
+var llmState={status:null,profiles:[],lastProbe:null};
+function usd(v){return "$"+Number(v||0).toFixed(4);}
+function loadLlmStatus(){
+  api("/api/system/llm").then(function(d){
+    llmState.status=d;
+    var model=d.model||"";
+    $("llm").textContent=model||"未配置";
+    $("llm").title=(d.profile_id||"")+" · "+(d.provider||"")+" / "+(model||"");
+    if($("ctlModel"))$("ctlModel").textContent="模型："+(model||"-");
+    var u=d.usage||{};
+    if($("ctlUsage")){
+      $("ctlUsage").textContent="今日："+(u.total_tokens||0).toLocaleString()+" tokens / "+usd(u.cost_usd);
+      $("ctlUsage").title="按本地价格表估算；点击查看 7 日成本";
+      $("ctlUsage").style.cursor="pointer";
+    }
+    var b=d.budget||{};
+    if($("ctlBudget"))$("ctlBudget").textContent="预算：单次 $"+Number(b.per_run_usd||0).toFixed(2)+" / 日 $"+Number(b.per_day_usd||0).toFixed(2);
+    if(d.last_error&&$("ctlWarn")){
+      $("ctlWarn").textContent="模型："+(d.last_error.message||d.last_error.title||"");
+    }
+    renderLlmSettings();
+  }).catch(function(e){
+    if($("ctlModel"))$("ctlModel").textContent="模型：取不到";
+    if($("ctlWarn"))$("ctlWarn").textContent="模型状态不可用："+e.message;
+  });
+}
+
+function renderProbe(result){
+  llmState.lastProbe=result;
+  var box=$("llmProbe");if(!box)return;
+  if(!result){box.innerHTML="";return;}
+  var checks=result.checks||[];
+  var rows=checks.map(function(c){
+    var ok=c.skipped?"跳过":(c.ok?"通过":"失败");
+    var color=c.skipped?"#94a3b8":(c.ok?"#059669":"#dc2626");
+    return '<div style="display:flex;gap:8px;align-items:flex-start;padding:4px 0"><b style="min-width:52px;color:'+color+'">'+esc(ok)+'</b><span><b>'+esc(c.name||"")+'</b> · '+esc(c.detail||"")+(c.tokens?(' · '+c.tokens+' tokens'):"")+'</span></div>';
+  }).join("");
+  var err=result.error||{};
+  box.innerHTML='<div style="margin-top:8px;padding:10px;border:1px solid '+(result.ok?"#a7f3d0":"#fecaca")+';border-radius:8px;background:'+(result.ok?"#ecfdf5":"#fef2f2")+'">'+
+    '<b style="color:'+(result.ok?"#047857":"#b91c1c")+'">'+(result.ok?"探测通过":"探测未通过")+'</b>'+
+    (err.message?('<div class="note">'+esc(err.message)+"</div>"):"")+
+    '<div class="note">'+rows+'</div>'+
+    '<div class="note">探测成本：'+usd(result.cost_usd)+' · '+(result.prompt_tokens||0)+"/"+(result.completion_tokens||0)+' tokens</div>'+
+    '</div>';
+}
+
+function switchLlmProfile(profileId){
+  toast("正在测试并切换 "+profileId+"…");
+  api("/api/system/llm/switch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({profile_id:profileId,probe:true,require_tools:true})})
+    .then(function(d){
+      llmState.status=d.status||llmState.status;
+      toast("已切换到 "+(d.status&&d.status.model?d.status.model:profileId));
+      renderProbe(d.probe||null);
+      loadLlmStatus();
+      loadLlmSettings();
+    })
+    .catch(function(e){
+      var probe=e.detail&&e.detail.probe?e.detail.probe:null;
+      renderProbe(probe);
+      var msg=e.detail&&e.detail.error?e.detail.error:e.payload;
+      toast((msg&&(msg.message||msg.title))||e.message||"切换失败");
+      loadLlmStatus();
+    });
+}
+
+function loadLlmSettings(){
+  var box=$("settingsLlm");if(!box)return;
+  api("/api/system/llm/profiles").then(function(d){
+    llmState.profiles=d.profiles||[];
+    renderLlmSettings();
+  }).catch(function(e){
+    box.innerHTML='<div class="note">读取模型档位失败：'+esc(e.message)+'</div>';
+  });
+}
+
+function renderLlmSettings(){
+  var box=$("settingsLlm");if(!box)return;
+  var d=llmState.status||{};
+  var profiles=llmState.profiles||[];
+  var current=profiles.filter(function(p){return p.current;})[0];
+  var html='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">'+
+    '<b>当前：'+esc(d.model||(current&&current.model)||"-")+'</b>'+
+    '<span class="note">'+esc(d.provider||"")+' · '+esc(d.profile_id||"")+'</span>'+
+    '<span class="note">Key：'+(d.key_configured?"已配置":"未配置")+'</span>'+
+    '</div>';
+  if(profiles.length){
+    html+='<div style="display:grid;gap:8px">';
+    profiles.forEach(function(p){
+      var badge=p.current?'<span style="color:#047857;font-weight:600">当前</span>':"";
+      var keyOk=p.key_configured?'<span style="color:#047857">Key 已配置</span>':'<span style="color:#b45309">Key 未配置</span>';
+      html+='<div style="display:flex;gap:10px;justify-content:space-between;align-items:center;border:1px solid var(--line,#e5e7eb);border-radius:8px;padding:10px">'+
+        '<div><b>'+esc(p.label||p.id)+'</b> '+badge+'<div class="note">'+esc(p.provider)+' / '+esc(p.model)+' · $'+Number(p.input_per_1m||0).toFixed(2)+' / $'+Number(p.output_per_1m||0).toFixed(2)+' per 1M · '+keyOk+'</div>'+
+        (p.note?'<div class="note">'+esc(p.note)+'</div>':"")+'</div>'+
+        '<button class="btn" data-llm-profile="'+esc(p.id)+'" '+(p.key_configured?'':'disabled title="请先在服务端配置该 provider 的 Key"')+'>测试并切换</button>'+
+        '</div>';
+    });
+    html+='</div>';
+  }else{
+    html+='<div class="note">正在读取档位…</div>';
+  }
+  html+='<div id="llmProbe"></div>';
+  html+='<div class="note" style="margin-top:12px;padding:10px;background:#f8fafc;border-left:3px solid #94a3b8">'+
+    '<b>换 Key / 换厂商（顺序 / 内容 / 时间）</b><br>'+
+    '<b>1.</b> 服务端写入 Key —— 约 1 分钟：<code>ssh -t root@47.99.2.222 "bash /root/aiops/scripts/set_llm_key.sh"</code>（只换 Key）；换厂商加 <code>--provider qwen|deepseek|moonshot|openai</code><br>'+
+    '<b>2.</b> 回到本页刷新 —— 约 5 秒<br>'+
+    '<b>3.</b> 选目标档位 →「测试并切换」—— 探测 basic/JSON/工具，约 10–30 秒<br>'+
+    '<b>4.</b> 切换成功后跑一条短诊断验证 —— 约 30–90 秒<br>'+
+    'Key 不要输入到网页；页面只显示“Key 已配置/未配置”。'+
+    '</div>';
+  box.innerHTML=html;
+  if(llmState.lastProbe)renderProbe(llmState.lastProbe);
+  box.querySelectorAll("[data-llm-profile]").forEach(function(btn){
+    btn.onclick=function(){switchLlmProfile(btn.getAttribute("data-llm-profile"));};
+  });
+}
+
+function openCostDrawer(){
+  api("/api/cost/summary?range=7d").then(function(d){
+    var s=d.summary||{},b=d.budget||{};
+    function table(obj,label){
+      var keys=Object.keys(obj||{});
+      if(!keys.length)return '<div class="note">暂无 '+label+' 数据</div>';
+      return '<table style="width:100%;font-size:12px"><thead><tr><th align="left">'+label+'</th><th align="right">估算费用</th></tr></thead><tbody>'+
+        keys.map(function(k){return '<tr><td>'+esc(k)+'</td><td align="right">'+usd(obj[k])+'</td></tr>';}).join("")+'</tbody></table>';
+    }
+    openDrawer("成本（近 7 天估算）",
+      '<div class="note">来源：本地价格表估算，不是厂商账单。厂商余额未接入。</div>'+
+      '<div style="display:flex;gap:16px;flex-wrap:wrap;margin:10px 0"><div><div class="note">调用</div><b>'+(s.calls||0)+'</b></div>'+
+      '<div><div class="note">Token</div><b>'+(s.total_tokens||0).toLocaleString()+'</b></div>'+
+      '<div><div class="note">估算费用</div><b>'+usd(s.cost_usd)+'</b></div>'+
+      '<div><div class="note">今日预算</div><b>'+usd(b.today_cost_usd)+' / '+usd(b.per_day_usd)+'</b></div></div>'+
+      '<h3 style="font-size:13px;margin:12px 0 4px">按模型</h3>'+table(s.by_model,"模型")+
+      '<h3 style="font-size:13px;margin:12px 0 4px">按岗位</h3>'+table(s.by_role,"岗位"));
+  }).catch(function(e){toast("成本读取失败："+e.message);});
+}
+window.loadLlmStatus=loadLlmStatus;
+window.loadLlmSettings=loadLlmSettings;
+window.openCostDrawer=openCostDrawer;
+if($("ctlUsage"))$("ctlUsage").onclick=openCostDrawer;
 $("token").value=TOKEN;
 $("tokenSave").onclick=function(){
   try{sessionStorage.setItem(TOKEN_KEY,$("token").value.trim());}catch(e){}
@@ -649,7 +811,13 @@ function renderLiveJob(job){
       var steps=(run&&run.steps)||list.filter(function(e){return e.type==="agent_step";}).map(function(e){return e.step||{};});
       steps.forEach(function(step){content+='<div class="step"><b>'+esc(step.action||"最终结论")+'</b><div class="code">'+esc(JSON.stringify(step.action_input||{}))+'</div><div class="sm">'+esc(step.observation_summary||step.thought||"")+'</div></div>';});
       if(output&&Object.keys(output).length)content+='<details><summary>岗位输出</summary><div class="code">'+esc(JSON.stringify(output,null,2))+'</div></details>';
-      if((end&&end.error)||(run&&run.error))content+='<div class="alert-box"><div>'+esc((end&&end.error)||(run&&run.error))+'</div></div>';
+      var errInfo=(run&&run.error_info)||(end&&end.error_info)||null;
+      var errText=(run&&run.error)||(end&&end.error)||"";
+      if(errInfo&&errInfo.message){
+        content+='<div class="alert-box"><div><b>'+esc(errInfo.title||"模型调用失败")+'</b><div class="desc">'+esc(errInfo.message)+(errInfo.action?(' · '+esc(errInfo.action)):"")+'</div></div></div>';
+      }else if(errText){
+        content+='<div class="alert-box"><div>'+esc(errText)+'</div></div>';
+      }
       body.innerHTML=content;
     }
     html+='<div class="block"><h4>'+esc(roleName(role))+' · '+status+'</h4>';
@@ -1135,6 +1303,10 @@ function renderSingleResult(d){
     '<div class="k">耗时</div><div class="mono">'+esc(((d.elapsed_ms||0)/1000).toFixed(2))+' 秒</div>'+
     '<div class="k">用量</div><div class="mono">'+esc(d.total_tokens||0)+' tokens · '+yuan(d.total_cost_usd)+'</div>'+
     '</div>';
+  if(d.error&&(d.error.message||d.error.title)){
+    html+='<div class="alert-box"><div><b>'+esc(d.error.title||"模型调用失败")+'</b>'+
+      '<div class="desc">'+esc(d.error.message||"")+(d.error.action?(' · '+esc(d.error.action)):"")+'</div></div></div>';
+  }
   if(dg.root_cause||dg.suggested_action){
     html+='<div class="block"><h4>结论</h4><div class="txt">'+esc(rootCauseText(dg))+'</div>'+
       '<div class="kv"><div class="k">置信度</div><div class="mono">'+esc(dg.confidence==null?"-":dg.confidence)+'</div>'+
@@ -1469,20 +1641,25 @@ document.addEventListener("DOMContentLoaded",function(){
   left.appendChild(filters);left.appendChild(region);wrap.appendChild(left);wrap.appendChild(right);
   ["alertSearch","alertSince","alertStatus"].forEach(function(id){get(id).oninput=function(){alertPage=1;renderAlerts();};});
   var panel=document.createElement("section"); panel.id="view-settings";panel.className="view";panel.hidden=true;
-  panel.innerHTML='<div class="card"><div class="card-body"><h2>系统设置</h2><p>访问令牌仅保存在当前浏览器会话中。模型密钥由服务器管理。</p><div id="settingsCredentials"></div><p>指标由服务器查询 Prometheus，浏览器使用同源接口。</p></div></div>';
+  panel.innerHTML='<div class="card"><div class="card-body"><h2>系统设置</h2><p>访问令牌仅保存在当前浏览器会话中。模型密钥由服务器管理。</p><div id="settingsCredentials"></div><p>指标由服务器查询 Prometheus，浏览器使用同源接口。</p></div></div>'+
+    '<div class="card" style="margin-top:12px"><div class="card-body"><h2>模型与成本</h2><div id="settingsLlm"><div class="note">正在读取…</div></div></div></div>';
   document.getElementById("view-desk").parentNode.appendChild(panel);
   var slot=document.getElementById("settingsCredentials");
   slot.appendChild(get("token"));slot.appendChild(get("tokenSave"));
   var nav=document.createElement("li");nav.innerHTML='<a href="#/settings">系统设置</a>';
   nav.firstChild.onclick=function(e){e.preventDefault();location.hash="#/settings";setView("settings");};
   document.querySelector(".menu").appendChild(nav);
+  var usageEl=get("ctlUsage");
+  if(usageEl&&window.openCostDrawer)usageEl.onclick=window.openCostDrawer;
+  if(window.loadLlmStatus)window.loadLlmStatus();
+  if(window.loadLlmSettings)window.loadLlmSettings();
   if(location.hash==="#/settings"&&typeof setView==="function"){get("token").style.display="block";get("tokenSave").style.display="inline-flex";setView("settings");}
 });
 window.addEventListener("hashchange",function(){if(typeof setView==="function"){var active=(location.hash||"").replace("#/","")||"desk";setView(active,false);getComputedStyle(document.body);document.getElementById("token").style.display=active==="settings"?"block":"none";document.getElementById("tokenSave").style.display=active==="settings"?"inline-flex":"none";}});
 </script>
 <div id="ctlBar" style="position:sticky;top:0;z-index:30;display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:8px 16px;background:#0f172a;color:#e5e7eb;font-size:12px">
   <b>控制状态</b><span id="ctlAuto">诊断：-</span><span id="ctlExec">执行链：-</span><span id="ctlRemed">自动修复：-</span>
-  <span id="ctlWorker">worker：-</span><span id="ctlBudget">预算：-</span><span id="ctlWarn" style="color:#fbbf24"></span>
+  <span id="ctlWorker">worker：-</span><span id="ctlModel">模型：-</span><span id="ctlUsage">今日：-</span><span id="ctlBudget">预算：-</span><span id="ctlWarn" style="color:#fbbf24"></span>
 </div>
 <script>
 (async function(){

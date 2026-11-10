@@ -79,6 +79,8 @@ class RunResult:
     elapsed_ms: float
     model: str = ""
     notes: list[str] = field(default_factory=list)
+    # 结构化的 LLM 错误：{code,title,message,action,...}；成功时为 None
+    error: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -92,4 +94,5 @@ class RunResult:
             "total_tokens": self.total_tokens,
             "elapsed_ms": round(self.elapsed_ms, 2),
             "notes": self.notes,
+            "error": self.error or {},
         }

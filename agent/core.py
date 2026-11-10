@@ -26,6 +26,7 @@ from llm.base import (
     Message,
 )
 from llm.cost import CostLedger
+from llm.errors import classify_llm_error
 from tools.registry import ToolRegistry
 
 StepCallback = Callable[[Step], Awaitable[None] | None]
@@ -150,6 +151,7 @@ class ReactAgent:
 
         status: StopReason = "max_steps"
         diagnosis = Diagnosis()
+        error_payload: dict | None = None
 
         for index in range(1, limit + 1):
             try:
@@ -160,10 +162,12 @@ class ReactAgent:
                 )
             except LLMBudgetExceeded as exc:
                 notes.append(f"预算闸门触发：{exc}")
+                error_payload = classify_llm_error(exc)
                 status = "budget"
                 break
             except LLMError as exc:
                 notes.append(f"LLM 调用失败：{type(exc).__name__}: {exc}")
+                error_payload = classify_llm_error(exc)
                 status = "error"
                 break
 
@@ -281,6 +285,8 @@ class ReactAgent:
                     notes.append("判定为原地打转，已触发兜底总结")
             except Exception as exc:  # 兜底失败不能把整个运行搞崩
                 notes.append(f"兜底总结失败：{type(exc).__name__}: {exc}")
+                if error_payload is None:
+                    error_payload = classify_llm_error(exc)
 
         if status == "max_steps" and not notes:
             notes.append(f"达到步数上限 {limit}，未给出最终结论")
@@ -296,6 +302,7 @@ class ReactAgent:
             elapsed_ms=(time.perf_counter() - started) * 1000,
             model=model_name,
             notes=notes,
+            error=error_payload,
         )
 
     async def _emit(self, step: Step, callback: StepCallback | None = None) -> None:

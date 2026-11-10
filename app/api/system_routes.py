@@ -5,13 +5,30 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
 
 from app.auth import require_access
 from app.config import get_settings
+from app.llm_runtime import get_runtime
 from app.switches import effective_switches
+from llm.base import LLMNotConfigured
+from llm.errors import classify_llm_error
 
 router = APIRouter(prefix="/api/system", tags=["system"], dependencies=[Depends(require_access)])
+
+
+class ProfileRequest(BaseModel):
+    profile_id: str = Field(min_length=1, max_length=64)
+
+
+class ProbeRequest(ProfileRequest):
+    require_tools: bool = True
+
+
+class SwitchRequest(ProfileRequest):
+    probe: bool = True
+    require_tools: bool = True
 
 
 @router.get("/switches")
@@ -26,3 +43,70 @@ def switches(request: Request) -> dict[str, Any]:
         "event_db": s.event_db_path,
         "assets": s.assets_path,
     }
+
+
+@router.get("/llm")
+def llm_status() -> dict[str, Any]:
+    """当前模型、预算、今日 token/费用；不返回任何 Key。"""
+    return get_runtime().status()
+
+
+@router.get("/llm/profiles")
+def llm_profiles() -> dict[str, Any]:
+    return {
+        "current": get_runtime().current_profile().id,
+        "profiles": get_runtime().public_profiles(),
+    }
+
+
+@router.post("/llm/probe")
+async def llm_probe(req: ProbeRequest) -> dict[str, Any]:
+    runtime = get_runtime()
+    try:
+        return await runtime.probe(req.profile_id, require_tools=req.require_tools)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/llm/switch")
+async def llm_switch(req: SwitchRequest) -> dict[str, Any]:
+    runtime = get_runtime()
+    probe_result: dict[str, Any] | None = None
+
+    # 有任务在跑时不切换，避免同一张工单混用两个模型。
+    try:
+        from app.api.team_routes import has_active_job
+
+        if has_active_job():
+            raise HTTPException(status_code=409, detail="已有三岗任务运行中，完成后才能切换模型")
+    except ImportError:
+        pass
+
+    if req.probe:
+        probe_result = await runtime.probe(req.profile_id, require_tools=req.require_tools)
+        if not probe_result.get("ok"):
+            error = probe_result.get("error") or {
+                "code": "probe_failed",
+                "title": "切换前探测未通过",
+                "message": "新模型没有通过 JSON/工具调用探测，未切换",
+                "action": "请检查 Key、额度或模型能力",
+            }
+            raise HTTPException(
+                status_code=409,
+                detail={"error": error, "probe": probe_result},
+            )
+
+    try:
+        status = runtime.switch(req.profile_id)
+    except LLMNotConfigured as exc:
+        raise HTTPException(status_code=400, detail=classify_llm_error(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    # 清掉旧 Agent/Orchestrator，下一次请求用新 client。
+    from app.api.routes import reset_agent
+    from app.api.team_routes import reset_orchestrator
+
+    reset_agent()
+    reset_orchestrator()
+    return {"status": status, "probe": probe_result}

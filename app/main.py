@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.action_routes import router as action_router
 from app.api.asset_routes import router as asset_router
+from app.api.cost_routes import router as cost_router
 from app.api.event_routes import router as event_router
 from app.api.system_routes import router as system_router
 from app.api.notify_routes import router as notify_router
@@ -21,6 +22,7 @@ from app.api.recovery_routes import router as recovery_router
 from app.api.routes import router
 from app.api.team_routes import router as team_router
 from app.config import get_settings
+from app.llm_runtime import get_runtime
 from app.logging import get_logger, setup_logging
 
 logger = get_logger(__name__)
@@ -37,7 +39,7 @@ async def lifespan(app: FastAPI):
         extra={"span": f"{settings.app_name} v{settings.app_version} env={settings.env}"},
     )
     worker = None
-    if settings.aiops_autodiagnose == "on" and settings.llm_api_key:
+    if settings.aiops_autodiagnose == "on" and get_runtime().key_configured():
         try:
             from app.api.team_routes import get_orchestrator
             from app.events import EventStore
@@ -76,6 +78,7 @@ def create_app() -> FastAPI:
     app.include_router(alert_router)
     app.include_router(recovery_router)
     app.include_router(asset_router)
+    app.include_router(cost_router)
     app.include_router(event_router)
     app.include_router(system_router)
     app.include_router(notify_router)

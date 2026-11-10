@@ -75,28 +75,106 @@ class LLMError(Exception):
     """LLM 调用失败的基类。"""
 
 
-class LLMNotConfigured(LLMError):
+class LLMProviderError(LLMError):
+    """模型服务/鉴权/配额类错误，带可被前端消费的结构化字段。"""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        provider_code: str = "",
+        code: str = "provider_error",
+        user_message: str = "",
+        retryable: bool = False,
+        detail: str = "",
+    ) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.provider_code = provider_code
+        self.code = code
+        self.user_message = user_message or message
+        self.retryable = retryable
+        self.detail = detail or message
+
+
+class LLMNotConfigured(LLMProviderError):
     """没有配置 API Key，或配置不完整。"""
 
+    def __init__(self, message: str) -> None:
+        super().__init__(
+            message,
+            code="not_configured",
+            user_message="未配置模型密钥，请在服务端配置后再试",
+        )
 
-class LLMTimeout(LLMError):
+
+class LLMTimeout(LLMProviderError):
     """超时（可重试）。"""
 
+    def __init__(self, message: str, *, code: str = "upstream_timeout") -> None:
+        super().__init__(
+            message,
+            code=code,
+            user_message="模型服务超时或不可达，请稍后重试",
+            retryable=True,
+        )
 
-class LLMRateLimited(LLMError):
+
+class LLMRateLimited(LLMProviderError):
     """429 / 限流（可重试，需退避）。"""
 
-    def __init__(self, message: str, retry_after_s: float | None = None) -> None:
-        super().__init__(message)
+    def __init__(
+        self,
+        message: str,
+        retry_after_s: float | None = None,
+        *,
+        status_code: int = 429,
+        provider_code: str = "",
+    ) -> None:
+        super().__init__(
+            message,
+            status_code=status_code,
+            provider_code=provider_code,
+            code="rate_limited",
+            user_message="模型服务限流，请稍后重试",
+            retryable=True,
+        )
         self.retry_after_s = retry_after_s
 
 
-class LLMBudgetExceeded(LLMError):
+class LLMBudgetExceeded(LLMProviderError):
     """超出预算闸门。这是主动中断，不是故障 —— 审计里要单独标记。"""
 
+    def __init__(self, message: str) -> None:
+        super().__init__(
+            message,
+            code="platform_budget_exceeded",
+            user_message="平台预算已用尽，请调整预算或切换低价模型",
+            retryable=False,
+        )
 
-class LLMBadRequest(LLMError):
+
+class LLMBadRequest(LLMProviderError):
     """4xx 参数错误（不可重试）。"""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        provider_code: str = "",
+        code: str = "bad_request",
+        user_message: str = "",
+    ) -> None:
+        super().__init__(
+            message,
+            status_code=status_code,
+            provider_code=provider_code,
+            code=code,
+            user_message=user_message or "模型请求被拒绝，请检查参数或模型能力",
+            retryable=False,
+        )
 
 
 class LLMClient(Protocol):

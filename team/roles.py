@@ -215,6 +215,7 @@ class RoleResult:
     steps: list[dict] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     error: str = ""
+    error_info: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return {
@@ -236,6 +237,7 @@ class RoleResult:
             "steps": list(self.steps),
             "notes": list(self.notes),
             "error": self.error,
+            "error_info": dict(self.error_info),
         }
 
 

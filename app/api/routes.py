@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from agent import ReactAgent
 from app.auth import require_access
 from app.config import get_settings
+from app.llm_runtime import get_runtime
 from app.logging import get_logger
 from app.overview import build_overview
 from llm.registry import build_client
@@ -32,6 +33,9 @@ class HealthResponse(BaseModel):
     env: str
     uptime_s: float
     llm_configured: bool
+    llm_profile: str = ""
+    llm_provider: str = ""
+    llm_model: str = ""
 
 
 class DiagnoseRequest(BaseModel):
@@ -42,38 +46,51 @@ class DiagnoseRequest(BaseModel):
 
 def _get_agent() -> ReactAgent:
     global _agent
-    settings = get_settings()
-    if not settings.llm_api_key:
+    runtime = get_runtime()
+    if not runtime.key_configured():
         raise HTTPException(
             status_code=503,
-            detail="未配置 LLM_API_KEY：请复制 .env.example 为 .env 并填入模型 key",
+            detail="未配置当前模型档位的 Key（LLM_API_KEY / QWEN_API_KEY / DEEPSEEK_API_KEY）：请在服务端设置后再试",
         )
     if _agent is None:
-        _agent = ReactAgent(build_client(settings), build_default_registry())
+        _agent = ReactAgent(runtime.build_client(), build_default_registry())
     return _agent
+
+
+def reset_agent() -> None:
+    """模型切换后清掉旧 client，下一次 /diagnose 用新 profile。"""
+    global _agent
+    _agent = None
 
 
 @router.get("/health", response_model=HealthResponse, tags=["ops"])
 async def health() -> HealthResponse:
     settings = get_settings()
+    runtime = get_runtime()
     return HealthResponse(
         status="ok",
         app=settings.app_name,
         version=settings.app_version,
         env=settings.env,
         uptime_s=round(time.time() - _STARTED_AT, 3),
-        llm_configured=bool(settings.llm_api_key),
+        llm_configured=runtime.key_configured(),
+        llm_profile=runtime.current_profile().id,
+        llm_provider=runtime.current_profile().provider,
+        llm_model=runtime.current_profile().model,
     )
 
 
 @router.get("/version", tags=["ops"])
 async def version() -> dict[str, Any]:
     settings = get_settings()
+    runtime = get_runtime()
+    profile = runtime.current_profile()
     return {
         "app": settings.app_name,
         "version": settings.app_version,
-        "provider": settings.llm_provider,
-        "model": settings.llm_model,
+        "provider": profile.provider,
+        "model": profile.model,
+        "profile_id": profile.id,
     }
 
 

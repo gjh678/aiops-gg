@@ -16,6 +16,7 @@ import re
 from typing import Callable, Mapping
 
 from agent.core import ReactAgent
+from llm.errors import classify_llm_error
 from tools.registry import ToolRegistry
 
 from .orchestrator import RoleRequest
@@ -224,6 +225,7 @@ class ReactRoleRunner:
                 phase=request.phase,
                 input=_task_input(request),
                 error=f"{type(exc).__name__}: {exc}"[:1000],
+                error_info=classify_llm_error(exc),
             )
 
         if result.status != "answered":
@@ -270,4 +272,5 @@ class ReactRoleRunner:
             steps=_visible_steps(result),
             notes=list(result.notes),
             error=error,
+            error_info=dict(result.error or {}),
         )

@@ -82,6 +82,8 @@ class Settings(BaseSettings):
     aiops_auto_remediate: str = "off"           # 本课题固定 off
     aiops_allow_execute: str = "0"              # 执行器底层开关
     event_db_path: str = "ops/state/events.db"
+    # 逐调用成本账本（JSONL，服务重启不丢）
+    cost_log_path: str = "ops/state/llm_calls.jsonl"
     autodiagnose_min_severity: str = "critical"
     autodiagnose_min_age_s: int = 60
     # 常驻故障演示靶子（demo-unreachable）不自动开案，避免持续烧预算；

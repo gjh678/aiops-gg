@@ -19,6 +19,7 @@ from llm.base import (
     Completion,
     LLMBadRequest,
     LLMNotConfigured,
+    LLMProviderError,
     LLMRateLimited,
     LLMTimeout,
     Message,
@@ -152,23 +153,31 @@ class OpenAICompatibleClient:
             try:
                 resp = await client.post(path, json=payload)
             except httpx.TimeoutException as exc:
-                last_error = LLMTimeout(f"请求超时（{self._timeout_s}s）: {exc}")
+                last_error = LLMTimeout(
+                    f"请求超时（{self._timeout_s}s）: {exc}",
+                    code="upstream_timeout",
+                )
             except httpx.TransportError as exc:
-                last_error = LLMTimeout(f"传输错误: {exc}")
+                last_error = LLMTimeout(f"传输错误: {exc}", code="upstream_timeout")
             else:
                 if resp.status_code == 429:
                     retry_after = resp.headers.get("retry-after")
+                    err_code, err_message = self._error_fields(resp)
                     last_error = LLMRateLimited(
-                        "触发限流（429）",
+                        f"触发限流（429）: {err_message}" if err_message else "触发限流（429）",
                         retry_after_s=float(retry_after) if retry_after else None,
+                        provider_code=err_code,
                     )
                 elif resp.status_code >= 500:
-                    last_error = LLMTimeout(f"服务端错误 {resp.status_code}")
+                    err_code, err_message = self._error_fields(resp)
+                    last_error = LLMTimeout(
+                        f"服务端错误 {resp.status_code}: {err_message}",
+                        code="upstream_error",
+                    )
+                    last_error.provider_code = err_code
                 elif resp.status_code >= 400:
                     # 4xx（除 429）重试没有意义，直接抛
-                    raise LLMBadRequest(
-                        f"请求被拒绝 {resp.status_code}: {resp.text[:300]}"
-                    )
+                    raise self._response_error(resp)
                 else:
                     return resp, attempt
 
@@ -178,6 +187,77 @@ class OpenAICompatibleClient:
 
         assert last_error is not None
         raise last_error
+
+    @staticmethod
+    def _error_fields(resp: httpx.Response) -> tuple[str, str]:
+        """从 OpenAI 兼容错误体里取 code/message；取不到就退化为文本。"""
+        try:
+            data = resp.json()
+        except Exception:  # noqa: BLE001 - provider 可能返回纯文本/HTML
+            return "", resp.text[:300]
+        if not isinstance(data, dict):
+            return "", str(data)[:300]
+        err = data.get("error")
+        if isinstance(err, dict):
+            code = str(err.get("code") or err.get("type") or "")
+            message = str(err.get("message") or "")
+            return code, message[:300]
+        return "", str(data.get("message") or data)[:300]
+
+    @classmethod
+    def _response_error(cls, resp: httpx.Response) -> LLMProviderError:
+        provider_code, message = cls._error_fields(resp)
+        raw = f"{provider_code} {message}".lower()
+        status = resp.status_code
+
+        if (
+            status == 402
+            or "insufficient_quota" in raw
+            or "quota_exceeded" in raw
+            or "billing" in raw
+            or "余额" in raw
+            or "额度" in raw
+        ):
+            return LLMProviderError(
+                f"额度不足 {status}: {message}",
+                status_code=status,
+                provider_code=provider_code,
+                code="quota_exhausted",
+                user_message="该 API Key 额度不足，请充值或切换模型",
+                detail=message,
+            )
+        if status == 401 or "invalid_api_key" in raw or "unauthorized" in raw:
+            return LLMProviderError(
+                f"鉴权失败 {status}: {message}",
+                status_code=status,
+                provider_code=provider_code,
+                code="auth_failed",
+                user_message="API Key 无效或已失效，请在服务端更新",
+                detail=message,
+            )
+        if status == 403 or "permission" in raw or "forbidden" in raw:
+            return LLMProviderError(
+                f"无权限 {status}: {message}",
+                status_code=status,
+                provider_code=provider_code,
+                code="permission_denied",
+                user_message="该 Key 无权访问此模型",
+                detail=message,
+            )
+        if "context_length" in raw or "maximum context" in raw or "too many tokens" in raw:
+            return LLMBadRequest(
+                f"上下文超限 {status}: {message}",
+                status_code=status,
+                provider_code=provider_code,
+                code="context_length_exceeded",
+                user_message="上下文超出模型限制，请缩短输入或换长上下文模型",
+            )
+        return LLMBadRequest(
+            f"请求被拒绝 {status}: {message}",
+            status_code=status,
+            provider_code=provider_code,
+            code="bad_request",
+        )
 
     @staticmethod
     def _backoff(attempt: int, error: Exception | None) -> float:
