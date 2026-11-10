@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" data-page-node-id="JJsyCjoq6srQtfbO9uzcwv">
 <title>AIOps 控制台</title>
 <meta name="description" content="状态总览、告警接入、多岗与单岗诊断、人工审批执行、轨迹回放，全部在单页内完成。" data-page-node-id="cDVa3qbyok5gpjaSq8N7T4">
-  <link rel="stylesheet" href="/static/wb-theme.css?v=48">
+  <link rel="stylesheet" href="/static/wb-theme.css?v=49">
 <style>/* 页面特有覆盖：其余样式见 wb-theme.css */</style>
 <script>
 /* 主题初始化必须早于渲染，否则会先闪一下默认色再变 */
@@ -227,6 +227,7 @@
     <section class="view" id="view-chat" hidden>
       <section class="card chat-card">
         <div class="chat-shell">
+          <button class="chat-panels-toggle" type="button" id="chatPanelsToggle" title="收起两侧栏" aria-label="收起两侧栏">‹</button>
           <aside class="chat-side" id="chatSide">
             <div class="chat-side-head">
               <div>
@@ -236,7 +237,6 @@
               <div class="chat-side-actions">
                 <button class="btn btn--sm btn--primary" type="button" id="chatNew" title="新建会话">＋ 新建</button>
                 <button class="btn btn--sm" type="button" id="chatClear" title="清空全部会话">清空</button>
-                <button class="btn btn--sm" type="button" id="chatSideCollapse" title="收起会话栏">‹</button>
               </div>
             </div>
             <div id="chatConversations" class="chat-conversations"><div class="note">正在加载会话…</div></div>
@@ -250,8 +250,6 @@
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                 <span class="tag tag--success" id="chatModel">模型读取中</span>
-                <button class="btn btn--sm" type="button" id="chatSideToggle" title="展开或收起会话栏">会话</button>
-                <button class="btn btn--sm" type="button" id="chatSourcesToggle" title="展开或收起引用栏">引用</button>
                 <button class="btn btn--sm" type="button" id="chatNewTop">新建</button>
                 <button class="btn btn--sm" type="button" id="chatClearTop">清空</button>
               </div>
@@ -279,7 +277,6 @@
             <div class="chat-sources-head">
               <h3>引用来源</h3>
               <span class="note">仅显示最近一条回答</span>
-              <button class="btn btn--sm" type="button" id="chatSourcesCollapse" title="收起引用栏">›</button>
             </div>
             <div id="chatCitations" class="chat-citations">
               <div class="note">提问后，这里会显示命中的文档片段。</div>
@@ -982,27 +979,26 @@ function initChatPanels(){
   var shell=document.querySelector(".chat-shell");
   if(!shell||shell.dataset.panelsReady)return;
   shell.dataset.panelsReady="1";
+  var btn=$("chatPanelsToggle");
   try{
-    if(localStorage.getItem("aiops_chat_left_collapsed")==="1")shell.classList.add("is-left-collapsed");
-    if(localStorage.getItem("aiops_chat_right_collapsed")==="1")shell.classList.add("is-right-collapsed");
+    if(localStorage.getItem("aiops_chat_panels_collapsed")==="1")shell.classList.add("is-panels-collapsed");
   }catch(e){}
-  function collapsed(side){return shell.classList.contains("is-"+side+"-collapsed");}
-  function toggle(side){
-    var next=!collapsed(side);
-    shell.classList.toggle("is-"+side+"-collapsed",next);
-    try{localStorage.setItem("aiops_chat_"+side+"_collapsed",next?"1":"0");}catch(e){}
-    updateButtons();
+  function collapsed(){return shell.classList.contains("is-panels-collapsed");}
+  function update(){
+    if(!btn)return;
+    btn.textContent=collapsed()?"›":"‹";
+    btn.title=collapsed()?"展开两侧栏":"收起两侧栏";
+    btn.setAttribute("aria-label",btn.title);
+    btn.setAttribute("aria-expanded",collapsed()?"false":"true");
   }
-  function updateButtons(){
-    var lt=$("chatSideToggle"),rt=$("chatSourcesToggle");
-    if(lt){lt.textContent=collapsed("left")?"展开会话":"收起会话";lt.title=collapsed("left")?"展开会话栏":"收起会话栏";}
-    if(rt){rt.textContent=collapsed("right")?"展开引用":"收起引用";rt.title=collapsed("right")?"展开引用栏":"收起引用栏";}
+  function toggle(){
+    var next=!collapsed();
+    shell.classList.toggle("is-panels-collapsed",next);
+    try{localStorage.setItem("aiops_chat_panels_collapsed",next?"1":"0");}catch(e){}
+    update();
   }
-  if($("chatSideCollapse"))$("chatSideCollapse").onclick=function(){toggle("left");};
-  if($("chatSourcesCollapse"))$("chatSourcesCollapse").onclick=function(){toggle("right");};
-  if($("chatSideToggle"))$("chatSideToggle").onclick=function(){toggle("left");};
-  if($("chatSourcesToggle"))$("chatSourcesToggle").onclick=function(){toggle("right");};
-  updateButtons();
+  if(btn)btn.onclick=toggle;
+  update();
 }
 initChatPanels();
 window.loadLlmStatus=loadLlmStatus;
