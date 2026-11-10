@@ -112,6 +112,7 @@ async def send_message(
         "assistant",
         result.text,
         citations=[c.to_dict() for c in result.citations],
+        tool_calls=result.tool_calls or [],
         model=result.model,
     )
     assistant_message["usage"] = result.usage
@@ -168,6 +169,7 @@ async def stream_message(
                         "assistant",
                         answer_text,
                         citations=citations,
+                        tool_calls=event.get("tool_calls") or [],
                         model=event.get("model") or "",
                     )
                     assistant_message["usage"] = event.get("usage") or {}
@@ -183,6 +185,7 @@ async def stream_message(
                         "assistant",
                         answer_text,
                         citations=citations,
+                        tool_calls=event.get("tool_calls") or [],
                         model=event.get("model") or "",
                     )
                     assistant_message["tool_calls"] = event.get("tool_calls") or []

@@ -222,7 +222,7 @@ async def _prepare(
             role="system",
             content=(
                 f"【当前系统状态】{_system_status()}\n\n"
-                f"{runtime_context}\n\n{operational_context}\n\n"
+                f"{runtime_context}\n\n{operational_context}\n\n{agent_context.extra_text}\n\n"
                 f"{_context_block(doc_citations + [ChatCitation(index=len(doc_citations)+i+1, source=c.source, section=c.section, text=c.text, score=c.score) for i, c in enumerate(private_citations)])}"
             ),
         ),

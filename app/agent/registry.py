@@ -10,13 +10,17 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Awaitable, Callable
 
+from app.config import get_settings
 from app.operational_context import OperationalCitation, build_operational_context
 from app.runtime_probe import build_runtime_context
+from tools.registry import build_default_registry
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +46,7 @@ class AgentContext:
     runtime_text: str
     operational_text: str
     operational_citations: list[OperationalCitation] = field(default_factory=list)
+    extra_text: str = ""
     traces: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -94,6 +99,107 @@ registry.register(
     ToolSpec("runtime_observe", "读取本机资源、端口、Prometheus 目标和告警的只读快照"),
     _runtime_observe,
 )
+
+_toolset = build_default_registry()
+
+
+async def _query_metrics(promql: str, max_series: int = 8, max_points: int = 6) -> Any:
+    result = await _toolset.call(
+        "query_metrics",
+        {"promql": promql, "max_series": max_series, "max_points": max_points},
+    )
+    return result.to_dict()
+
+
+async def _query_logs(query: str, minutes: int = 10, limit: int = 60) -> Any:
+    result = await _toolset.call(
+        "query_logs",
+        {"query": query, "minutes": minutes, "limit": limit},
+    )
+    return result.to_dict()
+
+
+async def _get_targets() -> Any:
+    result = await _toolset.call("get_targets", {})
+    return result.to_dict()
+
+
+async def _get_alerts() -> Any:
+    result = await _toolset.call("get_alerts", {})
+    return result.to_dict()
+
+
+async def _get_topology() -> Any:
+    try:
+        data = json.loads(Path(get_settings().assets_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+    hosts = data.get("hosts") or data.get("assets") or []
+    services = data.get("services") or []
+    return {
+        "ok": True,
+        "hosts": [
+            {
+                "asset_id": h.get("asset_id") or h.get("id"),
+                "hostname": h.get("hostname") or h.get("name"),
+                "address": h.get("address") or h.get("host"),
+                "kind": h.get("kind"),
+            }
+            for h in hosts[:30]
+        ],
+        "services": [
+            {
+                "name": s.get("name") or s.get("service"),
+                "asset_id": s.get("asset_id"),
+                "port": s.get("port"),
+            }
+            for s in services[:50]
+        ],
+    }
+
+
+registry.register(ToolSpec("query_metrics", "PromQL 指标查询"), _query_metrics)
+registry.register(ToolSpec("query_logs", "Loki 日志查询"), _query_logs)
+registry.register(ToolSpec("get_targets", "Prometheus 抓取目标健康"), _get_targets)
+registry.register(ToolSpec("get_alerts", "Prometheus firing 告警"), _get_alerts)
+registry.register(ToolSpec("get_topology", "主机、服务、网络资产拓扑"), _get_topology)
+
+
+def _metric_queries(question: str) -> list[tuple[str, str]]:
+    q = question or ""
+    out: list[tuple[str, str]] = []
+    if re.search(r"CPU|cpu|处理器", q):
+        out.append(("cpu_busy_percent", '100 - (avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)'))
+    if re.search(r"内存|memory|mem", q, re.IGNORECASE):
+        out.append(("memory_used_percent", '100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)'))
+    if re.search(r"磁盘|disk|filesystem", q, re.IGNORECASE):
+        out.append(("disk_used_percent", '100 * (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"})'))
+    return out[:3]
+
+
+async def _extra_tools(question: str) -> tuple[str, list[dict[str, Any]]]:
+    """按意图调用少量专家工具，避免每次聊天都扫全部数据。"""
+    q = question or ""
+    calls: list[tuple[str, Awaitable[Any]]] = []
+    for name, promql in _metric_queries(q):
+        calls.append((f"query_metrics:{name}", _query_metrics(promql)))
+    if re.search(r"日志|log|报错|异常|重启|容器", q, re.IGNORECASE):
+        calls.append(("query_logs", _query_logs('{container=~".+"} |~ "(?i)error|exception|failed"')))
+    if re.search(r"拓扑|资产|服务清单|主机清单", q, re.IGNORECASE):
+        calls.append(("get_topology", _get_topology()))
+
+    if not calls:
+        return "", []
+    results = await asyncio.gather(*(call for _, call in calls), return_exceptions=True)
+    lines: list[str] = []
+    traces: list[dict[str, Any]] = []
+    for (name, _), result in zip(calls, results):
+        if isinstance(result, Exception):
+            traces.append({"name": name, "ok": False, "error": f"{type(result).__name__}: {result}"})
+            continue
+        traces.append({"name": name, "ok": bool(result.get("ok")), "error": result.get("error")})
+        lines.append(f"- {name}: " + json.dumps(result, ensure_ascii=False, default=str)[:2600])
+    return "\n【专家工具观测】\n" + "\n".join(lines), traces
 registry.register(
     ToolSpec("alert_ticket_context", "读取最近告警/工单表，按 ID 展开指定详情"),
     _alert_ticket_context,
@@ -119,6 +225,7 @@ async def build_agent_context(question: str) -> AgentContext:
     runtime_task = registry.run("runtime_observe", question=question)
     ops_task = registry.run("alert_ticket_context", question=question)
     runtime_result, ops_result = await asyncio.gather(runtime_task, ops_task)
+    extra_text, extra_traces = await _extra_tools(question)
 
     runtime_text = runtime_result.data if runtime_result.ok else "【运行时观测】采集失败；不要声称看到了实时状态。"
     traces.append(
@@ -150,5 +257,6 @@ async def build_agent_context(question: str) -> AgentContext:
         runtime_text=runtime_text,
         operational_text=operational_text,
         operational_citations=operational_citations,
-        traces=traces,
+        extra_text=extra_text,
+        traces=traces + extra_traces,
     )

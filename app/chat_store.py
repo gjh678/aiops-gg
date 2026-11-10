@@ -51,6 +51,7 @@ class ChatStore:
                     role TEXT NOT NULL,
                     content TEXT NOT NULL,
                     citations TEXT NOT NULL DEFAULT '[]',
+                    tool_calls TEXT NOT NULL DEFAULT '[]',
                     model TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL
                 );
@@ -60,6 +61,13 @@ class ChatStore:
                     ON messages(conversation_id, id);
                 """
             )
+            # 旧库平滑升级：CREATE TABLE IF NOT EXISTS 不会补列
+            columns = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(messages)").fetchall()
+            }
+            if "tool_calls" not in columns:
+                conn.execute("ALTER TABLE messages ADD COLUMN tool_calls TEXT NOT NULL DEFAULT '[]'")
 
     def list_conversations(self, client_id: str) -> list[dict[str, Any]]:
         with self._connect() as conn:
@@ -124,6 +132,7 @@ class ChatStore:
         content: str,
         *,
         citations: list[dict[str, Any]] | None = None,
+        tool_calls: list[dict[str, Any]] | None = None,
         model: str = "",
     ) -> dict[str, Any]:
         at = _now()
@@ -137,10 +146,11 @@ class ChatStore:
                 raise KeyError(f"会话不存在：{conversation_id}")
             cur = conn.execute(
                 """
-                INSERT INTO messages(conversation_id, role, content, citations, model, created_at)
-                VALUES(?,?,?,?,?,?)
+                INSERT INTO messages(conversation_id, role, content, citations, tool_calls, model, created_at)
+                VALUES(?,?,?,?,?,?,?)
                 """,
-                (conversation_id, role, content, citations_json, model, at),
+                (conversation_id, role, content, citations_json,
+                 json.dumps(tool_calls or [], ensure_ascii=False), model, at),
             )
             title = conv["title"]
             if role == "user" and (not title or title == "新会话"):
@@ -156,6 +166,7 @@ class ChatStore:
             "role": role,
             "content": content,
             "citations": citations or [],
+            "tool_calls": tool_calls or [],
             "model": model,
             "created_at": at,
         }
@@ -178,12 +189,17 @@ class ChatStore:
             citations = json.loads(row["citations"] or "[]")
         except json.JSONDecodeError:
             citations = []
+        try:
+            tool_calls = json.loads(row["tool_calls"] or "[]")
+        except (json.JSONDecodeError, KeyError):
+            tool_calls = []
         return {
             "id": row["id"],
             "conversation_id": row["conversation_id"],
             "role": row["role"],
             "content": row["content"],
             "citations": citations if isinstance(citations, list) else [],
+            "tool_calls": tool_calls if isinstance(tool_calls, list) else [],
             "model": row["model"],
             "created_at": row["created_at"],
         }
