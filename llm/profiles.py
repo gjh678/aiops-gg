@@ -153,7 +153,7 @@ def provider_specs() -> dict[str, dict[str, Any]]:
         specs[profile.provider] = {
             "provider": profile.provider,
             "label": {
-                "qwen": "Qwen",
+                "qwen": "阿里云",
                 "deepseek": "DeepSeek",
                 "moonshot": "Moonshot",
                 "openai": "OpenAI",
