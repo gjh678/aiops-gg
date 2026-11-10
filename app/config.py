@@ -88,6 +88,9 @@ class Settings(BaseSettings):
     llm_state_path: str = "ops/state/llm_profile.json"
     # 聊天会话历史
     chat_db_path: str = "ops/state/chat.db"
+    # 系统助手只读端口探测：精确 host allowlist，默认只允许本机回环
+    chat_probe_hosts: str = "127.0.0.1,localhost,::1"
+    chat_probe_timeout_s: float = Field(default=1.2, gt=0, le=5)
     autodiagnose_min_severity: str = "critical"
     autodiagnose_min_age_s: int = 60
     # 常驻故障演示靶子（demo-unreachable）不自动开案，避免持续烧预算；

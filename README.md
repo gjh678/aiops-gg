@@ -17,7 +17,7 @@
 |---|---|
 | 当前版本 | **0.2.1** |
 | 核心代码 | **约 15,000 行**（9 个业务模块 + 4 个采集面适配） |
-| 单元测试 | **272 passed**（25 个测试文件） |
+| 单元测试 | **275 passed**（26 个测试文件） |
 | 采集目标 | **16 个**（2 主机 + 4 服务 + 1 网络设备 + 7 探测 + 1 自抓 + 1 故障靶子） |
 | 资产类型 | 主机 2 台、网络设备 1 台（模拟交换机，SNMP if_mib） |
 | 数据源 | Prometheus / Loki / Docker / SSH / SNMP / blackbox 探测 |
@@ -134,6 +134,7 @@ remediation.steps = []
 
 - 多会话历史：会话与消息落 SQLite（`ops/state/chat.db`），刷新或重启不丢；
 - 文档引用：回答基于 `docs/` 与 `rag/corpus` 的轻量检索，右侧展示命中的文档、章节和片段；
+- 运行时观测：可读取本机负载/内存/磁盘、LISTEN 端口、Prometheus 目标和当前告警，并支持按问题检测指定本机端口；
 - 会话管理：支持删除单个会话、清空全部会话；
 - 可读性布局：会话栏和引用栏固定宽度，聊天区左右边缘各有一个独立按钮，分别收起/展开会话栏和引用栏，聊天区自动占满剩余空间；
 - 边界明确：只读问答，不执行命令、不改配置、不泄露 Key；没有资料时明确标注“通用建议”；
@@ -192,7 +193,7 @@ curl http://127.0.0.1:8000/tools
 
 ```bash
 pytest -q
-# 272 passed
+# 275 passed
 ```
 
 ### 单岗诊断
@@ -333,7 +334,7 @@ deploy/monitoring/   Prometheus / Alertmanager / Grafana / node-exporter
 deploy/microservices/ 轻量 6 服务基准（完整 Sock Shop 参考编排在 deploy/archive）
 deploy/archive/      旧版独立监控/日志/chaos 配置，仅历史参考
 eval/drill/          真实故障注入与演练驱动
-tests/               272 项单元测试
+tests/               275 项单元测试
 docs/                设计文档、演练报告、论文素材
   experiments/        viewer.html / wb.html 离线实验版本
 legacy/              旧版多岗实现，本地留档，不提交 Git

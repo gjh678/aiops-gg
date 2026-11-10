@@ -16,6 +16,7 @@ from typing import Any
 
 from app.config import get_settings
 from app.llm_runtime import get_runtime
+from app.runtime_probe import build_runtime_context
 from app.switches import effective_switches
 from llm.base import LLMError, Message
 from llm.errors import classify_llm_error
@@ -156,6 +157,10 @@ async def answer(question: str, history: list[dict[str, Any]]) -> ChatAnswer:
     question = (question or "").strip()
     knowledge = get_knowledge()
     citations = knowledge.search(question, top_k=4)
+    try:
+        runtime_context = await build_runtime_context(question)
+    except Exception:
+        runtime_context = "【运行时观测】采集失败；不要声称看到了实时状态。"
     runtime = get_runtime()
     profile = runtime.current_profile()
     messages: list[Message] = [
@@ -166,12 +171,15 @@ async def answer(question: str, history: list[dict[str, Any]]) -> ChatAnswer:
                 "规则：\n"
                 "1. 优先依据【参考资料】和【当前系统状态】回答；引用资料时在句末使用 [1][2]。\n"
                 "2. 如果资料没有覆盖，明确说“知识库没有找到相关文档”，可以补充通用运维建议，但要标注“通用建议”。\n"
-                "3. 不声称执行过命令、修改过配置或看过实时日志；你只能基于当前上下文回答。\n"
+                "3. 【运行时观测】是服务端在本次请求时采集的只读快照；可以引用其中的数值，但不要声称执行过命令、修改过配置、看过实时日志，或编造快照中没有的数据。\n"
                 "4. 不输出 API Key、Token、密码；不提供绕过审批的写操作。\n"
                 "5. 回答尽量结构化：结论 → 依据 → 建议/下一步。"
             ),
         ),
-        Message(role="system", content=f"【当前系统状态】{_system_status()}\n\n{_context_block(citations)}"),
+        Message(
+            role="system",
+            content=f"【当前系统状态】{_system_status()}\n\n{runtime_context}\n\n{_context_block(citations)}",
+        ),
     ]
     # 只取最近 8 条，避免上下文无限增长；保留 user/assistant 顺序。
     for item in history[-8:]:
