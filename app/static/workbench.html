@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" data-page-node-id="JJsyCjoq6srQtfbO9uzcwv">
 <title>AIOps 控制台</title>
 <meta name="description" content="状态总览、告警接入、多岗与单岗诊断、人工审批执行、轨迹回放，全部在单页内完成。" data-page-node-id="cDVa3qbyok5gpjaSq8N7T4">
-  <link rel="stylesheet" href="/static/wb-theme.css?v=44">
+  <link rel="stylesheet" href="/static/wb-theme.css?v=45">
 <style>/* 页面特有覆盖：其余样式见 wb-theme.css */</style>
 <script>
 /* 主题初始化必须早于渲染，否则会先闪一下默认色再变 */
@@ -233,7 +233,10 @@
                 <div class="chat-eyebrow">AIOps Copilot</div>
                 <h2>会话</h2>
               </div>
-              <button class="btn btn--sm btn--primary" type="button" id="chatNew" title="新建会话">＋ 新建</button>
+              <div class="chat-side-actions">
+                <button class="btn btn--sm btn--primary" type="button" id="chatNew" title="新建会话">＋ 新建</button>
+                <button class="btn btn--sm" type="button" id="chatClear" title="清空全部会话">清空</button>
+              </div>
             </div>
             <div id="chatConversations" class="chat-conversations"><div class="note">正在加载会话…</div></div>
             <div class="chat-side-foot">历史消息保存在服务端；刷新页面不会丢失。</div>
@@ -247,6 +250,7 @@
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                 <span class="tag tag--success" id="chatModel">模型读取中</span>
                 <button class="btn btn--sm" type="button" id="chatNewTop">新建</button>
+                <button class="btn btn--sm" type="button" id="chatClearTop">清空</button>
               </div>
             </div>
             <div id="chatMessages" class="chat-messages">
@@ -833,9 +837,14 @@ function renderChatConversations(){
     var active=c.id===chatState.currentId?" is-active":"";
     return '<button type="button" class="chat-conv'+active+'" data-chat-id="'+esc(c.id)+'">'+
       '<span class="chat-conv-title">'+esc(c.title||"新会话")+'</span>'+
-      '<span class="chat-conv-meta">'+Number(c.message_count||0)+' 条 · '+esc(fmtTime(c.updated_at))+'</span></button>';
+      '<span class="chat-conv-meta">'+Number(c.message_count||0)+' 条 · '+esc(fmtTime(c.updated_at))+'</span>'+
+      '<span class="chat-conv-del" data-chat-del="'+esc(c.id)+'" role="button" tabindex="0" title="删除会话" aria-label="删除会话">×</span></button>';
   }).join("");
   box.querySelectorAll("[data-chat-id]").forEach(function(b){b.onclick=function(){openChat(b.getAttribute("data-chat-id"));};});
+  box.querySelectorAll("[data-chat-del]").forEach(function(b){
+    b.onclick=function(e){e.preventDefault();e.stopPropagation();deleteChat(b.getAttribute("data-chat-del"));};
+    b.onkeydown=function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();deleteChat(b.getAttribute("data-chat-del"));}};
+  });
 }
 function renderChatMessages(){
   var box=$("chatMessages");if(!box)return;
@@ -883,6 +892,37 @@ async function openChat(id){
     renderChatConversations();renderChatMessages();renderChatCitations();
   }catch(e){toast("读取会话失败："+e.message);}
 }
+async function deleteChat(id){
+  var conv=(chatState.conversations||[]).filter(function(c){return c.id===id;})[0];
+  var title=conv?conv.title||"新会话":"这个会话";
+  if(!confirm('删除会话「'+title+'」及全部聊天记录？删除后不可恢复。'))return;
+  try{
+    await chatApi("/api/chat/conversations/"+encodeURIComponent(id),{method:"DELETE"});
+    if(chatState.currentId===id){
+      chatState.currentId=null;
+      chatState.messages=[];
+      chatState.citations=[];
+    }
+    await loadChatPage();
+    toast("会话已删除");
+  }catch(e){toast("删除会话失败："+e.message);}
+}
+async function clearChats(){
+  var list=chatState.conversations||[];
+  if(!list.length){toast("没有可删除的会话");return;}
+  if(chatState.sending){toast("正在回复中，暂不能清空");return;}
+  if(!confirm("确定清空全部 "+list.length+" 个会话和聊天记录？此操作不可恢复。"))return;
+  var ok=0,fail=0;
+  for(var i=0;i<list.length;i++){
+    try{await chatApi("/api/chat/conversations/"+encodeURIComponent(list[i].id),{method:"DELETE"});ok++;}
+    catch(e){fail++;}
+  }
+  chatState.currentId=null;
+  chatState.messages=[];
+  chatState.citations=[];
+  await loadChatPage();
+  toast(fail?("已删除 "+ok+" 个，"+fail+" 个失败"):("已清空 "+ok+" 个会话"));
+}
 async function loadChatPage(){
   try{
     var d=await chatApi("/api/chat/conversations");
@@ -925,6 +965,8 @@ async function sendChatMessage(){
 }
 if($("chatNew"))$("chatNew").onclick=newChat;
 if($("chatNewTop"))$("chatNewTop").onclick=newChat;
+if($("chatClear"))$("chatClear").onclick=clearChats;
+if($("chatClearTop"))$("chatClearTop").onclick=clearChats;
 if($("chatSend"))$("chatSend").onclick=sendChatMessage;
 if($("chatInput")){
   $("chatInput").onkeydown=function(e){
