@@ -477,6 +477,7 @@ function renderLlmSettings(){
     '<b>2.</b> 回到本页刷新 —— 约 5 秒<br>'+
     '<b>3.</b> 选目标档位 →「测试并切换」—— 探测 basic/JSON/工具，约 10–30 秒<br>'+
     '<b>4.</b> 切换成功后跑一条短诊断验证 —— 约 30–90 秒<br>'+
+    'VM 上把命令换成：<code>ssh -t aiops@192.168.1.4 "cd ~/aiops && bash scripts/set_llm_key.sh"</code><br>'+
     'Key 不要输入到网页；页面只显示“Key 已配置/未配置”。'+
     '</div>';
   box.innerHTML=html;
