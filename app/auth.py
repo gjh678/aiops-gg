@@ -19,6 +19,7 @@ import secrets
 from fastapi import HTTPException, Request, status
 
 from app.config import get_settings
+from app.identity import identity_store
 
 _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 _TOKEN_HEADER = "X-Access-Token"
@@ -50,8 +51,12 @@ async def require_access(request: Request) -> None:
             detail="缺少访问令牌：请在请求头 X-Access-Token 或 URL 参数 ?token= 中提供",
         )
     # 用常量时间比较，避免时序侧信道
-    if not secrets.compare_digest(provided, expected):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="访问令牌不正确",
-        )
+    if secrets.compare_digest(provided, expected):
+        return
+    # 多租户令牌只存摘要；认证通过后由 get_identity 解析 tenant/user
+    if identity_store().resolve(provided) is not None:
+        return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="访问令牌不正确",
+    )

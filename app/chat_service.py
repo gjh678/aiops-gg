@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from app.config import get_settings
+from app.knowledge_store import get_knowledge_store
 from app.llm_runtime import get_runtime
 from app.operational_context import build_operational_context
 from app.runtime_probe import build_runtime_context
@@ -154,11 +155,33 @@ def _clean_answer(text: str) -> str:
     return value.strip()
 
 
-async def answer(question: str, history: list[dict[str, Any]]) -> ChatAnswer:
+async def answer(
+    question: str,
+    history: list[dict[str, Any]],
+    *,
+    tenant_id: str = "default",
+    user_id: str = "owner",
+) -> ChatAnswer:
     question = (question or "").strip()
     knowledge = get_knowledge()
     citations = knowledge.search(question, top_k=4)
     doc_citations = list(citations)
+    try:
+        private_citations = get_knowledge_store().search(tenant_id, question, top_k=3)
+        next_index = len(citations) + 1
+        for item in private_citations:
+            citations.append(
+                ChatCitation(
+                    index=next_index,
+                    source=item.source,
+                    section=item.section,
+                    text=item.text,
+                    score=item.score,
+                )
+            )
+            next_index += 1
+    except Exception:
+        private_citations = []
     try:
         runtime_context = await build_runtime_context(question)
     except Exception:
@@ -188,7 +211,8 @@ async def answer(question: str, history: list[dict[str, Any]]) -> ChatAnswer:
             content=(
                 "你是唯品会 AIOps 平台的系统助手。用中文回答，语气专业、直接。\n"
                 "规则：\n"
-                "1. 优先依据【参考资料】和【当前系统状态】回答；引用资料时在句末使用 [1][2]。\n"
+                "1. 优先依据【参考资料】和【当前系统状态】回答；引用资料时在句末使用 [1][2]。"
+                "【私人知识库/...】的引用只属于当前租户，不能推断或引用其他租户内容。\n"
                 "2. 如果资料没有覆盖，明确说“知识库没有找到相关文档”，可以补充通用运维建议，但要标注“通用建议”。\n"
                 "3. 【运行时观测】和【告警与工单】是服务端在本次请求时读取的只读快照；可以引用其中的数值/记录，但不要声称执行过命令、修改过配置、看过实时日志，或编造快照中没有的数据。\n"
                 "4. 不输出 API Key、Token、密码；不提供绕过审批的写操作。\n"
@@ -199,7 +223,8 @@ async def answer(question: str, history: list[dict[str, Any]]) -> ChatAnswer:
             role="system",
             content=(
                 f"【当前系统状态】{_system_status()}\n\n"
-                f"{runtime_context}\n\n{operational_context}\n\n{_context_block(doc_citations)}"
+                f"{runtime_context}\n\n{operational_context}\n\n"
+                f"{_context_block(doc_citations + [ChatCitation(index=len(doc_citations)+i+1, source=c.source, section=c.section, text=c.text, score=c.score) for i, c in enumerate(private_citations)])}"
             ),
         ),
     ]

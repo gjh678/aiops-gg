@@ -88,6 +88,11 @@ class Settings(BaseSettings):
     llm_state_path: str = "ops/state/llm_profile.json"
     # 聊天会话历史
     chat_db_path: str = "ops/state/chat.db"
+    # 多租户知识与身份
+    tenant_db_path: str = "ops/state/tenants.db"
+    kb_db_path: str = "ops/state/kb.db"
+    kb_upload_dir: str = "ops/state/kb_uploads"
+    kb_max_upload_bytes: int = Field(default=5 * 1024 * 1024, gt=0, le=50 * 1024 * 1024)
     # 系统助手只读端口探测：精确 host allowlist，默认只允许本机回环
     chat_probe_hosts: str = "127.0.0.1,localhost,::1"
     chat_probe_timeout_s: float = Field(default=1.2, gt=0, le=5)

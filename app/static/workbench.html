@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" data-page-node-id="JJsyCjoq6srQtfbO9uzcwv">
 <title>AIOps 控制台</title>
 <meta name="description" content="状态总览、告警接入、多岗与单岗诊断、人工审批执行、轨迹回放，全部在单页内完成。" data-page-node-id="cDVa3qbyok5gpjaSq8N7T4">
-  <link rel="stylesheet" href="/static/wb-theme.css?v=50">
+  <link rel="stylesheet" href="/static/wb-theme.css?v=51">
 <style>/* 页面特有覆盖：其余样式见 wb-theme.css */</style>
 <script>
 /* 主题初始化必须早于渲染，否则会先闪一下默认色再变 */
@@ -58,6 +58,9 @@
         <li><a data-view="chat">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-8.5 8.5H6l-3 2v-5.2A8.5 8.5 0 1 1 21 12z"/><path d="M8 10h8M8 14h5"/></svg>
           系统助手</a></li>
+        <li><a data-view="kb">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v18H6.5A2.5 2.5 0 0 0 4 23.5z"/><path d="M4 5.5v14A2.5 2.5 0 0 0 6.5 22H20M8 7h8M8 11h7M8 15h5"/></svg>
+          知识库</a></li>
         <li data-page-node-id="xrOxAULLnQjkQGPVrex6Dl"><a data-view="alerts" data-page-node-id="ZBtSEYg9jDzzFJpxiGAL9k">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" data-page-node-id="MCQGeQrrUuX0rDgQfqavds"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" data-page-node-id="ai5XQHSkeifjHPxnd3FORg"/><path d="M13.7 21a2 2 0 0 1-3.4 0" data-page-node-id="4WXx0Ems3gdKKaha2Zf1H8"/></svg>
           告警中心<span class="badge" id="navAlerts" data-zero="1" data-page-node-id="BcbcleXpAdptRMEnO5Bszu">0</span></a></li>
@@ -289,6 +292,51 @@
       </section>
     </section>
 
+    <!-- 知识库 -->
+    <section class="view" id="view-kb" hidden>
+      <section class="card">
+        <div class="card-head">
+          <h2>知识库</h2>
+          <div class="extra">公共知识只读 · 我的知识按当前租户隔离</div>
+        </div>
+        <div class="card-body">
+          <div class="kb-grid">
+            <section class="kb-panel">
+              <div class="kb-panel-head">
+                <div>
+                  <h3>我的知识库</h3>
+                  <div class="note" id="kbTenant">正在读取租户...</div>
+                </div>
+                <button class="btn btn--sm" type="button" id="kbRefresh">刷新</button>
+              </div>
+              <form id="kbUploadForm" class="kb-upload">
+                <input id="kbFile" type="file" accept=".md,.markdown,.txt,.pdf,.docx,text/markdown,text/plain,application/pdf" required>
+                <input id="kbTitle" type="text" maxlength="120" placeholder="标题（可选）">
+                <button class="btn btn--primary" type="submit" id="kbUploadBtn">上传文档</button>
+              </form>
+              <div class="kb-paste">
+                <textarea id="kbTextContent" rows="3" placeholder="也可以直接粘贴一条知识，例如：客户 A 的网关地址是..."></textarea>
+                <div class="kb-paste-actions">
+                  <input id="kbTextTitle" type="text" maxlength="120" placeholder="知识标题（可选）">
+                  <button class="btn btn--sm" type="button" id="kbTextSave">保存文本</button>
+                </div>
+              </div>
+              <div id="kbDocs" class="kb-docs"><div class="note">正在加载我的知识库…</div></div>
+            </section>
+            <aside class="kb-panel kb-panel--shared">
+              <div class="kb-panel-head">
+                <div>
+                  <h3>公共知识库</h3>
+                  <div class="note">项目文档 / 使用规则 / 注意事项</div>
+                </div>
+              </div>
+              <div id="kbShared" class="kb-shared"><div class="note">正在加载公共知识…</div></div>
+            </aside>
+          </div>
+        </div>
+      </section>
+    </section>
+
     <!-- 模型 -->
     <section class="view" id="view-models" hidden>
       <section class="card">
@@ -446,7 +494,7 @@ $("mask").onclick=function(){closeDrawer();$("sider").setAttribute("data-open","
 document.addEventListener("keydown",function(e){if(e.key==="Escape"){closeDrawer();}});
 
 /* ---------- 视图切换（不跳页） ---------- */
-var VIEWS=["desk","chat","alerts","multi","models","cost","single","trace","actions","settings"];
+var VIEWS=["desk","chat","kb","alerts","multi","models","cost","single","trace","actions","settings"];
 window.setView=null;
 function setView(v,writeHash){
   if(VIEWS.indexOf(v)<0)v="desk";
@@ -459,6 +507,7 @@ function setView(v,writeHash){
   if(v==="models"&&typeof loadModelCatalog==="function")loadModelCatalog();
   if(v==="cost"&&typeof loadCostPage==="function")loadCostPage();
   if(v==="chat"&&typeof loadChatPage==="function")loadChatPage();
+  if(v==="kb"&&typeof loadKbPage==="function")loadKbPage();
   if(writeHash!==false&&location.hash!=="#/"+v)history.replaceState(null,"","#/"+v);window.setView=setView;
 }
 document.querySelectorAll(".menu a[data-view]").forEach(function(a){
@@ -787,6 +836,77 @@ if($("modelExpandAll"))$("modelExpandAll").onclick=function(){
 };
 if($("costRange"))$("costRange").onchange=loadCostPage;
 if($("costRefresh"))$("costRefresh").onclick=loadCostPage;
+
+/* ---------- 知识库 ---------- */
+function renderKbDocuments(d){
+  var box=$("kbDocs");if(!box)return;
+  if($("kbTenant"))$("kbTenant").textContent="租户："+(d.tenant_id||"当前租户")+" · "+(d.count||0)+" 个文档";
+  var docs=d.documents||[];
+  if(!docs.length){box.innerHTML='<div class="kb-empty">还没有私有知识。上传 .md / .txt，或直接粘贴一条知识。</div>';return;}
+  box.innerHTML=docs.map(function(x){
+    return '<div class="kb-doc"><div class="kb-doc-main">'+
+      '<span class="kb-doc-title" title="'+esc(x.title||"")+'">'+esc(x.title||"未命名文档")+'</span>'+
+      '<span class="kb-doc-meta">'+esc(x.source_name||"手工条目")+' · '+Number(x.size_bytes||0).toLocaleString()+' bytes · '+esc(fmtTime(x.updated_at))+'</span>'+
+      '</div><button class="kb-doc-del" type="button" data-kb-del="'+esc(x.id||"")+'" title="删除文档">×</button></div>';
+  }).join("");
+  box.querySelectorAll("[data-kb-del]").forEach(function(b){b.onclick=function(){deleteKbDocument(b.getAttribute("data-kb-del"));};});
+}
+function renderKbShared(d){
+  var box=$("kbShared");if(!box)return;
+  var docs=d.documents||[];
+  box.innerHTML=docs.length?docs.map(function(x){
+    return '<div class="kb-shared-item"><span class="kb-shared-name">'+esc(x.name||"")+'</span><span class="kb-shared-path">'+esc(x.path||"")+'</span></div>';
+  }).join(""):'<div class="kb-empty">没有公共知识文档。</div>';
+}
+async function loadKbPage(){
+  if(!$("kbDocs"))return;
+  $("kbDocs").innerHTML='<div class="note">正在加载我的知识库…</div>';
+  $("kbShared").innerHTML='<div class="note">正在加载公共知识…</div>';
+  try{
+    var data=await api("/api/kb/documents");
+    renderKbDocuments(data);
+    var shared=await api("/api/kb/shared");
+    renderKbShared(shared);
+  }catch(e){
+    $("kbDocs").innerHTML='<div class="kb-empty">读取失败：'+esc(e.message)+'</div>';
+    $("kbShared").innerHTML='<div class="kb-empty">读取失败：'+esc(e.message)+'</div>';
+  }
+}
+async function uploadKbFile(e){
+  e.preventDefault();
+  var file=$("kbFile").files[0];
+  if(!file){toast("请选择文件");return;}
+  var fd=new FormData();
+  fd.append("file",file);
+  var title=$("kbTitle").value.trim();
+  if(title)fd.append("title",title);
+  var btn=$("kbUploadBtn");btn.disabled=true;btn.textContent="上传中…";
+  try{
+    var r=await api("/api/kb/documents",{method:"POST",body:fd});
+    toast(r.duplicate?"内容已存在，未重复入库":"文档已入库");
+    $("kbFile").value="";$("kbTitle").value="";
+    await loadKbPage();
+  }catch(err){toast("上传失败："+err.message);}
+  finally{btn.disabled=false;btn.textContent="上传文档";}
+}
+async function saveKbText(){
+  var content=$("kbTextContent").value.trim();
+  if(!content){toast("请输入知识内容");return;}
+  try{
+    var r=await api("/api/kb/text",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:$("kbTextTitle").value.trim(),content:content})});
+    toast(r.duplicate?"内容已存在，未重复入库":"知识已保存");
+    $("kbTextContent").value="";$("kbTextTitle").value="";
+    await loadKbPage();
+  }catch(err){toast("保存失败："+err.message);}
+}
+async function deleteKbDocument(id){
+  if(!id||!confirm("删除这篇私有知识？删除后不可恢复。"))return;
+  try{await api("/api/kb/documents/"+encodeURIComponent(id),{method:"DELETE"});toast("已删除");await loadKbPage();}
+  catch(e){toast("删除失败："+e.message);}
+}
+if($("kbRefresh"))$("kbRefresh").onclick=loadKbPage;
+if($("kbUploadForm"))$("kbUploadForm").onsubmit=uploadKbFile;
+if($("kbTextSave"))$("kbTextSave").onclick=saveKbText;
 
 /* ---------- 系统助手 ---------- */
 var chatState={conversations:[],currentId:null,messages:[],citations:[],sending:false,typing:false};

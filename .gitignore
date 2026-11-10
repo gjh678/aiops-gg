@@ -42,6 +42,7 @@ ops/alerts/*.jsonl
 
 # 聊天历史 / 运行状态数据库
 ops/state/*.db
+ops/state/kb_uploads/
 
 # 平台版（11/01 交付包）运行产物：索引可重建，不入库
 artifacts/

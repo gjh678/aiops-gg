@@ -17,7 +17,7 @@
 |---|---|
 | 当前版本 | **0.2.1** |
 | 核心代码 | **约 15,000 行**（9 个业务模块 + 4 个采集面适配） |
-| 单元测试 | **277 passed**（27 个测试文件） |
+| 单元测试 | **280 passed**（28 个测试文件） |
 | 采集目标 | **16 个**（2 主机 + 4 服务 + 1 网络设备 + 7 探测 + 1 自抓 + 1 故障靶子） |
 | 资产类型 | 主机 2 台、网络设备 1 台（模拟交换机，SNMP if_mib） |
 | 数据源 | Prometheus / Loki / Docker / SSH / SNMP / blackbox 探测 |
@@ -194,7 +194,7 @@ curl http://127.0.0.1:8000/tools
 
 ```bash
 pytest -q
-# 277 passed
+# 280 passed
 ```
 
 ### 单岗诊断
@@ -314,6 +314,7 @@ AIOPS_SSH_HOST=127.0.0.1     # 必须显式声明，执行层没有默认主机
 - [论文素材整理](docs/aiops-paper-material.html)（下载后用浏览器打开）
 - [第二轮演练报告](docs/reports/演练报告-round2-2026-11-04.md)
 - [系统助手与自动诊断](docs/08-系统助手与自动诊断.md)
+- [多租户知识库与身份隔离](docs/09-多租户知识库.md)
 - [监控栈配置说明](deploy/monitoring/README.md)
 - [故障演练脚本说明](eval/drill/README.md)
 
@@ -335,7 +336,7 @@ deploy/monitoring/   Prometheus / Alertmanager / Grafana / node-exporter
 deploy/microservices/ 轻量 6 服务基准（完整 Sock Shop 参考编排在 deploy/archive）
 deploy/archive/      旧版独立监控/日志/chaos 配置，仅历史参考
 eval/drill/          真实故障注入与演练驱动
-tests/               277 项单元测试
+tests/               280 项单元测试
 docs/                设计文档、演练报告、论文素材
   experiments/        viewer.html / wb.html 离线实验版本
 legacy/              旧版多岗实现，本地留档，不提交 Git

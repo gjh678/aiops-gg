@@ -11,6 +11,7 @@ from app.auth import require_access
 from app.chat_service import answer
 from app.chat_store import ChatStore
 from app.config import get_settings
+from app.identity import Identity, get_identity
 
 router = APIRouter(prefix="/api/chat", tags=["chat"], dependencies=[Depends(require_access)])
 _store: ChatStore | None = None
@@ -23,8 +24,13 @@ def get_store() -> ChatStore:
     return _store
 
 
-def _client_id(value: str | None) -> str:
-    return (value or "web").strip()[:80] or "web"
+def _client_id(value: str | None, identity: Identity) -> str:
+    raw = (value or "web").strip()[:80] or "web"
+    # 默认租户保持旧 client_id，避免已有会话在升级后消失；
+    # 非默认租户在存储层使用复合键，防止同名浏览器串数据。
+    if identity.tenant_id == "default" and identity.user_id == "owner":
+        return raw
+    return f"{identity.tenant_id}:{identity.user_id}:{raw}"[:180]
 
 
 class CreateConversation(BaseModel):
@@ -36,24 +42,29 @@ class SendMessage(BaseModel):
 
 
 @router.get("/conversations")
-def list_conversations(x_client_id: str | None = Header(default=None, alias="X-Client-Id")) -> dict[str, Any]:
-    return {"conversations": get_store().list_conversations(_client_id(x_client_id))}
+def list_conversations(
+    x_client_id: str | None = Header(default=None, alias="X-Client-Id"),
+    identity: Identity = Depends(get_identity),
+) -> dict[str, Any]:
+    return {"conversations": get_store().list_conversations(_client_id(x_client_id, identity))}
 
 
 @router.post("/conversations")
 def create_conversation(
     body: CreateConversation,
     x_client_id: str | None = Header(default=None, alias="X-Client-Id"),
+    identity: Identity = Depends(get_identity),
 ) -> dict[str, Any]:
-    return get_store().create_conversation(_client_id(x_client_id), body.title)
+    return get_store().create_conversation(_client_id(x_client_id, identity), body.title)
 
 
 @router.get("/conversations/{conversation_id}")
 def get_conversation(
     conversation_id: str,
     x_client_id: str | None = Header(default=None, alias="X-Client-Id"),
+    identity: Identity = Depends(get_identity),
 ) -> dict[str, Any]:
-    data = get_store().get_conversation(conversation_id, _client_id(x_client_id))
+    data = get_store().get_conversation(conversation_id, _client_id(x_client_id, identity))
     if data is None:
         raise HTTPException(status_code=404, detail="会话不存在")
     return data
@@ -63,8 +74,9 @@ def get_conversation(
 def delete_conversation(
     conversation_id: str,
     x_client_id: str | None = Header(default=None, alias="X-Client-Id"),
+    identity: Identity = Depends(get_identity),
 ) -> dict[str, Any]:
-    if not get_store().delete_conversation(conversation_id, _client_id(x_client_id)):
+    if not get_store().delete_conversation(conversation_id, _client_id(x_client_id, identity)):
         raise HTTPException(status_code=404, detail="会话不存在")
     return {"ok": True}
 
@@ -74,9 +86,10 @@ async def send_message(
     conversation_id: str,
     body: SendMessage,
     x_client_id: str | None = Header(default=None, alias="X-Client-Id"),
+    identity: Identity = Depends(get_identity),
 ) -> dict[str, Any]:
     store = get_store()
-    client_id = _client_id(x_client_id)
+    client_id = _client_id(x_client_id, identity)
     conversation = store.get_conversation(conversation_id, client_id)
     if conversation is None:
         raise HTTPException(status_code=404, detail="会话不存在")
@@ -88,7 +101,7 @@ async def send_message(
     user_message = store.add_message(conversation_id, "user", content)
     history = store.list_messages(conversation_id, client_id)[:-1]
     try:
-        result = await answer(content, history)
+        result = await answer(content, history, tenant_id=identity.tenant_id, user_id=identity.user_id)
     except Exception as exc:  # noqa: BLE001 - API 层要返回可读错误，不把 500 抛给聊天框
         raise HTTPException(status_code=502, detail=f"助手调用失败：{type(exc).__name__}: {exc}") from exc
 
