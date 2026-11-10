@@ -17,7 +17,6 @@ from app.config import get_settings
 from app.llm_runtime import get_runtime
 from app.logging import get_logger
 from app.overview import build_overview
-from llm.registry import build_client
 from tools import build_default_registry
 
 router = APIRouter()

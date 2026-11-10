@@ -104,7 +104,11 @@ class CostStore:
         rows = self.records(days=days)
         prompt = sum(int(r.get("prompt_tokens") or 0) for r in rows)
         completion = sum(int(r.get("completion_tokens") or 0) for r in rows)
-        total = sum(int(r.get("total_tokens") or 0) for r in rows)
+        total = sum(
+            int(r.get("total_tokens") or 0)
+            or (int(r.get("prompt_tokens") or 0) + int(r.get("completion_tokens") or 0))
+            for r in rows
+        )
         cost = sum(float(r.get("cost_usd") or 0.0) for r in rows)
 
         def group(key: str) -> dict[str, float]:
