@@ -6,8 +6,9 @@
 import httpx
 import pytest
 
-from llm.base import LLMBadRequest, LLMNotConfigured, LLMTimeout, Message, Usage
+from llm.base import LLMBadRequest, LLMNotConfigured, LLMProviderError, LLMTimeout, Message, Usage
 from llm.cost import CostLedger
+from llm.errors import classify_llm_error
 from llm.openai_compat import OpenAICompatibleClient
 
 
@@ -118,6 +119,32 @@ async def test_4xx_is_not_retried():
     with pytest.raises(LLMBadRequest):
         await client.chat([Message(role="user", content="x")])
     assert calls["n"] == 1  # 关键：4xx 只打一次
+
+
+async def test_402_maps_to_quota_exhausted():
+    client = make_client(
+        lambda req: httpx.Response(
+            402,
+            json={"error": {"message": "Insufficient balance", "code": "insufficient_quota"}},
+        )
+    )
+    with pytest.raises(LLMProviderError) as exc_info:
+        await client.chat([Message(role="user", content="x")])
+    payload = classify_llm_error(exc_info.value)
+    assert payload["code"] == "quota_exhausted"
+    assert "余额" in payload["message"] or "额度" in payload["message"]
+
+
+async def test_401_maps_to_auth_failed():
+    client = make_client(
+        lambda req: httpx.Response(
+            401,
+            json={"error": {"message": "Invalid API key", "code": "invalid_api_key"}},
+        )
+    )
+    with pytest.raises(LLMProviderError) as exc_info:
+        await client.chat([Message(role="user", content="x")])
+    assert classify_llm_error(exc_info.value)["code"] == "auth_failed"
 
 
 async def test_timeout_raises_after_retries_exhausted():
