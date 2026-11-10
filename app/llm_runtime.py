@@ -20,6 +20,7 @@ def get_runtime() -> LLMRuntime:
         _runtime = LLMRuntime(
             settings,
             cost_store=CostStore(settings.cost_log_path),
+            state_path=settings.llm_state_path,
         )
     return _runtime
 

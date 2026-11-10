@@ -13,6 +13,7 @@ import os
 import re
 import threading
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from llm.base import LLMError, LLMNotConfigured, Message
@@ -39,12 +40,19 @@ def _json_from_text(text: str) -> dict | None:
 
 
 class LLMRuntime:
-    def __init__(self, settings: Any, *, cost_store: Any = None) -> None:
+    def __init__(
+        self,
+        settings: Any,
+        *,
+        cost_store: Any = None,
+        state_path: str | Path | None = None,
+    ) -> None:
         self.settings = settings
         self.cost_store = cost_store
         self.profiles: dict[str, LLMProfile] = profile_map()
+        self.state_path = Path(state_path) if state_path else None
         self._lock = threading.RLock()
-        self._current_id = self._default_profile_id()
+        self._current_id = self._load_state() or self._default_profile_id()
         self._last_probe: dict[str, Any] | None = None
         self._last_error: dict[str, Any] | None = None
 
@@ -60,6 +68,31 @@ class LLMRuntime:
             if profile.provider == provider:
                 return profile.id
         return "qwen-plus"
+
+    def _load_state(self) -> str:
+        if self.state_path is None or not self.state_path.exists():
+            return ""
+        try:
+            data = json.loads(self.state_path.read_text(encoding="utf-8"))
+            profile_id = str(data.get("profile_id") or "")
+        except (OSError, json.JSONDecodeError, TypeError):
+            return ""
+        return profile_id if profile_id in self.profiles else ""
+
+    def _save_state(self, profile_id: str) -> None:
+        if self.state_path is None:
+            return
+        self.state_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.state_path.with_suffix(self.state_path.suffix + ".tmp")
+        tmp.write_text(
+            json.dumps(
+                {"profile_id": profile_id, "updated_at": _now()},
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, self.state_path)
 
     def current_profile(self) -> LLMProfile:
         with self._lock:
@@ -193,6 +226,7 @@ class LLMRuntime:
             )
         with self._lock:
             self._current_id = profile.id
+            self._save_state(profile.id)
         return self.status()
 
     # ---------- 切换前探测 ----------

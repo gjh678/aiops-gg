@@ -59,6 +59,17 @@ def test_switch_requires_provider_key(tmp_path, monkeypatch):
     assert status["key_configured"] is True
 
 
+def test_switch_is_persisted_across_runtime_restart(tmp_path, monkeypatch):
+    monkeypatch.setenv("QWEN_API_KEY", "qwen-test")
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "ds-test")
+    settings = Settings(llm_provider="qwen", llm_model="qwen-plus")
+    state = tmp_path / "llm_profile.json"
+    first = LLMRuntime(settings, state_path=state)
+    first.switch("deepseek-chat")
+    second = LLMRuntime(settings, state_path=state)
+    assert second.current_profile().id == "deepseek-chat"
+
+
 def test_cost_ledger_sink_persists_and_summarizes(tmp_path):
     store = CostStore(tmp_path / "cost.jsonl")
     ledger = CostLedger(
