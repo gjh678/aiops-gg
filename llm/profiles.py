@@ -21,6 +21,7 @@ class LLMProfile:
     api_key_fallback: str = ""
     input_per_1m: float = 1.0
     output_per_1m: float = 3.0
+    price_known: bool = True
     supports_json: bool = True
     supports_tools: bool = True
     api_key_required: bool = True
@@ -36,6 +37,7 @@ class LLMProfile:
             "input_per_1m": self.input_per_1m,
             "output_per_1m": self.output_per_1m,
             "currency": "USD",
+            "known": self.price_known,
         }
         return data
 
@@ -86,6 +88,18 @@ BUILTIN_PROFILES: tuple[LLMProfile, ...] = (
         input_per_1m=0.55,
         output_per_1m=2.19,
         note="推理档；更贵，适合复杂根因对照",
+    ),
+    LLMProfile(
+        id="deepseek-v4-flash",
+        label="DeepSeek V4 Flash",
+        provider="deepseek",
+        model="deepseek-v4-flash",
+        base_url="https://api.deepseek.com/v1",
+        api_key_env="DEEPSEEK_API_KEY",
+        input_per_1m=1.0,
+        output_per_1m=3.0,
+        price_known=False,
+        note="已验证可用；价格未登记，成本按保守价估算",
     ),
     LLMProfile(
         id="moonshot-v1-8k",

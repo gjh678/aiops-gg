@@ -163,6 +163,7 @@ class LLMRuntime:
                 "input_per_1m": profile.input_per_1m,
                 "output_per_1m": profile.output_per_1m,
                 "currency": "USD",
+                "known": profile.price_known,
             },
             "budget": {
                 "per_run_usd": float(getattr(self.settings, "budget_usd_per_run", 0.0)),
@@ -295,13 +296,17 @@ class LLMRuntime:
                     Message(role="user", content="ping"),
                 ],
                 temperature=0.0,
-                max_tokens=16,
+                # 推理型模型会先把 token 花在 reasoning_content 上；
+                # 太小会把答案截断成空字符串，误判成“不可用”。
+                max_tokens=128,
                 ledger_tag=f"probe:{profile.id}:basic",
             )
+            raw_message = ((comp.raw.get("choices") or [{}])[0].get("message") or {})
+            visible = (comp.text or raw_message.get("reasoning_content") or "").strip()
             return {
                 "name": "basic",
-                "ok": bool((comp.text or "").strip()),
-                "detail": (comp.text or "")[:80],
+                "ok": bool(visible),
+                "detail": visible[:80],
                 "latency_ms": comp.latency_ms,
                 "tokens": comp.usage.total_tokens,
                 "cost_usd": round(comp.cost_usd, 8),
@@ -322,7 +327,7 @@ class LLMRuntime:
                     Message(role="user", content="Return the JSON now."),
                 ],
                 temperature=0.0,
-                max_tokens=32,
+                max_tokens=512,
                 ledger_tag=f"probe:{profile.id}:json",
             )
             data = _json_from_text(comp.text or "")

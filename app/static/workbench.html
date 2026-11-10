@@ -460,8 +460,9 @@ function renderLlmSettings(){
     profiles.forEach(function(p){
       var badge=p.current?'<span style="color:#047857;font-weight:600">当前</span>':"";
       var keyOk=p.key_configured?'<span style="color:#047857">Key 已配置</span>':'<span style="color:#b45309">Key 未配置</span>';
+      var priceText=p.price_known===false?"价格未登记（按保守价估算）":("$"+Number(p.input_per_1m||0).toFixed(2)+" / $"+Number(p.output_per_1m||0).toFixed(2)+" per 1M");
       html+='<div style="display:flex;gap:10px;justify-content:space-between;align-items:center;border:1px solid var(--line,#e5e7eb);border-radius:8px;padding:10px">'+
-        '<div><b>'+esc(p.label||p.id)+'</b> '+badge+'<div class="note">'+esc(p.provider)+' / '+esc(p.model)+' · $'+Number(p.input_per_1m||0).toFixed(2)+' / $'+Number(p.output_per_1m||0).toFixed(2)+' per 1M · '+keyOk+'</div>'+
+        '<div><b>'+esc(p.label||p.id)+'</b> '+badge+'<div class="note">'+esc(p.provider)+' / '+esc(p.model)+' · '+priceText+' · '+keyOk+'</div>'+
         (p.note?'<div class="note">'+esc(p.note)+'</div>':"")+'</div>'+
         '<button class="btn" data-llm-profile="'+esc(p.id)+'" '+(p.key_configured?'':'disabled title="请先在服务端配置该 provider 的 Key"')+'>测试并切换</button>'+
         '</div>';
