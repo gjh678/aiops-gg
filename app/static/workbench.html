@@ -61,6 +61,12 @@
         <li data-page-node-id="GnjRJhivTW1TBZTNvdyO5l"><a data-view="multi" data-page-node-id="F55FkTbjejdfMBfHZnOLPR">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" data-page-node-id="nr62cWpIPQzHrOVn2sGj5v"><circle cx="9" cy="8" r="3" data-page-node-id="G0ZH5nQEvE6ZoAFAjJBUyZ"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" data-page-node-id="tzxdfSs4DGf9tItD2Swvgr"/><circle cx="17" cy="9" r="2.4" data-page-node-id="S48LlO4HBxUKbApb9syuDU"/><path d="M15.5 20c0-2.5 1.6-4.5 3.5-4.5s3.5 2 3.5 4.5" data-page-node-id="9i5SyWt9YS5pqqfqBtUkit"/></svg>
           多岗协同<span class="badge" id="navCases" data-zero="1" data-page-node-id="ZpOnvK29WgCExNrXEWN9aN">0</span></a></li>
+        <li><a data-view="models">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3 4 7v10l8 4 8-4V7z"/><path d="m4 7 8 4 8-4M12 11v10"/></svg>
+          模型</a></li>
+        <li><a data-view="cost">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19V5M4 19h16"/><path d="m7 15 3-4 3 2 4-6"/></svg>
+          成本</a></li>
         <li data-page-node-id="6Se8D4eZeFgxaYf5GVBKII"><a data-view="single" data-page-node-id="HlqQMEQL57mB0IlaWrn9nL">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" data-page-node-id="8HCffkwDN8Shhlt2sP8Bj8"><rect x="2" y="4" width="20" height="16" rx="2" data-page-node-id="Na9Y8KrE52G50tZA8SH36F"/><path d="M6 9l3 3-3 3M12 15h6" data-page-node-id="RkCBPOwBRjEe2DHpRD6v9F"/></svg>
           单岗控制台</a></li>
@@ -213,6 +219,55 @@
         <div class="card-body card-body--flush" id="actionsRegion" data-page-node-id="1CPem7nAkbqCHPHtLXLEAR"></div>
       </section>
     </section>
+
+    <!-- 模型 -->
+    <section class="view" id="view-models" hidden>
+      <section class="card">
+        <div class="card-head">
+          <h2>模型</h2>
+          <div class="extra">
+            <input id="modelSearch" type="search" placeholder="搜索 provider / model..." style="min-width:220px">
+            <button class="btn btn--sm" type="button" id="modelRefresh">刷新模型列表</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="note" style="margin-bottom:10px">
+            模型列表由服务端从已配置 provider 的 <code>/models</code> 动态发现；切换前会跑 basic / JSON / 工具三项探测。
+            Key 只由服务端管理，网页不接收 Key。
+          </div>
+          <div class="note" style="margin-bottom:10px;padding:10px;background:#f8fafc;border-left:3px solid #94a3b8">
+            <b>换 Key / 换厂商（顺序 / 内容 / 时间）</b><br>
+            <b>1.</b> 服务端写 Key，约 1 分钟：<code>ssh -t root@47.99.2.222 "bash /root/aiops/scripts/set_llm_key.sh"</code>；换厂商加 <code>--provider qwen|deepseek|moonshot|openai</code><br>
+            <b>2.</b> 回本页点“刷新模型列表”，约 5 秒<br>
+            <b>3.</b> 选模型 →「测试并切换」，约 10–30 秒<br>
+            <b>4.</b> 跑一条短诊断验证，约 30–90 秒<br>
+            VM 上把命令换成：<code>ssh -t aiops@192.168.1.4 "cd ~/aiops && bash scripts/set_llm_key.sh"</code>
+          </div>
+          <div id="modelCatalog"><div class="note">正在发现模型…</div></div>
+        </div>
+      </section>
+    </section>
+
+    <!-- 成本 -->
+    <section class="view" id="view-cost" hidden>
+      <section class="card">
+        <div class="card-head">
+          <h2>成本</h2>
+          <div class="extra">
+            <select id="costRange" aria-label="成本时间范围">
+              <option value="today">今天</option>
+              <option value="7d" selected>近 7 天</option>
+              <option value="30d">近 30 天</option>
+              <option value="all">全部</option>
+            </select>
+            <button class="btn btn--sm" type="button" id="costRefresh">刷新</button>
+          </div>
+        </div>
+        <div class="card-body" id="costView">
+          <div class="note">正在读取成本…</div>
+        </div>
+      </section>
+    </section>
   </main>
 </div>
 
@@ -320,7 +375,7 @@ $("mask").onclick=function(){closeDrawer();$("sider").setAttribute("data-open","
 document.addEventListener("keydown",function(e){if(e.key==="Escape"){closeDrawer();}});
 
 /* ---------- 视图切换（不跳页） ---------- */
-var VIEWS=["desk","alerts","multi","single","trace","actions","settings"];
+var VIEWS=["desk","alerts","multi","models","cost","single","trace","actions","settings"];
 window.setView=null;
 function setView(v,writeHash){
   if(VIEWS.indexOf(v)<0)v="desk";
@@ -329,6 +384,8 @@ function setView(v,writeHash){
   document.querySelectorAll(".menu a[data-view]").forEach(function(a){
     if(a.getAttribute("data-view")===v)a.setAttribute("aria-current","true");else a.removeAttribute("aria-current");
   });
+  if(v==="models"&&typeof loadModelCatalog==="function")loadModelCatalog();
+  if(v==="cost"&&typeof loadCostPage==="function")loadCostPage();
   if(writeHash!==false&&location.hash!=="#/"+v)history.replaceState(null,"","#/"+v);window.setView=setView;
 }
 document.querySelectorAll(".menu a[data-view]").forEach(function(a){
@@ -425,6 +482,7 @@ function switchLlmProfile(profileId){
       renderProbe(d.probe||null);
       loadLlmStatus();
       loadLlmSettings();
+      if(typeof loadModelCatalog==="function")loadModelCatalog(true);
     })
     .catch(function(e){
       var probe=e.detail&&e.detail.probe?e.detail.probe:null;
@@ -507,10 +565,125 @@ function openCostDrawer(){
       '<h3 style="font-size:13px;margin:12px 0 4px">按岗位</h3>'+table(s.by_role,"岗位"));
   }).catch(function(e){toast("成本读取失败："+e.message);});
 }
+
+/* ---------- 模型页：服务端发现 + 选择切换 ---------- */
+var modelCatalogState={data:null,expanded:{}};
+function fmtContext(v){
+  var n=Number(v||0);
+  if(n>=1000000)return (n/1000000).toFixed(n%1000000?1:0)+"M";
+  if(n>=1000)return (n/1000).toFixed(n%1000?1:0)+"K";
+  return n?String(n):"-";
+}
+function loadModelCatalog(force){
+  var box=$("modelCatalog");if(!box)return;
+  box.innerHTML='<div class="note">正在从已配置 provider 发现模型…</div>';
+  api("/api/system/llm/catalog"+(force?"?refresh=1":""))
+    .then(function(d){modelCatalogState.data=d;renderModelCatalog();})
+    .catch(function(e){box.innerHTML='<div class="alert-box"><div>读取模型目录失败：'+esc(e.message)+'</div></div>';});
+}
+function renderModelCatalog(){
+  var box=$("modelCatalog");if(!box)return;
+  var d=modelCatalogState.data||{providers:[]};
+  var q=String(($("modelSearch")&&$("modelSearch").value)||"").trim().toLowerCase();
+  var html="";
+  var providers=(d.providers||[]).slice().sort(function(a,b){
+    var ac=(a.models||[]).some(function(m){return m.current;})?0:1;
+    var bc=(b.models||[]).some(function(m){return m.current;})?0:1;
+    if(ac!==bc)return ac-bc;
+    var ak=a.key_configured?0:1,bk=b.key_configured?0:1;
+    if(ak!==bk)return ak-bk;
+    return String(a.label||"").localeCompare(String(b.label||""));
+  });
+  providers.forEach(function(p){
+    var models=(p.models||[]).filter(function(m){
+      if(!q)return true;
+      return (String(p.provider)+" "+String(p.label)+" "+String(m.model)+" "+String(m.label)).toLowerCase().indexOf(q)>=0;
+    });
+    models=models.slice().sort(function(a,b){
+      if(!!a.current!==!!b.current)return a.current?-1:1;
+      return String(a.model||"").localeCompare(String(b.model||""));
+    });
+    if(q&&!models.length)return;
+    var expanded=!!modelCatalogState.expanded[p.provider];
+    var shown=q?models:(expanded?models:models.slice(0,8));
+    html+='<div style="border:1px solid var(--line,#e5e7eb);border-radius:10px;padding:12px;margin-bottom:12px">'+
+      '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px">'+
+      '<b style="font-size:15px">'+esc(p.label||p.provider)+'</b>'+
+      '<span class="tag '+(p.key_configured?"tag--success":"tag--warning")+'">'+(p.key_configured?"Key 已配置":"Key 未配置")+'</span>'+
+      '<span class="note mono">'+esc(p.base_url||"")+'</span></div>'+
+      (p.error?'<div class="note" style="color:#b45309">发现失败：'+esc(p.error)+'</div>':"")+
+      (models.length?'<div style="display:grid;gap:6px">'+shown.map(function(m){
+        var current=!!m.current;
+        var price=m.price&&m.price.known===false?"价格未登记（按保守价估算）":("$"+Number((m.price&&m.price.input_per_1m)||0).toFixed(2)+" / $"+Number((m.price&&m.price.output_per_1m)||0).toFixed(2)+" per 1M");
+        var ctx=m.context_window?(' · ctx '+fmtContext(m.context_window)):"";
+        var out=m.max_output_tokens?(' · out '+fmtContext(m.max_output_tokens)):"";
+        return '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--line,#eef2f7);border-radius:8px;padding:9px 10px">'+
+          '<div><b>'+esc(m.label||m.model)+'</b> '+(current?'<span class="tag tag--success">当前</span>':"")+
+          '<div class="note mono">'+esc(m.provider)+' / '+esc(m.model)+ctx+out+' · '+price+' · '+(m.source==="discovered"?"发现":"预置")+'</div></div>'+
+          '<button class="btn btn--sm" data-model-profile="'+esc(m.profile_id)+'" '+(p.key_configured&&!current?"":"disabled")+'>'+(current?"当前使用":"测试并切换")+'</button></div>';
+      }).join("")+'</div>':'<div class="note">没有发现可用模型</div>')+
+      (!q&&models.length>8?'<button class="btn btn--link btn--sm" type="button" data-model-more="'+esc(p.provider)+'" style="margin-top:6px">'+(expanded?"收起":"展开全部 "+models.length+" 个模型")+'</button>':"")+
+      '</div>';
+  });
+  box.innerHTML=html||'<div class="note">没有匹配的模型；检查 provider Key 或点“刷新模型列表”。</div>';
+  box.querySelectorAll("[data-model-profile]").forEach(function(b){
+    b.onclick=function(){switchLlmProfile(b.getAttribute("data-model-profile"));};
+  });
+  box.querySelectorAll("[data-model-more]").forEach(function(b){
+    b.onclick=function(){
+      var key=b.getAttribute("data-model-more");
+      modelCatalogState.expanded[key]=!modelCatalogState.expanded[key];
+      renderModelCatalog();
+    };
+  });
+}
+function loadCostPage(){
+  var box=$("costView");if(!box)return;
+  var range=($("costRange")&&$("costRange").value)||"7d";
+  box.innerHTML='<div class="note">正在读取成本…</div>';
+  api("/api/cost/summary?range="+encodeURIComponent(range))
+    .then(function(d){renderCostPage(d);})
+    .catch(function(e){box.innerHTML='<div class="alert-box"><div>读取成本失败：'+esc(e.message)+'</div></div>';});
+}
+function renderCostPage(d){
+  var box=$("costView");if(!box)return;
+  var s=d.summary||{},b=d.budget||{};
+  var models=s.by_model_usage||{};
+  var names=Object.keys(models);
+  var maxTokens=1;
+  names.forEach(function(k){maxTokens=Math.max(maxTokens,Number(models[k].total_tokens||0));});
+  var usageHtml=names.map(function(k){
+    var m=models[k],total=Number(m.total_tokens||0),pct=Math.max(3,Math.round(total/maxTokens*100));
+    var pin=total?Math.round(Number(m.prompt_tokens||0)/total*100):0;
+    return '<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;gap:10px"><b>'+esc(k)+'</b><span class="note">'+Number(m.calls||0)+' 次 · '+total.toLocaleString()+' tokens · '+usd(m.cost_usd)+'</span></div>'+
+      '<div style="height:9px;background:#eef2f7;border-radius:99px;overflow:hidden;display:flex"><span style="width:'+pin+'%;background:#2563eb"></span><span style="width:'+(100-pin)+'%;background:#22c55e"></span></div>'+
+      '<div class="note">输入 '+Number(m.prompt_tokens||0).toLocaleString()+' · 输出 '+Number(m.completion_tokens||0).toLocaleString()+'</div></div>';
+  }).join("")||'<div class="note">当前范围没有调用记录</div>';
+  function roleTable(obj){
+    var keys=Object.keys(obj||{});if(!keys.length)return '<div class="note">暂无岗位数据</div>';
+    return '<div class="table-wrap"><table><thead><tr><th>岗位</th><th class="right">调用</th><th class="right">Token</th><th class="right">估算费用</th></tr></thead><tbody>'+
+      keys.map(function(k){var m=obj[k];return '<tr><td>'+esc(k)+'</td><td class="right">'+Number(m.calls||0)+'</td><td class="right">'+Number(m.total_tokens||0).toLocaleString()+'</td><td class="right">'+usd(m.cost_usd)+'</td></tr>';}).join("")+
+      '</tbody></table></div>';
+  }
+  box.innerHTML='<div class="stats" style="margin-bottom:12px">'+
+    '<div class="stat"><div class="label">调用次数</div><div class="value">'+Number(s.calls||0)+'</div><div class="sub">'+esc(d.range||"")+'</div></div>'+
+    '<div class="stat"><div class="label">输入 Token</div><div class="value">'+Number(s.prompt_tokens||0).toLocaleString()+'</div><div class="sub">prompt</div></div>'+
+    '<div class="stat"><div class="label">输出 Token</div><div class="value">'+Number(s.completion_tokens||0).toLocaleString()+'</div><div class="sub">completion</div></div>'+
+    '<div class="stat"><div class="label">估算成本</div><div class="value">'+usd(s.cost_usd)+'</div><div class="sub">本地价格表估算</div></div>'+
+    '</div>'+
+    '<div class="note" style="margin-bottom:12px">今日 '+usd(b.today_cost_usd)+' / 日预算 '+usd(b.per_day_usd)+' · 单次预算 '+usd(b.per_run_usd)+'。不是厂商账单。</div>'+
+    '<h3 style="font-size:14px;margin:12px 0 6px">按模型</h3>'+usageHtml+
+    '<h3 style="font-size:14px;margin:18px 0 6px">按岗位</h3>'+roleTable(s.by_role_usage)+
+    '<div class="note" style="margin-top:10px">蓝=输入 token，绿=输出 token；长度按当前范围最大模型归一化。</div>';
+}
+if($("modelSearch"))$("modelSearch").oninput=renderModelCatalog;
+if($("modelRefresh"))$("modelRefresh").onclick=function(){loadModelCatalog(true);};
+if($("costRange"))$("costRange").onchange=loadCostPage;
+if($("costRefresh"))$("costRefresh").onclick=loadCostPage;
 window.loadLlmStatus=loadLlmStatus;
 window.loadLlmSettings=loadLlmSettings;
 window.openCostDrawer=openCostDrawer;
-if($("ctlUsage"))$("ctlUsage").onclick=openCostDrawer;
+if($("ctlUsage"))$("ctlUsage").onclick=function(){setView("cost");};
 $("token").value=TOKEN;
 $("tokenSave").onclick=function(){
   try{sessionStorage.setItem(TOKEN_KEY,$("token").value.trim());}catch(e){}
@@ -1646,8 +1819,7 @@ document.addEventListener("DOMContentLoaded",function(){
   left.appendChild(filters);left.appendChild(region);wrap.appendChild(left);wrap.appendChild(right);
   ["alertSearch","alertSince","alertStatus"].forEach(function(id){get(id).oninput=function(){alertPage=1;renderAlerts();};});
   var panel=document.createElement("section"); panel.id="view-settings";panel.className="view";panel.hidden=true;
-  panel.innerHTML='<div class="card"><div class="card-body"><h2>系统设置</h2><p>访问令牌仅保存在当前浏览器会话中。模型密钥由服务器管理。</p><div id="settingsCredentials"></div><p>指标由服务器查询 Prometheus，浏览器使用同源接口。</p></div></div>'+
-    '<div class="card" style="margin-top:12px"><div class="card-body"><h2>模型与成本</h2><div id="settingsLlm"><div class="note">正在读取…</div></div></div></div>';
+  panel.innerHTML='<div class="card"><div class="card-body"><h2>系统设置</h2><p>访问令牌仅保存在当前浏览器会话中。模型密钥由服务器管理。</p><div id="settingsCredentials"></div><p>指标由服务器查询 Prometheus，浏览器使用同源接口。</p><p class="note">模型和成本已移到左侧一级菜单。</p></div></div>';
   document.getElementById("view-desk").parentNode.appendChild(panel);
   var slot=document.getElementById("settingsCredentials");
   slot.appendChild(get("token"));slot.appendChild(get("tokenSave"));
@@ -1655,9 +1827,8 @@ document.addEventListener("DOMContentLoaded",function(){
   nav.firstChild.onclick=function(e){e.preventDefault();location.hash="#/settings";setView("settings");};
   document.querySelector(".menu").appendChild(nav);
   var usageEl=get("ctlUsage");
-  if(usageEl&&window.openCostDrawer)usageEl.onclick=window.openCostDrawer;
+  if(usageEl&&window.setView)usageEl.onclick=function(){window.setView("cost");};
   if(window.loadLlmStatus)window.loadLlmStatus();
-  if(window.loadLlmSettings)window.loadLlmSettings();
   if(location.hash==="#/settings"&&typeof setView==="function"){get("token").style.display="block";get("tokenSave").style.display="inline-flex";setView("settings");}
 });
 window.addEventListener("hashchange",function(){if(typeof setView==="function"){var active=(location.hash||"").replace("#/","")||"desk";setView(active,false);getComputedStyle(document.body);document.getElementById("token").style.display=active==="settings"?"block":"none";document.getElementById("tokenSave").style.display=active==="settings"?"inline-flex":"none";}});

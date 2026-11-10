@@ -123,6 +123,32 @@ class CostStore:
                 out[name] = out.get(name, 0.0) + float(row.get("cost_usd") or 0.0)
             return {k: round(v, 8) for k, v in sorted(out.items())}
 
+        def group_usage(key: str) -> dict[str, dict[str, Any]]:
+            out: dict[str, dict[str, Any]] = {}
+            for row in rows:
+                name = str(row.get(key) or "unknown")
+                item = out.setdefault(
+                    name,
+                    {
+                        "calls": 0,
+                        "prompt_tokens": 0,
+                        "completion_tokens": 0,
+                        "total_tokens": 0,
+                        "cost_usd": 0.0,
+                    },
+                )
+                item["calls"] += 1
+                item["prompt_tokens"] += int(row.get("prompt_tokens") or 0)
+                item["completion_tokens"] += int(row.get("completion_tokens") or 0)
+                item["total_tokens"] += int(row.get("total_tokens") or 0) or (
+                    int(row.get("prompt_tokens") or 0)
+                    + int(row.get("completion_tokens") or 0)
+                )
+                item["cost_usd"] += float(row.get("cost_usd") or 0.0)
+            for item in out.values():
+                item["cost_usd"] = round(item["cost_usd"], 8)
+            return {k: out[k] for k in sorted(out)}
+
         by_day: dict[str, float] = {}
         for row in rows:
             at = _parse_at(str(row.get("at") or ""))
@@ -139,6 +165,9 @@ class CostStore:
             "by_model": group("model"),
             "by_profile": group("profile_id"),
             "by_role": group("role"),
+            "by_model_usage": group_usage("model"),
+            "by_profile_usage": group_usage("profile_id"),
+            "by_role_usage": group_usage("role"),
             "by_day": {k: round(v, 8) for k, v in sorted(by_day.items())},
             "as_of": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
             "source": "local_price_table",

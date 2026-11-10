@@ -12,15 +12,17 @@ import json
 import os
 import re
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from llm.base import LLMError, LLMNotConfigured, Message
+from llm.catalog import discover_models
 from llm.cost import CostLedger
 from llm.errors import classify_llm_error
 from llm.openai_compat import OpenAICompatibleClient
-from llm.profiles import LLMProfile, profile_map
+from llm.profiles import LLMProfile, profile_map, provider_specs
 
 
 def _now() -> str:
@@ -55,6 +57,8 @@ class LLMRuntime:
         self._current_id = self._load_state() or self._default_profile_id()
         self._last_probe: dict[str, Any] | None = None
         self._last_error: dict[str, Any] | None = None
+        self._catalog_cache: dict[str, Any] | None = None
+        self._catalog_cached_at = 0.0
 
     # ---------- 当前 profile ----------
 
@@ -77,7 +81,17 @@ class LLMRuntime:
             profile_id = str(data.get("profile_id") or "")
         except (OSError, json.JSONDecodeError, TypeError):
             return ""
-        return profile_id if profile_id in self.profiles else ""
+        if profile_id in self.profiles:
+            return profile_id
+        if profile_id.startswith("dyn:"):
+            parts = profile_id.split(":", 2)
+            if len(parts) == 3:
+                try:
+                    profile = self.ensure_dynamic_profile(parts[1], parts[2])
+                    return profile.id
+                except ValueError:
+                    pass
+        return ""
 
     def _save_state(self, profile_id: str) -> None:
         if self.state_path is None:
@@ -119,6 +133,55 @@ class LLMRuntime:
     def key_configured(self, profile: LLMProfile | None = None) -> bool:
         profile = profile or self.current_profile()
         return bool(self._key_for(profile))
+
+    def _key_for_spec(self, spec: dict[str, Any]) -> str:
+        if not spec.get("api_key_required", True):
+            return "local"
+        for name in (spec.get("api_key_env"), spec.get("api_key_fallback")):
+            if not name:
+                continue
+            value = os.getenv(str(name), "").strip()
+            if value:
+                return value
+        return ""
+
+    def ensure_dynamic_profile(
+        self,
+        provider: str,
+        model: str,
+        *,
+        label: str = "",
+        context_window: int | None = None,
+        max_output_tokens: int | None = None,
+    ) -> LLMProfile:
+        """把发现到的 provider/model 变成本进程可切换的临时 profile。"""
+        spec = provider_specs().get(provider)
+        if spec is None:
+            raise ValueError(f"未知 provider：{provider}")
+        profile_id = f"dyn:{provider}:{model}"
+        existing = self.profiles.get(profile_id)
+        if existing is not None:
+            return existing
+        notes = ["自动发现的模型"]
+        if context_window:
+            notes.append(f"context={context_window}")
+        if max_output_tokens:
+            notes.append(f"max_output={max_output_tokens}")
+        profile = LLMProfile(
+            id=profile_id,
+            label=label or model,
+            provider=provider,
+            model=model,
+            base_url=str(spec["base_url"]),
+            api_key_env=str(spec.get("api_key_env") or ""),
+            api_key_fallback=str(spec.get("api_key_fallback") or ""),
+            api_key_required=bool(spec.get("api_key_required", True)),
+            price_known=False,
+            note=" · ".join(notes),
+        )
+        with self._lock:
+            self.profiles[profile_id] = profile
+        return profile
 
     def public_profiles(self) -> list[dict[str, Any]]:
         current = self.current_profile().id
@@ -174,6 +237,109 @@ class LLMRuntime:
             "last_error": self._last_error,
             "as_of": _now(),
         }
+
+    # ---------- 动态模型目录 ----------
+
+    async def catalog(self, *, force: bool = False) -> dict[str, Any]:
+        """发现已配置 provider 的模型；失败时保留 curated 档位。"""
+        now = time.monotonic()
+        if (
+            not force
+            and self._catalog_cache is not None
+            and now - self._catalog_cached_at < 300
+        ):
+            return self._catalog_cache
+
+        providers: list[dict[str, Any]] = []
+        current_profile = self.current_profile()
+        current = current_profile.id
+        for provider, spec in provider_specs().items():
+            key = self._key_for_spec(spec)
+            key_required = bool(spec.get("api_key_required", True))
+            error = ""
+            discovered: list[dict[str, Any]] = []
+            if key_required and not key:
+                error = f"未配置 {spec.get('api_key_env') or 'API Key'}"
+            else:
+                discovered, error = await discover_models(
+                    provider=provider,
+                    base_url=str(spec["base_url"]),
+                    api_key=key,
+                )
+
+            entries: list[dict[str, Any]] = []
+            seen_models: set[str] = set()
+            for item in discovered:
+                model_id = str(item["model"])
+                try:
+                    profile = self.ensure_dynamic_profile(
+                        provider,
+                        model_id,
+                        label=str(item.get("label") or model_id),
+                        context_window=item.get("context_window"),
+                        max_output_tokens=item.get("max_output_tokens"),
+                    )
+                except ValueError:
+                    continue
+                # 发现模型和当前 curated 档位是同一个 provider/model 时，
+                # 复用当前 profile，避免“当前模型”在列表里显示成另一个动态 ID。
+                if (
+                    profile.provider == current_profile.provider
+                    and profile.model == current_profile.model
+                ):
+                    profile = current_profile
+                entries.append(
+                    {
+                        **profile.to_public_dict(key_configured=bool(key)),
+                        "provider_label": spec["label"],
+                        "profile_id": profile.id,
+                        "source": "discovered",
+                        "context_window": item.get("context_window"),
+                        "max_output_tokens": item.get("max_output_tokens"),
+                        "current": profile.id == current,
+                    }
+                )
+                seen_models.add(model_id)
+
+            # curated 档位作为 fallback，永远保留；已发现的同名模型不重复。
+            for profile in list(self.profiles.values()):
+                if profile.provider != provider or profile.id.startswith("dyn:"):
+                    continue
+                if profile.model in seen_models:
+                    continue
+                entries.append(
+                    {
+                        **profile.to_public_dict(key_configured=bool(key)),
+                        "provider_label": spec["label"],
+                        "profile_id": profile.id,
+                        "source": "curated",
+                        "context_window": None,
+                        "max_output_tokens": None,
+                        "current": profile.id == current,
+                    }
+                )
+                seen_models.add(profile.model)
+
+            providers.append(
+                {
+                    "provider": provider,
+                    "label": spec["label"],
+                    "base_url": spec["base_url"],
+                    "key_configured": bool(key),
+                    "models": entries,
+                    "error": error,
+                    "source": "discovered" if discovered and not error else "curated",
+                }
+            )
+
+        result = {
+            "providers": providers,
+            "current_profile_id": current,
+            "as_of": _now(),
+        }
+        self._catalog_cache = result
+        self._catalog_cached_at = now
+        return result
 
     # ---------- 客户端 ----------
 

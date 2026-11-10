@@ -142,3 +142,26 @@ BUILTIN_PROFILES: tuple[LLMProfile, ...] = (
 
 def profile_map() -> dict[str, LLMProfile]:
     return {p.id: p for p in BUILTIN_PROFILES}
+
+
+def provider_specs() -> dict[str, dict[str, Any]]:
+    """按 provider 汇总发现模型所需的信息（不包含 Key 值）。"""
+    specs: dict[str, dict[str, Any]] = {}
+    for profile in BUILTIN_PROFILES:
+        if profile.provider in specs:
+            continue
+        specs[profile.provider] = {
+            "provider": profile.provider,
+            "label": {
+                "qwen": "Qwen",
+                "deepseek": "DeepSeek",
+                "moonshot": "Moonshot",
+                "openai": "OpenAI",
+                "local": "Local",
+            }.get(profile.provider, profile.provider.title()),
+            "base_url": profile.base_url,
+            "api_key_env": profile.api_key_env,
+            "api_key_fallback": profile.api_key_fallback,
+            "api_key_required": profile.api_key_required,
+        }
+    return specs

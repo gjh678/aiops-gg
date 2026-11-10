@@ -14,9 +14,9 @@ router = APIRouter(prefix="/api/cost", tags=["cost"], dependencies=[Depends(requ
 
 
 @router.get("/summary")
-def cost_summary(range: Literal["today", "7d", "all"] = "today") -> dict[str, Any]:
+def cost_summary(range: Literal["today", "7d", "30d", "all"] = "today") -> dict[str, Any]:
     runtime = get_runtime()
-    days = {"today": 1, "7d": 7, "all": 0}[range]
+    days = {"today": 1, "7d": 7, "30d": 30, "all": 0}[range]
     if runtime.cost_store is None:
         summary = {"days": days, "calls": 0, "total_tokens": 0, "cost_usd": 0.0}
     else:

@@ -59,6 +59,12 @@ def llm_profiles() -> dict[str, Any]:
     }
 
 
+@router.get("/llm/catalog")
+async def llm_catalog(refresh: bool = False) -> dict[str, Any]:
+    """动态发现已配置 provider 的模型；refresh=true 绕过 5 分钟缓存。"""
+    return await get_runtime().catalog(force=refresh)
+
+
 @router.post("/llm/probe")
 async def llm_probe(req: ProbeRequest) -> dict[str, Any]:
     runtime = get_runtime()

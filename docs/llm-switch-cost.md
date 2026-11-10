@@ -88,9 +88,19 @@ ssh -t root@47.99.2.222 "bash /root/aiops/scripts/set_llm_key.sh --provider deep
 ```text
 GET  /api/system/llm
 GET  /api/system/llm/profiles
+GET  /api/system/llm/catalog?refresh=true
 POST /api/system/llm/probe
 POST /api/system/llm/switch
-GET  /api/cost/summary?range=today|7d|all
+GET  /api/cost/summary?range=today|7d|30d|all
 ```
 
 `/api/system/llm` 返回当前模型、预算、今日 token/费用和最近探测状态，不返回任何密钥。
+
+## 7. 页面入口
+
+左侧主菜单新增两个一级入口：
+
+- **模型**：按 provider 展示从 `/models` 动态发现的模型；Key 未配置的 provider 只能看预置档位，不能切换；点「测试并切换」会先跑 basic / JSON / 工具探测。
+- **成本**：支持今天 / 近 7 天 / 近 30 天 / 全部；显示调用次数、输入/输出 token、估算成本、按模型堆叠条和按岗位表格。
+
+模型发现结果缓存 5 分钟；页面「刷新模型列表」会强制刷新。发现接口失败时保留 curated 预置档位作为 fallback。
