@@ -21,6 +21,7 @@ APP_DIR="${APP_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 ENV_FILE="${ENV_FILE:-${APP_DIR}/.env}"
 SERVICE_NAME="${SERVICE_NAME:-aiops-platform}"
 PORT="${PORT:-8000}"
+STATE_FILE="${LLM_STATE_PATH:-${APP_DIR}/ops/state/llm_profile.json}"
 
 PROVIDER=""
 MODEL=""
@@ -216,6 +217,16 @@ PY
 
 chmod 600 "$ENV_FILE"
 chown "$OWNER" "$ENV_FILE"
+
+# 通过命令行换 provider 时，清掉上次在页面上选择的 profile，
+# 否则服务重启后会优先恢复旧 profile，导致 .env 的新 provider 不生效。
+if [[ -n "$PROVIDER" && -f "$STATE_FILE" ]]; then
+  STATE_BACKUP="${STATE_FILE}.bak-$(date +%Y%m%d-%H%M%S)-$$"
+  cp -a "$STATE_FILE" "$STATE_BACKUP"
+  chmod 600 "$STATE_BACKUP"
+  rm -f "$STATE_FILE"
+  echo "已清除页面模型选择状态：$STATE_FILE（备份：$STATE_BACKUP）"
+fi
 
 COUNT="$(grep -c "^${KEY_ENV}=" "$ENV_FILE" || true)"
 if [[ "$COUNT" -ne 1 ]]; then
