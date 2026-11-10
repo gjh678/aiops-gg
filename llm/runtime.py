@@ -172,7 +172,17 @@ class LLMRuntime:
             ledger=ledger,
             temperature=0.0,
             max_tokens=96 if probe else self.settings.llm_max_tokens,
+            on_error=self._error_sink(profile.id),
         )
+
+    def _error_sink(self, profile_id: str):
+        def _record(exc: Exception) -> None:
+            payload = classify_llm_error(exc)
+            payload["at"] = _now()
+            payload["profile_id"] = profile_id
+            self._last_error = payload
+
+        return _record
 
     def switch(self, profile_id: str) -> dict[str, Any]:
         profile = self.get_profile(profile_id)

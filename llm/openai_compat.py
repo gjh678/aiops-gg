@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import random
 import time
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 import httpx
 
@@ -20,6 +20,7 @@ from llm.base import (
     LLMBadRequest,
     LLMNotConfigured,
     LLMProviderError,
+    LLMError,
     LLMRateLimited,
     LLMTimeout,
     Message,
@@ -41,6 +42,7 @@ class OpenAICompatibleClient:
         temperature: float = 0.0,
         max_tokens: int = 2048,
         transport: httpx.AsyncBaseTransport | None = None,
+        on_error: Callable[[Exception], None] | None = None,
     ) -> None:
         self.model = model
         self._api_key = api_key
@@ -52,6 +54,7 @@ class OpenAICompatibleClient:
         self._ledger = ledger or CostLedger()
         self._transport = transport
         self._client: httpx.AsyncClient | None = None
+        self._on_error = on_error
 
     # ---------- 生命周期 ----------
 
@@ -104,7 +107,15 @@ class OpenAICompatibleClient:
         self._ledger.ensure_within_budget(projected_usd=projected)
 
         started = time.perf_counter()
-        resp, attempts = await self._post_with_retry("/chat/completions", payload)
+        try:
+            resp, attempts = await self._post_with_retry("/chat/completions", payload)
+        except LLMError as exc:
+            if self._on_error is not None:
+                try:
+                    self._on_error(exc)
+                except Exception:  # noqa: BLE001 - 观察者异常不能影响主调用
+                    pass
+            raise
         latency_ms = (time.perf_counter() - started) * 1000
 
         data = resp.json()
