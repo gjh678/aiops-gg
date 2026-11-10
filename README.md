@@ -49,6 +49,9 @@
 <p align="center"><img src="docs/assets/screenshots/02-multi-agent.png" alt="多岗协同工作台" width="960"></p>
 <p align="center"><sub>多岗协同：调度岗 → 诊断岗 → 处置岗的工作流状态与工单队列。</sub></p>
 
+<p align="center"><img src="docs/assets/thesis/fig2-three-role-workflow.png" alt="三岗协同与工单状态机" width="960"></p>
+<p align="center"><sub>论文图：三岗协同流程、人工审批、受控执行与验证闭环。</sub></p>
+
 ### 2. 症状探针，而不是告警状态
 
 第一版采证只查告警是否还在 firing，结果被 `rate(...[2m])` / `increase(...[10m])`
@@ -68,6 +71,9 @@ metric / value / unit / source / at / raw_ref
 
 每条 finding 必须引用真实存在的 evidence id；引用不到真实证据的结论会被移入
 `unverified`，并写入 `evidence_quality`。页面证据抽屉直接展示标签完整度。
+
+<p align="center"><img src="docs/assets/thesis/fig3-evidence-chain.png" alt="证据链" width="960"></p>
+<p align="center"><sub>论文图：证据五标签、finding 引用校验与 verified / unverified 分流。</sub></p>
 
 ### 4. 高置信度误报自动关单
 
@@ -148,6 +154,9 @@ HTTP 层        app/             FastAPI 路由、鉴权、配置、结构化日
               ops/alerts/      告警 JSONL（接入）
               evidence/        原始观测落盘
 ```
+
+<p align="center"><img src="docs/assets/thesis/fig1-system-architecture.png" alt="AIOps 系统总体架构" width="960"></p>
+<p align="center"><sub>论文图：数据源 → 接入与归一化 → 智能诊断 → 处置与治理 → 输出评测的分层架构。</sub></p>
 
 ---
 
@@ -243,6 +252,9 @@ AIOPS_SSH_HOST=127.0.0.1     # 必须显式声明，执行层没有默认主机
 ---
 
 ## 评测与演练数据
+
+<p align="center"><img src="docs/assets/thesis/fig5-experiment-design.png" alt="实验设计" width="960"></p>
+<p align="center"><sub>论文图：30 个案例 / 三组对比 / 450 次回放的实验设计。</sub></p>
 
 ### 检索评测
 
