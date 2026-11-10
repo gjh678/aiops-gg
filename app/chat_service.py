@@ -16,6 +16,7 @@ from typing import Any
 
 from app.config import get_settings
 from app.llm_runtime import get_runtime
+from app.operational_context import build_operational_context
 from app.runtime_probe import build_runtime_context
 from app.switches import effective_switches
 from llm.base import LLMError, Message
@@ -157,10 +158,28 @@ async def answer(question: str, history: list[dict[str, Any]]) -> ChatAnswer:
     question = (question or "").strip()
     knowledge = get_knowledge()
     citations = knowledge.search(question, top_k=4)
+    doc_citations = list(citations)
     try:
         runtime_context = await build_runtime_context(question)
     except Exception:
         runtime_context = "【运行时观测】采集失败；不要声称看到了实时状态。"
+    try:
+        operational = build_operational_context(question)
+        operational_context = operational.text
+        next_index = len(citations) + 1
+        for item in operational.citations:
+            citations.append(
+                ChatCitation(
+                    index=next_index,
+                    source=item.source,
+                    section=item.section,
+                    text=item.text,
+                    score=0.0,
+                )
+            )
+            next_index += 1
+    except Exception:
+        operational_context = "【告警与工单】读取失败；不要编造不存在的告警或工单。"
     runtime = get_runtime()
     profile = runtime.current_profile()
     messages: list[Message] = [
@@ -171,14 +190,17 @@ async def answer(question: str, history: list[dict[str, Any]]) -> ChatAnswer:
                 "规则：\n"
                 "1. 优先依据【参考资料】和【当前系统状态】回答；引用资料时在句末使用 [1][2]。\n"
                 "2. 如果资料没有覆盖，明确说“知识库没有找到相关文档”，可以补充通用运维建议，但要标注“通用建议”。\n"
-                "3. 【运行时观测】是服务端在本次请求时采集的只读快照；可以引用其中的数值，但不要声称执行过命令、修改过配置、看过实时日志，或编造快照中没有的数据。\n"
+                "3. 【运行时观测】和【告警与工单】是服务端在本次请求时读取的只读快照；可以引用其中的数值/记录，但不要声称执行过命令、修改过配置、看过实时日志，或编造快照中没有的数据。\n"
                 "4. 不输出 API Key、Token、密码；不提供绕过审批的写操作。\n"
                 "5. 回答尽量结构化：结论 → 依据 → 建议/下一步。"
             ),
         ),
         Message(
             role="system",
-            content=f"【当前系统状态】{_system_status()}\n\n{runtime_context}\n\n{_context_block(citations)}",
+            content=(
+                f"【当前系统状态】{_system_status()}\n\n"
+                f"{runtime_context}\n\n{operational_context}\n\n{_context_block(doc_citations)}"
+            ),
         ),
     ]
     # 只取最近 8 条，避免上下文无限增长；保留 user/assistant 顺序。
