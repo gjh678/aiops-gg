@@ -27,6 +27,11 @@
 | RAG 检索 MRR | **0.947**（66 题，hybrid + rerank） |
 | 系统助手 | **多会话历史 + 文档引用 + 会话删除 + 两侧栏隐藏** |
 
+### 状态总览
+
+<p align="center"><img src="docs/assets/screenshots/01-dashboard.png" alt="AIOps 状态总览" width="960"></p>
+<p align="center"><sub>状态总览：资源曲线、平台健康度、工单与告警统计、当前模型和 Token 预算。</sub></p>
+
 ---
 
 ## 核心能力
@@ -41,11 +46,17 @@
 「命令返回成功」和「故障已恢复」在代码里是两个不同的事实。`executing` 只能迁移到
 `verifying`，而 `verifying → closed` 必须携带验证依据；空对象会被直接拒绝（HTTP 422）。
 
+<p align="center"><img src="docs/assets/screenshots/02-multi-agent.png" alt="多岗协同工作台" width="960"></p>
+<p align="center"><sub>多岗协同：调度岗 → 诊断岗 → 处置岗的工作流状态与工单队列。</sub></p>
+
 ### 2. 症状探针，而不是告警状态
 
 第一版采证只查告警是否还在 firing，结果被 `rate(...[2m])` / `increase(...[10m])`
 的窗口拖死。现在每条规则配一个症状探针，直接查「故障是否还在发生」的即时指标；
 探针阈值从告警规则表达式自动解析，避免硬编码阈值与规则漂移。
+
+<p align="center"><img src="docs/assets/screenshots/05-alert-center.png" alt="告警中心" width="960"></p>
+<p align="center"><sub>告警中心：告警列表、详情、处理状态，以及一键发起诊断的上下文。</sub></p>
 
 ### 3. 证据五标签 + 结论引用约束
 
@@ -91,6 +102,9 @@ remediation.steps = []
 - MCP：独立进程、标准协议，外部客户端可列出并真实调用工具；支持 `--scope asset:...` 作用域，越权对象静默过滤（默认拒绝）
 - 成本：调用前预算闸门，按次记账，不做事后算账
 
+<p align="center"><img src="docs/assets/screenshots/03-model-config.png" alt="模型配置" width="960"></p>
+<p align="center"><sub>模型配置：Provider、模型发现、Key 配置状态与连接测试；截图中的服务器命令区域已隐藏。</sub></p>
+
 ### 8. 四类采集面 + 日志，判活口径不混用
 
 | 采集面 | 抓取器 | 能回答的问题 | 误用会怎样 |
@@ -113,6 +127,9 @@ remediation.steps = []
 - 可读性布局：会话栏和引用栏固定宽度，聊天区左右边缘各有一个独立按钮，分别收起/展开会话栏和引用栏，聊天区自动占满剩余空间；
 - 边界明确：只读问答，不执行命令、不改配置、不泄露 Key；没有资料时明确标注“通用建议”；
 - 当前限制：尚未接入用户自建知识库上传、企业 Wiki 连接器和向量检索，当前使用 BM25 文档检索。
+
+<p align="center"><img src="docs/assets/screenshots/04-system-assistant.png" alt="系统助手" width="960"></p>
+<p align="center"><sub>系统助手：多会话历史、消息区、引用来源和固定宽度的两侧栏。</sub></p>
 
 ---
 
