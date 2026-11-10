@@ -227,6 +227,8 @@
           <h2>模型</h2>
           <div class="extra">
             <input id="modelSearch" type="search" placeholder="搜索 provider / model..." style="min-width:220px">
+            <button class="btn btn--sm" type="button" id="modelCollapseAll">收起全部</button>
+            <button class="btn btn--sm" type="button" id="modelExpandAll">展开全部</button>
             <button class="btn btn--sm" type="button" id="modelRefresh">刷新模型列表</button>
           </div>
         </div>
@@ -567,7 +569,7 @@ function openCostDrawer(){
 }
 
 /* ---------- 模型页：服务端发现 + 选择切换 ---------- */
-var modelCatalogState={data:null,expanded:{}};
+var modelCatalogState={data:null,expanded:{},collapsed:{}};
 function fmtContext(v){
   var n=Number(v||0);
   if(n>=1000000)return (n/1000000).toFixed(n%1000000?1:0)+"M";
@@ -578,7 +580,15 @@ function loadModelCatalog(force){
   var box=$("modelCatalog");if(!box)return;
   box.innerHTML='<div class="note">正在从已配置 provider 发现模型…</div>';
   api("/api/system/llm/catalog"+(force?"?refresh=1":""))
-    .then(function(d){modelCatalogState.data=d;renderModelCatalog();})
+    .then(function(d){
+      modelCatalogState.data=d;
+      (d.providers||[]).forEach(function(p){
+        var hasCurrent=(p.models||[]).some(function(m){return m.current;});
+        if(hasCurrent)modelCatalogState.collapsed[p.provider]=false;
+        else if(modelCatalogState.collapsed[p.provider]===undefined)modelCatalogState.collapsed[p.provider]=true;
+      });
+      renderModelCatalog();
+    })
     .catch(function(e){box.innerHTML='<div class="alert-box"><div>读取模型目录失败：'+esc(e.message)+'</div></div>';});
 }
 function renderModelCatalog(){
@@ -604,15 +614,19 @@ function renderModelCatalog(){
       return String(a.model||"").localeCompare(String(b.model||""));
     });
     if(q&&!models.length)return;
+    var collapsed=!!modelCatalogState.collapsed[p.provider];
+    var showModels=q||!collapsed;
     var expanded=!!modelCatalogState.expanded[p.provider];
     var shown=q?models:(expanded?models:models.slice(0,8));
     html+='<div style="border:1px solid var(--line,#e5e7eb);border-radius:10px;padding:12px;margin-bottom:12px">'+
-      '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px">'+
+      '<div data-model-provider="'+esc(p.provider)+'" role="button" tabindex="0" aria-expanded="'+(showModels?"true":"false")+'" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;cursor:pointer">'+
+      '<span style="width:14px;color:#64748b;font-weight:700">'+(showModels?"▾":"▸")+'</span>'+
       '<b style="font-size:15px">'+esc(p.label||p.provider)+'</b>'+
       '<span class="tag '+(p.key_configured?"tag--success":"tag--warning")+'">'+(p.key_configured?"Key 已配置":"Key 未配置")+'</span>'+
+      '<span class="note">'+models.length+' 个模型</span>'+
       '<span class="note mono">'+esc(p.base_url||"")+'</span></div>'+
       (p.error?'<div class="note" style="color:#b45309">发现失败：'+esc(p.error)+'</div>':"")+
-      (models.length?'<div style="display:grid;gap:6px">'+shown.map(function(m){
+      (!showModels?'<div class="note">已收起；点 provider 标题展开。</div>':(models.length?'<div style="display:grid;gap:6px">'+shown.map(function(m){
         var current=!!m.current;
         var price=m.price&&m.price.known===false?"价格未登记（按保守价估算）":("$"+Number((m.price&&m.price.input_per_1m)||0).toFixed(2)+" / $"+Number((m.price&&m.price.output_per_1m)||0).toFixed(2)+" per 1M");
         var ctx=m.context_window?(' · ctx '+fmtContext(m.context_window)):"";
@@ -621,8 +635,8 @@ function renderModelCatalog(){
           '<div><b>'+esc(m.label||m.model)+'</b> '+(current?'<span class="tag tag--success">当前</span>':"")+
           '<div class="note mono">'+esc(m.provider)+' / '+esc(m.model)+ctx+out+' · '+price+' · '+(m.source==="discovered"?"发现":"预置")+'</div></div>'+
           '<button class="btn btn--sm" data-model-profile="'+esc(m.profile_id)+'" '+(p.key_configured&&!current?"":"disabled")+'>'+(current?"当前使用":"测试并切换")+'</button></div>';
-      }).join("")+'</div>':'<div class="note">没有发现可用模型</div>')+
-      (!q&&models.length>8?'<button class="btn btn--link btn--sm" type="button" data-model-more="'+esc(p.provider)+'" style="margin-top:6px">'+(expanded?"收起":"展开全部 "+models.length+" 个模型")+'</button>':"")+
+      }).join("")+'</div>':'<div class="note">没有发现可用模型</div>'))+
+      (showModels&&!q&&models.length>8?'<button class="btn btn--link btn--sm" type="button" data-model-more="'+esc(p.provider)+'" style="margin-top:6px">'+(expanded?"收起":"展开全部 "+models.length+" 个模型")+'</button>':"")+
       '</div>';
   });
   box.innerHTML=html||'<div class="note">没有匹配的模型；检查 provider Key 或点“刷新模型列表”。</div>';
@@ -635,6 +649,14 @@ function renderModelCatalog(){
       modelCatalogState.expanded[key]=!modelCatalogState.expanded[key];
       renderModelCatalog();
     };
+  });
+  box.querySelectorAll("[data-model-provider]").forEach(function(b){
+    b.onclick=function(){
+      var key=b.getAttribute("data-model-provider");
+      modelCatalogState.collapsed[key]=!modelCatalogState.collapsed[key];
+      renderModelCatalog();
+    };
+    b.onkeydown=function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();b.click();}};
   });
 }
 function loadCostPage(){
@@ -678,6 +700,14 @@ function renderCostPage(d){
 }
 if($("modelSearch"))$("modelSearch").oninput=renderModelCatalog;
 if($("modelRefresh"))$("modelRefresh").onclick=function(){loadModelCatalog(true);};
+if($("modelCollapseAll"))$("modelCollapseAll").onclick=function(){
+  ((modelCatalogState.data&&modelCatalogState.data.providers)||[]).forEach(function(p){modelCatalogState.collapsed[p.provider]=true;});
+  renderModelCatalog();
+};
+if($("modelExpandAll"))$("modelExpandAll").onclick=function(){
+  ((modelCatalogState.data&&modelCatalogState.data.providers)||[]).forEach(function(p){modelCatalogState.collapsed[p.provider]=false;});
+  renderModelCatalog();
+};
 if($("costRange"))$("costRange").onchange=loadCostPage;
 if($("costRefresh"))$("costRefresh").onclick=loadCostPage;
 window.loadLlmStatus=loadLlmStatus;
