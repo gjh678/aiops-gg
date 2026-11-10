@@ -674,13 +674,18 @@ function renderCostPage(d){
   var names=Object.keys(models);
   var maxTokens=1;
   names.forEach(function(k){maxTokens=Math.max(maxTokens,Number(models[k].total_tokens||0));});
-  var usageHtml=names.map(function(k){
-    var m=models[k],total=Number(m.total_tokens||0),pct=Math.max(3,Math.round(total/maxTokens*100));
-    var pin=total?Math.round(Number(m.prompt_tokens||0)/total*100):0;
-    return '<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;gap:10px"><b>'+esc(k)+'</b><span class="note">'+Number(m.calls||0)+' 次 · '+total.toLocaleString()+' tokens · '+usd(m.cost_usd)+'</span></div>'+
-      '<div style="height:9px;background:#eef2f7;border-radius:99px;overflow:hidden;display:flex"><span style="width:'+pin+'%;background:#2563eb"></span><span style="width:'+(100-pin)+'%;background:#22c55e"></span></div>'+
-      '<div class="note">输入 '+Number(m.prompt_tokens||0).toLocaleString()+' · 输出 '+Number(m.completion_tokens||0).toLocaleString()+'</div></div>';
-  }).join("")||'<div class="note">当前范围没有调用记录</div>';
+  var usageHtml=names.length?('<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px">'+names.map(function(k){
+    var m=models[k],total=Number(m.total_tokens||0),pin=total?Math.round(Number(m.prompt_tokens||0)/total*100):0;
+    return '<div style="border:1px solid var(--line,#e5e7eb);border-radius:12px;padding:14px;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.03)">'+
+      '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">'+
+        '<div style="min-width:0"><div style="font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(k)+'">'+esc(k)+'</div>'+
+        '<div class="note">'+Number(m.calls||0)+' 次调用 · '+total.toLocaleString()+' tokens</div></div>'+
+        '<div style="text-align:right;flex:none"><div style="font-weight:600">'+usd(m.cost_usd)+'</div><div class="note">估算费用</div></div>'+
+      '</div>'+
+      '<div style="height:8px;background:#eef2f7;border-radius:99px;overflow:hidden;display:flex;margin-top:12px"><span title="输入" style="width:'+pin+'%;background:#2563eb"></span><span title="输出" style="width:'+(100-pin)+'%;background:#22c55e"></span></div>'+
+      '<div class="note" style="display:flex;justify-content:space-between;gap:8px;margin-top:7px"><span>输入 '+Number(m.prompt_tokens||0).toLocaleString()+'</span><span>输出 '+Number(m.completion_tokens||0).toLocaleString()+'</span></div>'+
+    '</div>';
+  }).join("")+'</div>'):'<div class="note">当前范围没有调用记录</div>';
   function roleTable(obj){
     var keys=Object.keys(obj||{});if(!keys.length)return '<div class="note">暂无岗位数据</div>';
     return '<div class="table-wrap"><table><thead><tr><th>岗位</th><th class="right">调用</th><th class="right">Token</th><th class="right">估算费用</th></tr></thead><tbody>'+
@@ -694,7 +699,7 @@ function renderCostPage(d){
     '<div class="stat"><div class="label">估算成本</div><div class="value">'+usd(s.cost_usd)+'</div><div class="sub">本地价格表估算</div></div>'+
     '</div>'+
     '<div class="note" style="margin-bottom:12px">今日 '+usd(b.today_cost_usd)+' / 日预算 '+usd(b.per_day_usd)+' · 单次预算 '+usd(b.per_run_usd)+'。不是厂商账单。</div>'+
-    '<h3 style="font-size:14px;margin:12px 0 6px">按模型</h3>'+usageHtml+
+    '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:14px 0 8px"><h3 style="font-size:14px;margin:0">按模型</h3><span class="note">条形按 token 比例</span></div>'+usageHtml+
     '<h3 style="font-size:14px;margin:18px 0 6px">按岗位</h3>'+roleTable(s.by_role_usage)+
     '<div class="note" style="margin-top:10px">蓝=输入 token，绿=输出 token；长度按当前范围最大模型归一化。</div>';
 }
