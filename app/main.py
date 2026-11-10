@@ -27,6 +27,7 @@ from app.api.team_routes import router as team_router
 from app.config import get_settings
 from app.llm_runtime import get_runtime
 from app.logging import get_logger, setup_logging
+from app.mcp_auth import MCPAuthMiddleware
 
 logger = get_logger(__name__)
 STARTED_AT = time.time()
@@ -106,7 +107,7 @@ def create_app() -> FastAPI:
             host="0.0.0.0",
         )
         app.state.mcp_app = mcp_app
-        app.mount("/mcp", mcp_app)
+        app.mount("/mcp", MCPAuthMiddleware(mcp_app))
     except Exception as exc:  # pragma: no cover - 可选依赖/运行时保护
         logger.warning("MCP mount skipped: %s", exc)
 

@@ -306,7 +306,8 @@ AIOPS_SSH_HOST=127.0.0.1     # 必须显式声明，执行层没有默认主机
 - 工具注册表覆盖运行时快照、PromQL、Loki、采集目标、告警、工单、拓扑；
 - 聊天先做 Expert 路由，再按问题按需调用工具，并把 `tool_calls` 写入消息与审计表；
 - 工具审计按 `tenant_id / user_id / role` 隔离，入口见 `/api/agent/audit`；
-- MCP 工具通过 `/mcp/` 暴露，只读，越权资产由作用域过滤；
+- MCP 工具通过 `/mcp/` 暴露，只读，越权资产由作用域过滤；访问时需带
+  `X-Access-Token` 或 `Authorization: Bearer <ACCESS_TOKEN>`（未配置 ACCESS_TOKEN 时仅适合本地开发）；
 - Wiki 支持草稿 → 发布 → 进入私有检索；`KB_VECTOR_ENABLED=true` 且 embedding 可用时，
   私有召回会叠加向量结果，失败自动回退 BM25，不做伪向量。
 
@@ -425,6 +426,8 @@ legacy/              旧版多岗实现，本地留档，不提交 Git
 3. **证据标签依赖模型填写**：实测完整度平均 79%，需要从工具真实观测做确定性回填。
 4. **真实微服务拓扑尚未部署**：目前以主机级与容器级故障为主，Sock Shop 等微服务栈还未上服务器。
 5. **消融实验未跑**：`eval/ablation.py` 已就绪，还需要单岗 vs 三岗、上下文策略、知识库有无的对照数据。
+6. **私有向量召回需单独配置**：`KB_VECTOR_ENABLED` 默认关闭；当前环境只有对话模型，没有独立 embedding Key，
+   因此生产默认走 BM25。配置可用的 embedding 服务和 `EMBEDDING_MODEL` 后会自动叠加向量召回，失败自动回退。
 
 ---
 
