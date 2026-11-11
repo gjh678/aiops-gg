@@ -82,6 +82,10 @@
     </nav>
   </header>
 
+  <div class="panel" id="livePanel" style="display:none">
+    <div class="totals" id="liveText"></div>
+  </div>
+
   <div class="panel">
     <textarea id="query" placeholder="描述告警或现象，例如：catalogue 服务 P99 从 120ms 涨到 2s，同时出现 5xx 告警">当前这台主机资源疑似异常，请三岗协同诊断并给出处置方案</textarea>
     <div class="actions">
@@ -145,6 +149,8 @@ const TOKEN = (() => {
 })();
 const $ = (id) => document.getElementById(id);
 let CASE = null;
+let LIVE_LOCK = false;
+let LIVE_RENDERED = "";
 
 const ROLE_LABEL = {review_dispatch:"复盘调度岗", diagnosis:"诊断岗", remediation:"处置岗"};
 const STATUS_LABEL = {
@@ -177,6 +183,52 @@ async function api(path, body){
 }
 
 function setState(text, cls){ const el = $("state"); el.textContent = text; el.className = "badge " + cls; }
+
+function liveEventText(job){
+  const events = job.events || [];
+  const event = events.length ? events[events.length - 1] : {};
+  const role = ROLE_LABEL[event.role] || event.role || "调度";
+  const status = STATUS_LABEL[event.status] || event.status || "运行中";
+  return role + " · " + status + (event.at ? " · " + event.at : "");
+}
+
+async function pollLiveJob(){
+  if (LIVE_LOCK) return;
+  LIVE_LOCK = true;
+  try {
+    const data = await api("/api/team/jobs?source=wecom&limit=10");
+    const job = (data.jobs || [])[0];
+    if (!job) return;
+    if (job.state === "running") {
+      const started = Date.parse(job.started_at || "") || Date.now();
+      $("livePanel").style.display = "block";
+      $("liveText").innerHTML =
+        "<span>企业微信发起 <b>" + esc(job.case_id || job.job_id) + "</b></span>" +
+        "<span>" + esc(liveEventText(job)) + "</span>" +
+        "<span>运行 <b>" + Math.max(0, Math.round((Date.now() - started) / 1000)) + " s</b></span>";
+      if (!CASE) setState("企微发起 · 运行中", "run");
+    } else if (job.result && (!CASE || CASE.case_id === job.case_id)) {
+      CASE = job.result;
+      if (LIVE_RENDERED !== job.case_id) {
+        render(CASE);
+        LIVE_RENDERED = job.case_id;
+      }
+      $("livePanel").style.display = "block";
+      $("liveText").innerHTML =
+        "<span>企业微信发起 <b>" + esc(job.case_id) + "</b></span>" +
+        "<span>任务结束：<b>" + esc(job.state || "") + "</b></span>";
+    } else if (job.state === "failed") {
+      $("livePanel").style.display = "block";
+      $("liveText").innerHTML =
+        "<span>企业微信发起 <b>" + esc(job.case_id || job.job_id) + "</b></span>" +
+        "<span class=\"kv warn\">失败：" + esc(job.error || "任务失败") + "</span>";
+    }
+  } catch (e) {
+    // 控制台不应因为实时发现接口暂时不可用而打断手动诊断
+  } finally {
+    LIVE_LOCK = false;
+  }
+}
 
 async function startTeam(){
   const query = $("query").value.trim();
@@ -304,6 +356,9 @@ function render(c){
   $("ticket").textContent = c.ticket_dir ? ("工单目录：" + c.ticket_dir) : "";
   $("err").textContent = status === "aborted" ? ("工单中止：" + (c.stop_reason || "")) : "";
 }
+
+setInterval(pollLiveJob, 3000);
+pollLiveJob();
 </script>
 </body>
 </html>

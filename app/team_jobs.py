@@ -20,12 +20,13 @@ class TeamJobRegistry:
         self._jobs: dict[str, dict[str, Any]] = {}
         self.max_jobs = max_jobs
 
-    def create(self, case_id: str, query: str, *, alert_id: str = "") -> dict:
+    def create(self, case_id: str, query: str, *, alert_id: str = "", source: str = "web") -> dict:
         job = {
             "job_id": case_id,
             "case_id": case_id,
             "query": query,
             "alert_id": alert_id,
+            "source": source,
             "state": "running",
             "started_at": _now(),
             "updated_at": _now(),
@@ -37,6 +38,13 @@ class TeamJobRegistry:
         while len(self._jobs) > self.max_jobs:
             self._jobs.pop(next(iter(self._jobs)))
         return self.snapshot(case_id)
+
+    def list_snapshots(self, *, limit: int = 20, source: str | None = None) -> list[dict[str, Any]]:
+        """按创建时间倒序返回任务快照，供控制台发现企微发起的任务。"""
+        items = list(self._jobs.values())
+        if source:
+            items = [item for item in items if str(item.get("source") or "") == source]
+        return [dict(item) for item in reversed(items[-max(1, limit):])]
 
     def emit(self, event: dict[str, Any]) -> None:
         case_id = str(event.get("case_id") or "")

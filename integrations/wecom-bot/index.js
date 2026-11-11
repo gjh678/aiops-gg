@@ -186,6 +186,7 @@ async function startTeamJob(chat, frame, alert, explicitId = "") {
   const payload = {
     alert_id: explicitId || String(picked.id || ""),
     query: alertQuery(picked),
+    source: "wecom",
   };
   const r = await fetch(`${BASE}/api/team/jobs`, {
     method: "POST",
@@ -346,7 +347,13 @@ async function pollAlerts() {
     const ids = new Set(firing.map((a) => String(a.id || a.fingerprint || "")).filter(Boolean));
     if (alertSeen === null) {
       alertSeen = ids;
-      log(`告警轮询基线 ${alertSeen.size} 条；之后的新 firing 告警会主动推送`);
+      if (firing.length) {
+        lastAlert = firing[0];
+        lastAlertChatKey = ALERT_CHAT_ID || lastChatKey;
+        log(`告警轮询基线 ${alertSeen.size} 条；最近一条 firing 告警可用于回复诊断`);
+      } else {
+        log(`告警轮询基线 ${alertSeen.size} 条；之后的新 firing 告警会主动推送`);
+      }
       return;
     }
     const fresh = firing.filter((a) => {

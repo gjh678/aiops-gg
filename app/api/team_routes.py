@@ -37,6 +37,7 @@ _MAX_CACHED_CASES = 50
 class TeamRunRequest(BaseModel):
     alert_id: str = Field(default="", max_length=128)
     query: str = Field(min_length=1, max_length=4000, description="告警或现象描述")
+    source: str = Field(default="web", max_length=32, description="任务来源：web / wecom / api")
 
 
 class ApproveRequest(BaseModel):
@@ -163,7 +164,7 @@ async def start_job(
     if any(not task.done() for task in _tasks):
         raise HTTPException(status_code=409, detail="已有诊断任务运行中，请等待完成")
     case_id = new_case_id()
-    snapshot = jobs.create(case_id, req.query, alert_id=req.alert_id)
+    snapshot = jobs.create(case_id, req.query, alert_id=req.alert_id, source=req.source)
     task = asyncio.create_task(_run_job(case_id, req, orchestrator, store))
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
@@ -180,6 +181,16 @@ async def get_job(case_id: str, store: TicketStore = Depends(get_store)) -> dict
         raise HTTPException(status_code=404, detail="任务不存在或服务已重启")
     return {"case_id": case_id, "state": "completed", "events": [],
             "result": _payload(case, store)}
+
+
+@router.get("/jobs")
+async def list_jobs(
+    limit: int = Query(20, ge=1, le=100),
+    source: str = Query(default="", max_length=32),
+) -> dict:
+    """列出内存中的任务，控制台用它发现企业微信发起的实时任务。"""
+    items = jobs.list_snapshots(limit=limit, source=source or None)
+    return {"count": len(items), "jobs": items}
 
 
 @router.post("/run")
