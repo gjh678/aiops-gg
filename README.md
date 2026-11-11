@@ -17,7 +17,7 @@
 |---|---|
 | 当前版本 | **0.2.1** |
 | 核心代码 | **约 15,000 行**（9 个业务模块 + 4 个采集面适配） |
-| 单元测试 | **287 passed**（33 个测试文件） |
+| 单元测试 | **289 passed**（34 个测试文件） |
 | 采集目标 | **16 个**（2 主机 + 4 服务 + 1 网络设备 + 7 探测 + 1 自抓 + 1 故障靶子） |
 | 资产类型 | 主机 2 台、网络设备 1 台（模拟交换机，SNMP if_mib） |
 | 数据源 | Prometheus / Loki / Docker / SSH / SNMP / blackbox 探测 |
@@ -232,7 +232,7 @@ curl http://127.0.0.1:8000/tools
 
 ```bash
 pytest -q
-# 287 passed
+# 289 passed
 ```
 
 ### 单岗诊断
@@ -303,6 +303,8 @@ AIOPS_SSH_HOST=127.0.0.1     # 必须显式声明，执行层没有默认主机
 | GET | `/api/assets/status` | 首次使用状态（资产数、模型是否配置） |
 | GET | `/api/assets/onboard-script` | 下载新服务器接入脚本（公开） |
 | POST | `/api/assets/register` | 新服务器凭一次性 token 自注册（公开） |
+| POST | `/api/feishu/events` | 飞书自建应用事件回调（公开） |
+| GET | `/api/feishu/status` | 飞书应用/群机器人配置状态 |
 | POST | `/mcp/` | MCP Streamable HTTP 工具入口 |
 
 ### Agent 工具层（2026-11-10）
@@ -334,6 +336,38 @@ AIOPS_SSH_HOST=127.0.0.1     # 必须显式声明，执行层没有默认主机
 ```bash
 cp ops/assets/assets.empty.json ops/assets/assets.json
 ```
+
+### 飞书接入（2026-11-11）
+
+**告警推送到群**：在飞书群添加「自定义机器人」，填到：
+
+```env
+FEISHU_WEBHOOK=https://open.feishu.cn/open-apis/bot/v2/hook/...
+FEISHU_SECRET=签名校验密钥（未开启可留空）
+```
+
+Alertmanager 调 `POST /api/alerts/webhook` 后，告警会落库并推送到群；
+`POST /api/alerts/test` 可测试通道。
+
+**聊天机器人**：在飞书开放平台创建企业自建应用，开启 `im:message` 权限，
+事件订阅地址填：
+
+```text
+https://<你的公网域名>/api/feishu/events
+```
+
+然后配置：
+
+```env
+FEISHU_APP_ID=
+FEISHU_APP_SECRET=
+FEISHU_VERIFICATION_TOKEN=
+# 飞书开启加密事件时填写，否则留空
+FEISHU_ENCRYPT_KEY=
+```
+
+飞书回调需要公网 HTTPS（建议反向代理）；收到 `im.message.receive_v1` 后会调用
+同一个 AIOps 助手并把回答发回群聊/单聊，同一 `message_id` 会去重。
 
 ---
 

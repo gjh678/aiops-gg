@@ -14,6 +14,8 @@ from fastapi.staticfiles import StaticFiles
 from app.api.action_routes import router as action_router
 from app.api.asset_routes import public_router as public_asset_router
 from app.api.asset_routes import router as asset_router
+from app.api.feishu_routes import public_router as public_feishu_router
+from app.api.feishu_routes import router as feishu_router
 from app.api.chat_routes import router as chat_router
 from app.api.agent_routes import router as agent_router
 from app.api.kb_routes import router as kb_router
@@ -91,6 +93,8 @@ def create_app() -> FastAPI:
     app.include_router(recovery_router)
     app.include_router(public_asset_router)
     app.include_router(asset_router)
+    app.include_router(public_feishu_router)
+    app.include_router(feishu_router)
     app.include_router(chat_router)
     app.include_router(agent_router)
     app.include_router(kb_router)

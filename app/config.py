@@ -58,6 +58,13 @@ class Settings(BaseSettings):
     notify_log_path: str = "ops/state/notify.jsonl"
     feishu_webhook: str = ""
     feishu_secret: str = ""
+    # 飞书自建应用机器人：收消息 + 主动回复
+    feishu_app_id: str = ""
+    feishu_app_secret: str = ""
+    feishu_verification_token: str = ""
+    feishu_encrypt_key: str = ""
+    feishu_api_base: str = "https://open.feishu.cn"
+    feishu_db_path: str = "ops/state/feishu.db"
     wecom_webhook: str = ""
     file_sd_dir: str = "ops/assets/targets"
 

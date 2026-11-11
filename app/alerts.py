@@ -12,11 +12,15 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import urllib.request
 import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+from app.config import get_settings
+from app.notify import feishu_sign
 
 STATE_OPEN = "open"
 STATE_INVESTIGATING = "investigating"
@@ -78,10 +82,17 @@ def recent(limit: int = 50) -> list[dict[str, Any]]:
 
 def push_feishu(text: str) -> dict[str, Any]:
     """推送到飞书群机器人。未配置 webhook 时返回 skipped。"""
-    url = os.environ.get("FEISHU_WEBHOOK", "").strip()
+    settings = get_settings()
+    url = (settings.feishu_webhook or os.environ.get("FEISHU_WEBHOOK", "")).strip()
     if not url:
         return {"ok": False, "skipped": True, "reason": "未配置 FEISHU_WEBHOOK"}
-    body = json.dumps({"msg_type": "text", "content": {"text": text}}).encode()
+    payload: dict[str, Any] = {"msg_type": "text", "content": {"text": text}}
+    secret = (settings.feishu_secret or "").strip()
+    if secret:
+        ts = str(int(time.time()))
+        payload["timestamp"] = ts
+        payload["sign"] = feishu_sign(secret, ts)
+    body = json.dumps(payload, ensure_ascii=False).encode()
     req = urllib.request.Request(
         url, data=body, headers={"Content-Type": "application/json"},
     )
