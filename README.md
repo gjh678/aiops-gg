@@ -17,7 +17,7 @@
 |---|---|
 | 当前版本 | **0.2.1** |
 | 核心代码 | **约 15,000 行**（9 个业务模块 + 4 个采集面适配） |
-| 单元测试 | **284 passed**（32 个测试文件） |
+| 单元测试 | **285 passed**（33 个测试文件） |
 | 采集目标 | **16 个**（2 主机 + 4 服务 + 1 网络设备 + 7 探测 + 1 自抓 + 1 故障靶子） |
 | 资产类型 | 主机 2 台、网络设备 1 台（模拟交换机，SNMP if_mib） |
 | 数据源 | Prometheus / Loki / Docker / SSH / SNMP / blackbox 探测 |
@@ -232,7 +232,7 @@ curl http://127.0.0.1:8000/tools
 
 ```bash
 pytest -q
-# 284 passed
+# 285 passed
 ```
 
 ### 单岗诊断
@@ -299,6 +299,9 @@ AIOPS_SSH_HOST=127.0.0.1     # 必须显式声明，执行层没有默认主机
 | GET / POST | `/api/kb/wiki` | 列出 / 新建 Wiki 草稿 |
 | POST | `/api/kb/wiki/{id}/publish` | 发布 Wiki 并进入私有检索 |
 | POST | `/api/kb/wiki/generate` | 用当前模型生成 Wiki 草稿 |
+| GET / POST | `/api/assets/onboarding` | 列出 / 创建服务器接入任务 |
+| GET | `/api/assets/onboard-script` | 下载新服务器接入脚本（公开） |
+| POST | `/api/assets/register` | 新服务器凭一次性 token 自注册（公开） |
 | POST | `/mcp/` | MCP Streamable HTTP 工具入口 |
 
 ### Agent 工具层（2026-11-10）
@@ -310,6 +313,16 @@ AIOPS_SSH_HOST=127.0.0.1     # 必须显式声明，执行层没有默认主机
   `X-Access-Token` 或 `Authorization: Bearer <ACCESS_TOKEN>`（未配置 ACCESS_TOKEN 时仅适合本地开发）；
 - Wiki 支持草稿 → 发布 → 进入私有检索；`KB_VECTOR_ENABLED=true` 且 embedding 可用时，
   私有召回会叠加向量结果，失败自动回退 BM25，不做伪向量。
+
+### 新服务器一键接入（2026-11-11）
+
+1. 在 `/assets` 页面填写 `asset_id / hostname / mgmt_ip`，生成一条安装命令；
+2. 在新服务器执行命令，脚本安装 `node_exporter`、创建 systemd 服务、校验 `/metrics`，
+   再用一次性 token 调 `/api/assets/register`；
+3. 注册成功后写入 `assets.json`，重建 `ops/assets/targets/*.json`，Prometheus 30 秒内自动发现；
+4. 注册 token 只存摘要、单次有效，平台主 `ACCESS_TOKEN` 不发给新服务器。
+
+脚本参数、NAT/frp 场景和防火墙说明见 `scripts/onboard_server.sh` 顶部注释。
 
 ---
 

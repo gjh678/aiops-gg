@@ -54,6 +54,7 @@ class Settings(BaseSettings):
 
     # ---------- 资产契约（W1） ----------
     assets_path: str = "ops/assets/assets.json"
+    onboarding_db_path: str = "ops/state/onboarding.db"
     notify_log_path: str = "ops/state/notify.jsonl"
     feishu_webhook: str = ""
     feishu_secret: str = ""

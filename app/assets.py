@@ -24,7 +24,10 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import os
 import re
+import tempfile
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable
@@ -33,10 +36,67 @@ ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{2,63}$")
 ENVS = {"prod", "staging", "lab"}
 KINDS = {"host", "network"}
 RESERVED_LABELS = {"job", "instance", "asset_id", "service", "env", "site", "hostname", "kind"}
+_WRITE_LOCK = threading.Lock()
+HOST_PORT_RE = re.compile(r"^(?:[A-Za-z0-9_.-]+|\[[0-9A-Fa-f:]+\]):\d{1,5}$")
 
 
 class AssetError(ValueError):
     """资产目录不合法；message 里带全部错误，便于一次改完。"""
+
+
+def validate_exporter_target(value: str, asset_id: str) -> None:
+    """限制 file_sd 目标为 host:port，避免写入任意字符串污染 Prometheus。"""
+    value = (value or "").strip()
+    if not value:
+        return
+    if not HOST_PORT_RE.fullmatch(value):
+        raise AssetError(f"{asset_id}: exporter_target 必须是 host:port，实际 {value!r}")
+    port = int(value.rsplit(":", 1)[1])
+    if not 1 <= port <= 65535:
+        raise AssetError(f"{asset_id}: exporter_target 端口非法：{port}")
+
+
+def append_asset(
+    path: str | Path,
+    asset: dict[str, Any],
+    services: list[dict[str, Any]] | None = None,
+) -> "Registry":
+    """原子追加一台资产；校验通过后才落盘，并保留 services。"""
+    p = Path(path)
+    with _WRITE_LOCK:
+        if not p.is_file():
+            raise AssetError(f"资产目录不存在：{p}")
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise AssetError(f"资产目录读取失败：{exc}") from exc
+        if not isinstance(data, dict):
+            raise AssetError("资产目录必须是 JSON 对象")
+
+        asset_id = str(asset.get("asset_id") or "")
+        if any(str(item.get("asset_id")) == asset_id for item in data.get("assets", [])):
+            raise AssetError(f"asset_id 已存在：{asset_id}")
+        validate_exporter_target(str(asset.get("exporter_target") or ""), asset_id)
+
+        data.setdefault("assets", []).append(asset)
+        if services:
+            data.setdefault("services", []).extend(services)
+        reg = Registry.from_dict(data)
+
+        p.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=f".{p.name}.", dir=p.parent)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump(data, fh, ensure_ascii=False, indent=2)
+                fh.write("\n")
+            os.replace(tmp, p)
+        except Exception:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+        return reg
 
 
 @dataclass(frozen=True)
