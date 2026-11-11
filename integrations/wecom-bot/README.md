@@ -59,6 +59,21 @@ POST http://127.0.0.1:18081/send
 注意：企微主动发送通道使用 `markdown` 消息，`text` 类型会被企微以
 `40008 invalid message type` 拒绝。
 
+## 自动告警推送
+
+桥接进程默认每 15 秒轮询一次 AIOps 的 `/api/alerts/recent`：
+
+- 首次启动只建立基线，不补发历史告警
+- 之后新增的 `firing` 告警会自动发到 `WECOM_ALERT_CHAT_ID` 指定的单聊
+- 留空 `WECOM_ALERT_CHAT_ID` 时发到最近一次收到消息的会话
+- 可用 `WECOM_ALERT_POLL=0` 关闭轮询
+
+已实测：创建 `WeComAutoAlertTest` 告警后，桥接日志出现：
+
+```text
+主动推送告警 2a096f4720 WeComAutoAlertTest
+```
+
 ## 注意
 
 - 每个机器人同时只能保持一个有效长连接；不要同时启多个相同机器人实例。

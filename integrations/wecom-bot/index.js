@@ -29,6 +29,9 @@ const CLIENT_PREFIX = (process.env.AIOPS_WECOM_CLIENT_PREFIX || "wecom").trim();
 const MAX_CHARS = Number(process.env.WECOM_REPLY_MAX_CHARS || 18000);
 const SEND_PORT = Number(process.env.WECOM_BOT_SEND_PORT || 18081);
 const SEND_TOKEN = (process.env.WECOM_BOT_SEND_TOKEN || "").trim();
+const ALERT_CHAT_ID = (process.env.WECOM_ALERT_CHAT_ID || "").trim();
+const ALERT_POLL_MS = Number(process.env.WECOM_ALERT_POLL_MS || 15000);
+const ALERT_POLL = (process.env.WECOM_ALERT_POLL || "1") !== "0";
 
 if (!BOT_ID || !BOT_SECRET) {
   console.error("缺少 WECOM_BOT_ID / WECOM_BOT_SECRET，拒绝启动。");
@@ -39,6 +42,8 @@ const seen = new Set();
 const conversations = new Map();
 const lastFrames = new Map();
 let lastChatKey = "";
+let alertPollTimer = null;
+let alertSeen = null; // null：首次轮询只建立基线，不补发历史告警
 
 function log(...args) {
   console.log(new Date().toISOString(), ...args);
@@ -141,6 +146,61 @@ async function sendTextToLastChat(chat, text) {
   return wsClient.replyStream(frame, generateReqId("stream"), String(text).slice(0, MAX_CHARS), true);
 }
 
+function formatAlert(alert) {
+  const name = alert.alertname || alert.name || "UnknownAlert";
+  const severity = alert.severity || "unknown";
+  const instance = alert.instance || alert.host || "-";
+  const summary = alert.summary || alert.description || "";
+  return [
+    `⚠️ **告警：${name}**`,
+    `> 级别：${severity}`,
+    `> 实例：${instance}`,
+    summary ? `> 说明：${summary}` : "",
+  ].filter(Boolean).join("\n").slice(0, MAX_CHARS);
+}
+
+async function pollAlerts() {
+  if (!ALERT_POLL) return;
+  try {
+    const r = await fetch(`${BASE}/api/alerts/recent?limit=30`, { headers: headers() });
+    if (!r.ok) return;
+    const data = await r.json();
+    const items = Array.isArray(data.items) ? data.items : [];
+    const firing = items.filter((a) => String(a.status || "").toLowerCase() === "firing");
+    const ids = new Set(firing.map((a) => String(a.id || a.fingerprint || "")).filter(Boolean));
+    if (alertSeen === null) {
+      alertSeen = ids;
+      log(`告警轮询基线 ${alertSeen.size} 条；之后的新 firing 告警会主动推送`);
+      return;
+    }
+    const fresh = firing.filter((a) => {
+      const id = String(a.id || a.fingerprint || "");
+      return id && !alertSeen.has(id);
+    });
+    for (const alert of fresh) {
+      const id = String(alert.id || alert.fingerprint || "");
+      alertSeen.add(id);
+      try {
+        await sendTextToLastChat(ALERT_CHAT_ID, formatAlert(alert));
+        log(`主动推送告警 ${id} ${alert.alertname || ""}`);
+      } catch (error) {
+        log("主动推送告警失败:", error.message || error);
+      }
+    }
+    for (const id of [...alertSeen]) {
+      if (!ids.has(id)) alertSeen.delete(id);
+    }
+  } catch (error) {
+    log("告警轮询失败:", error.message || error);
+  }
+}
+
+function startAlertPolling() {
+  if (!ALERT_POLL || alertPollTimer) return;
+  void pollAlerts();
+  alertPollTimer = setInterval(() => { void pollAlerts(); }, Math.max(5000, ALERT_POLL_MS));
+}
+
 const wsClient = new WSClient({
   botId: BOT_ID,
   secret: BOT_SECRET,
@@ -149,7 +209,10 @@ const wsClient = new WSClient({
   heartbeatInterval: 30000,
 });
 
-wsClient.on("authenticated", () => log("企微长连接认证成功，等待消息"));
+wsClient.on("authenticated", () => {
+  log("企微长连接认证成功，等待消息");
+  startAlertPolling();
+});
 wsClient.on("message.text", (frame) => { void handleText(frame); });
 wsClient.on("event.enter_chat", (frame) => {
   wsClient.replyWelcome(frame, {
@@ -198,12 +261,14 @@ sendServer.listen(SEND_PORT, "127.0.0.1", () => {
 
 process.on("SIGINT", () => {
   log("收到 SIGINT，断开企微连接");
+  if (alertPollTimer) clearInterval(alertPollTimer);
   sendServer.close();
   wsClient.disconnect();
   process.exit(0);
 });
 process.on("SIGTERM", () => {
   log("收到 SIGTERM，断开企微连接");
+  if (alertPollTimer) clearInterval(alertPollTimer);
   sendServer.close();
   wsClient.disconnect();
   process.exit(0);
