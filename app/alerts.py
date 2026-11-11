@@ -104,6 +104,26 @@ def push_feishu(text: str) -> dict[str, Any]:
         return {"ok": False, "error": type(exc).__name__}
 
 
+def push_wecom(text: str) -> dict[str, Any]:
+    """推送到企业微信群机器人（只负责通知，不参与对话）。"""
+    url = (get_settings().wecom_webhook or os.environ.get("WECOM_WEBHOOK", "")).strip()
+    if not url:
+        return {"ok": False, "skipped": True, "reason": "未配置 WECOM_WEBHOOK"}
+    body = json.dumps(
+        {"msgtype": "text", "text": {"content": text}},
+        ensure_ascii=False,
+    ).encode()
+    req = urllib.request.Request(
+        url, data=body, headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as r:
+            data = json.loads(r.read().decode())
+            return {"ok": data.get("errcode", data.get("code", -1)) == 0, "status": r.status}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": type(exc).__name__}
+
+
 def format_alert_text(a: dict[str, Any]) -> str:
     icon = "🔴" if a.get("severity") == "critical" else "🟠"
     lines = [

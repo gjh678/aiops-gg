@@ -1,0 +1,44 @@
+# 企微智能机器人桥接
+
+把企业微信「智能机器人」通过官方长连接接入 AIOps/OpenClaw 助手。
+
+## 企微后台
+
+1. 企业微信管理后台 → 智能机器人 → 创建机器人；
+2. API 模式选择 **使用长连接**；
+3. 复制 **Bot ID** 和 **Secret**（Secret 只显示一次）；
+4. 把机器人加入需要使用的群，或允许成员单聊。
+
+不需要配置回调 URL、Token 或 EncodingAESKey。
+
+## 启动
+
+```bash
+cd integrations/wecom-bot
+npm install
+cp .env.example .env
+# 编辑 .env，填入 WECOM_BOT_ID / WECOM_BOT_SECRET / AIOPS_ACCESS_TOKEN
+set -a; . ./.env; set +a
+npm start
+```
+
+成功时会看到：
+
+```text
+启动企微桥接 bot=xxxxxxxx... base=http://127.0.0.1:8000
+企微长连接认证成功，等待消息
+```
+
+然后直接在企微里给机器人发：
+
+```text
+帮我看一下当前服务器状态
+```
+
+## 注意
+
+- 每个机器人同时只能保持一个有效长连接；不要同时启多个相同机器人实例。
+- 桥接进程需要能访问 AIOps 的 `/api/chat` 接口。
+- Secret 只从环境变量读取，不会写入日志或代码。
+- 目前只处理文本消息；图片、语音、文件暂不进入助手。
+- 如果 AIOps 平台配置了 `ACCESS_TOKEN`，`AIOPS_ACCESS_TOKEN` 必须填同一个值。

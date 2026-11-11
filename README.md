@@ -369,6 +369,18 @@ FEISHU_ENCRYPT_KEY=
 飞书回调需要公网 HTTPS（建议反向代理）；收到 `im.message.receive_v1` 后会调用
 同一个 AIOps 助手并把回答发回群聊/单聊，同一 `message_id` 会去重。
 
+### 企业微信智能机器人
+
+企业微信「智能机器人」使用 WebSocket 长连接，不是回调 URL。桥接服务在：
+
+```text
+integrations/wecom-bot/
+```
+
+按 `integrations/wecom-bot/README.md` 填入 `WECOM_BOT_ID` / `WECOM_BOT_SECRET`
+后启动；它会把企微消息转给同一个 AIOps 助手并回复。企微群机器人 webhook
+仍用于告警推送，配置项为 `WECOM_WEBHOOK`。
+
 ---
 
 ## 评测与演练数据

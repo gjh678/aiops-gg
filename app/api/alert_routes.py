@@ -13,6 +13,7 @@ from app.alerts import (
     format_alert_text,
     normalize,
     push_feishu,
+    push_wecom,
     recent,
     resolve_by_fingerprint,
     save,
@@ -73,12 +74,15 @@ async def post_webhook(payload: dict[str, Any]) -> dict:
 
     first = items[0]
     pushed = False
+    pushed_wecom = False
     for it in items:
         r = push_feishu(format_alert_text(it))
         pushed = pushed or bool(r.get("ok"))
+        rw = push_wecom(format_alert_text(it))
+        pushed_wecom = pushed_wecom or bool(rw.get("ok"))
     logger.info("alerts ingested", extra={"run_id": first["id"], "span": f"count={len(items)}"})
     return {
-        "accepted": len(items), "pushed": pushed, "dedupe": dedupe,
+        "accepted": len(items), "pushed": pushed, "pushed_wecom": pushed_wecom, "dedupe": dedupe,
         "ids": [i["id"] for i in items],
         "auto": auto,
         "hint": "已落盘 ops/alerts/alerts.jsonl；点 /console 或 /team 发起诊断",
