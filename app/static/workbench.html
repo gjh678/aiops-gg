@@ -2384,12 +2384,20 @@ document.addEventListener("visibilitychange", function(){
 
 /* ---------- 首次使用 / 功能导览 ---------- */
 function closeFirstRun(){var m=$("firstRunModal");if(m)m.hidden=true;}
-function showFirstRun(status){
+function showFirstRun(status, authRequired){
   var m=$("firstRunModal");if(!m)return;
   var line=$("frModelLine");
   if(line) line.textContent = status&&status.llm_configured
     ? "模型已配置，可以直接在系统助手里提问。"
     : "模型 Key 由服务端管理；未配置时先在 .env 填 LLM_API_KEY 并重启服务。";
+  var auth=$("frAuthBox"),steps=$("frSteps");
+  if(auth) auth.hidden=!authRequired;
+  if(steps) steps.hidden=!!authRequired;
+  if($("frIntro")){
+    $("frIntro").textContent=authRequired
+      ? "先验证平台访问权限，再开始接入第一台服务器。"
+      : "平台已经启动，但还没有接入资产。先按下面三步做，助手才能看到真实服务器和数据。";
+  }
   m.hidden=false;
 }
 function showTour(){
@@ -2405,9 +2413,20 @@ async function checkFirstRun(){
     if(d.tour_available && !localStorage.getItem("aiops_tour_done")){
       showTour();
     }
-  }catch(e){/* 首次引导失败不能阻塞控制台 */}
+  }catch(e){
+    // 新机器上还没有令牌时，不应静默失败；直接进入“先验证平台”的引导。
+    if(/HTTP (401|403)/.test(e.message||"")){
+      showFirstRun(null, true);
+    }
+  }
 }
 if($("frDismiss"))$("frDismiss").onclick=function(){localStorage.setItem("aiops_welcome_dismissed","1");closeFirstRun();};
+if($("frSaveToken"))$("frSaveToken").onclick=function(){
+  var value=$("frToken").value.trim();
+  if(!value){if($("frIntro"))$("frIntro").textContent="访问令牌不能为空";return;}
+  localStorage.setItem("aiops_token",value);
+  location.reload();
+};
 if($("frAsk"))$("frAsk").onclick=function(){
   localStorage.setItem("aiops_welcome_dismissed","1");closeFirstRun();
   if(window.setView)setView("chat");
@@ -2469,7 +2488,14 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
     <div class="fr-kicker" id="frKicker">首次使用</div>
     <h2 id="frTitle">先把第一台服务器接进来</h2>
     <p id="frIntro">平台已经启动，但还没有接入资产。先按下面三步做，助手才能看到真实服务器和数据。</p>
-    <div class="fr-steps">
+    <div id="frAuthBox" hidden>
+      <p>先连接平台：填入服务器 `.env` 中的 `ACCESS_TOKEN`，再继续首次配置。</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <input class="input" id="frToken" type="password" autocomplete="off" placeholder="X-Access-Token" style="min-width:240px">
+        <button class="btn btn--primary" type="button" id="frSaveToken">保存并继续</button>
+      </div>
+    </div>
+    <div class="fr-steps" id="frSteps">
       <div class="fr-step">
         <div class="fr-step-num">1</div>
         <div><b>连接一台服务器</b><span>打开资产台账，填写 IP 和 asset_id，生成一次性安装命令，在目标服务器执行。</span></div>
