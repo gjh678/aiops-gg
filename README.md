@@ -17,7 +17,7 @@
 |---|---|
 | 当前版本 | **0.2.1** |
 | 核心代码 | **约 15,000 行**（9 个业务模块 + 4 个采集面适配） |
-| 单元测试 | **282 passed**（29 个测试文件） |
+| 单元测试 | **284 passed**（32 个测试文件） |
 | 采集目标 | **16 个**（2 主机 + 4 服务 + 1 网络设备 + 7 探测 + 1 自抓 + 1 故障靶子） |
 | 资产类型 | 主机 2 台、网络设备 1 台（模拟交换机，SNMP if_mib） |
 | 数据源 | Prometheus / Loki / Docker / SSH / SNMP / blackbox 探测 |
@@ -180,7 +180,7 @@ remediation.steps = []
 - **Expert 路由**：按问题选择 `ops_expert` / `runtime_expert` / `knowledge_expert` / `general_expert`；
 - **Tool 注册表**：`runtime_observe` 读取服务器快照，`alert_ticket_context` 读取告警/工单；
 - **Trace**：每次回答记录工具名、状态、耗时，随 SSE `meta/done` 返回，前端显示“工具：runtime_observe 524ms…”；
-- 当前工具全部只读，后续再注册指标、日志、拓扑和 MCP 工具，不需要改聊天主流程。
+- 当前工具全部只读，已注册运行时快照、指标、日志、拓扑、告警、工单，并通过 MCP 和聊天 Trace 复用同一套注册表。
 
 ---
 
