@@ -14,6 +14,7 @@ from __future__ import annotations
 import shlex
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse
@@ -132,12 +133,16 @@ def create_onboarding(
 
     record = store.create(tenant_id=identity.tenant_id, user_id=identity.user_id, asset=asset)
     base = str(request.base_url).rstrip("/")
+    platform_host = urlsplit(base).hostname or ""
     script_url = f"{base}/api/assets/onboard-script"
     command = (
         f"curl -fsSL {shlex.quote(script_url)} -o /tmp/onboard_server.sh && "
         f"sudo bash /tmp/onboard_server.sh --platform {shlex.quote(base)} "
         f"--register-token {shlex.quote(record['token'])} --asset-id {shlex.quote(body.asset_id)}"
     )
+    # 平台地址是 IPv4 时，顺便只放行平台访问 exporter，避免用户再手工开防火墙。
+    if platform_host.count(".") == 3 and all(part.isdigit() for part in platform_host.split(".")):
+        command += f" --allow-from {shlex.quote(platform_host)}"
     return {
         "onboarding": {**record, "command": command},
         "command": command,
