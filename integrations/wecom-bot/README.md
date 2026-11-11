@@ -43,6 +43,22 @@ systemctl enable --now wecom-bot
 journalctl -u wecom-bot -f
 ```
 
+## 主动发送 / 告警测试
+
+桥接进程还提供一个只监听本机的接口：
+
+```text
+POST http://127.0.0.1:18081/send
+{"chat":"GaoJingHao","text":"⚠️ **告警标题**\n> 告警内容"}
+```
+
+如果省略 `chat`，会发送到最近一次收到消息的会话。该接口默认不鉴权；
+如需开放给其他进程使用，在 `.env` 设置 `WECOM_BOT_SEND_TOKEN`，请求时带
+`X-Bridge-Token`。
+
+注意：企微主动发送通道使用 `markdown` 消息，`text` 类型会被企微以
+`40008 invalid message type` 拒绝。
+
 ## 注意
 
 - 每个机器人同时只能保持一个有效长连接；不要同时启多个相同机器人实例。

@@ -19,6 +19,7 @@
 "use strict";
 
 const { WSClient, generateReqId } = require("@wecom/aibot-node-sdk");
+const http = require("http");
 
 const BOT_ID = (process.env.WECOM_BOT_ID || "").trim();
 const BOT_SECRET = (process.env.WECOM_BOT_SECRET || "").trim();
@@ -26,6 +27,8 @@ const BASE = (process.env.AIOPS_BASE_URL || "http://127.0.0.1:8000").replace(/\/
 const ACCESS_TOKEN = (process.env.AIOPS_ACCESS_TOKEN || "").trim();
 const CLIENT_PREFIX = (process.env.AIOPS_WECOM_CLIENT_PREFIX || "wecom").trim();
 const MAX_CHARS = Number(process.env.WECOM_REPLY_MAX_CHARS || 18000);
+const SEND_PORT = Number(process.env.WECOM_BOT_SEND_PORT || 18081);
+const SEND_TOKEN = (process.env.WECOM_BOT_SEND_TOKEN || "").trim();
 
 if (!BOT_ID || !BOT_SECRET) {
   console.error("缺少 WECOM_BOT_ID / WECOM_BOT_SECRET，拒绝启动。");
@@ -34,6 +37,8 @@ if (!BOT_ID || !BOT_SECRET) {
 
 const seen = new Set();
 const conversations = new Map();
+const lastFrames = new Map();
+let lastChatKey = "";
 
 function log(...args) {
   console.log(new Date().toISOString(), ...args);
@@ -92,6 +97,8 @@ async function handleText(frame) {
   const text = frameText(frame);
   const key = frameKey(frame);
   const msgid = frameMessageId(frame);
+  lastFrames.set(key, frame);
+  lastChatKey = key;
   if (!text) return;
   if (msgid && seen.has(msgid)) return;
   if (msgid) seen.add(msgid);
@@ -119,6 +126,21 @@ async function handleText(frame) {
   }
 }
 
+async function sendTextToLastChat(chat, text) {
+  const key = chat || lastChatKey;
+  if (key) {
+    // 智能机器人支持按 chatid 主动发送；单聊场景下 userid 也可作为 chatid 使用。
+    return wsClient.sendMessage(key, {
+      // 主动推送使用 markdown；text 类型在主动发送通道会被企微拒绝（40008）。
+      msgtype: "markdown",
+      markdown: { content: String(text).slice(0, MAX_CHARS) },
+    });
+  }
+  const frame = lastFrames.get(key) || lastFrames.get(lastChatKey);
+  if (!frame) throw new Error("还没有收到过企微消息，无法确定回复会话");
+  return wsClient.replyStream(frame, generateReqId("stream"), String(text).slice(0, MAX_CHARS), true);
+}
+
 const wsClient = new WSClient({
   botId: BOT_ID,
   secret: BOT_SECRET,
@@ -137,13 +159,52 @@ wsClient.on("event.enter_chat", (frame) => {
 });
 wsClient.on("error", (error) => log("WebSocket 错误:", error.message || error));
 
+const sendServer = http.createServer((req, res) => {
+  if (req.method !== "POST" || req.url !== "/send") {
+    res.writeHead(404, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ ok: false, error: "not found" }));
+    return;
+  }
+  if (SEND_TOKEN) {
+    const given = req.headers["x-bridge-token"] || "";
+    if (given !== SEND_TOKEN) {
+      res.writeHead(401, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: false, error: "unauthorized" }));
+      return;
+    }
+  }
+  let body = "";
+  req.on("data", (chunk) => {
+    body += chunk;
+    if (body.length > 64 * 1024) req.destroy();
+  });
+  req.on("end", async () => {
+    try {
+      const data = JSON.parse(body || "{}");
+      const text = String(data.text || "").trim();
+      if (!text) throw new Error("text 不能为空");
+      await sendTextToLastChat(String(data.chat || ""), text);
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true }));
+    } catch (error) {
+      res.writeHead(409, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: false, error: String(error.message || error) }));
+    }
+  });
+});
+sendServer.listen(SEND_PORT, "127.0.0.1", () => {
+  log(`本地告警发送接口 http://127.0.0.1:${SEND_PORT}/send`);
+});
+
 process.on("SIGINT", () => {
   log("收到 SIGINT，断开企微连接");
+  sendServer.close();
   wsClient.disconnect();
   process.exit(0);
 });
 process.on("SIGTERM", () => {
   log("收到 SIGTERM，断开企微连接");
+  sendServer.close();
   wsClient.disconnect();
   process.exit(0);
 });
