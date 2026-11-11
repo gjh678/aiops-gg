@@ -329,6 +329,12 @@ AIOPS_SSH_HOST=127.0.0.1     # 必须显式声明，执行层没有默认主机
 首次引导只在没有资产时出现，资产接入完成后展示一次板块导览。空资产目录是合法状态，
 不会被 `/api/assets` 当成配置错误。
 
+如果要制作“全新安装”的发布包，用空模板作为初始资产目录：
+
+```bash
+cp ops/assets/assets.empty.json ops/assets/assets.json
+```
+
 ---
 
 ## 评测与演练数据
