@@ -1112,7 +1112,7 @@ thead th::after {
 }
 
 /* ============================================================
-   主机资源行：CPU/内存/磁盘 三个卡片收窄、内容居中；
+   主机资源行：CPU/内存/磁盘 三个卡片保持原宽度，仅压缩高度并居中内容；
    下方图表继续沿用原来的三列网格，保持左右边缘对齐
    ============================================================ */
 /* 只作用于「主机资源」这一排 + 下方图表行，别影响平台状态和数字卡 */
@@ -1125,10 +1125,8 @@ thead th::after {
 /* 四张卡统一 96px 高，运行时长自然成为 96x96 正方形
    （只设 nth-child(4) 没用：grid 的 align-items:stretch 会把它拉到
      和旁边一样高，旁边被 label+value+sub 撑到 113px） */
-#view-desk .stats--resource > .metric { height: 96px; }
+#view-desk .stats--resource > .metric { height: 82px; }
 #view-desk .stats--resource > .metric:not(:nth-child(4)) {
-  width: min(100%, 210px);
-  justify-self: start;
   display: flex;
   flex-direction: column;
   justify-content: center;
