@@ -32,6 +32,8 @@ const SEND_TOKEN = (process.env.WECOM_BOT_SEND_TOKEN || "").trim();
 const ALERT_CHAT_ID = (process.env.WECOM_ALERT_CHAT_ID || "").trim();
 const ALERT_POLL_MS = Number(process.env.WECOM_ALERT_POLL_MS || 15000);
 const ALERT_POLL = (process.env.WECOM_ALERT_POLL || "1") !== "0";
+const TEAM_POLL_MS = Number(process.env.WECOM_TEAM_POLL_MS || 5000);
+const TEAM_MAX_WAIT_MS = Number(process.env.WECOM_TEAM_MAX_WAIT_MS || 600000);
 
 if (!BOT_ID || !BOT_SECRET) {
   console.error("缺少 WECOM_BOT_ID / WECOM_BOT_SECRET，拒绝启动。");
@@ -44,9 +46,22 @@ const lastFrames = new Map();
 let lastChatKey = "";
 let alertPollTimer = null;
 let alertSeen = null; // null：首次轮询只建立基线，不补发历史告警
+let lastAlert = null;
+let lastAlertChatKey = "";
+let teamJob = null; // {caseId, chat, alert, startedAt, busy}
+let teamPollTimer = null;
 
 function log(...args) {
   console.log(new Date().toISOString(), ...args);
+}
+
+function clipUtf8(text, maxBytes = 4000) {
+  let out = "";
+  for (const ch of String(text)) {
+    if (Buffer.byteLength(out + ch, "utf8") > maxBytes) break;
+    out += ch;
+  }
+  return out;
 }
 
 function headers() {
@@ -98,6 +113,150 @@ function frameMessageId(frame) {
   return String((frame.body && (frame.body.msgid || frame.body.message_id)) || "");
 }
 
+function isTeamCommand(text) {
+  const t = String(text || "").trim();
+  if (t.length > 32) return false;
+  if (!/^(?:请|帮我|给我)?\s*(?:开始|启动|执行|处理|诊断|分析|多岗协同|多岗|跑)/i.test(t)) return false;
+  return /^(?:请|帮我|给我)?\s*(?:开始|启动|执行|处理|诊断|分析|多岗协同|多岗|跑)(?:\s|一下|这个|当前|最近的|告警|处理|诊断|多岗|协同)*\s*(?:[0-9a-fA-F]{6,})?\s*$/i.test(t);
+}
+
+function isStatusCommand(text) {
+  return /^(?:状态|进度|查看进度|怎么样了|好了吗|好了没|完成了吗)\s*$/i.test(String(text || "").trim());
+}
+
+function alertQuery(alert) {
+  return `告警 ${alert.alertname || alert.name || alert.id}，实例 ${alert.instance || alert.host || "-"}，级别 ${alert.severity || "unknown"}。${alert.summary || alert.description || ""}`.trim();
+}
+
+function formatTeamResult(job, alert) {
+  const result = job.result || {};
+  const status = String(result.status || job.state || "");
+  const diagnosis = result.diagnosis || {};
+  const remediation = result.remediation || {};
+  const closure = result.closure || {};
+  const rootRaw = diagnosis.root_cause;
+  const root = rootRaw && rootRaw !== "none" ? rootRaw : "未发现故障";
+  const conclusion = diagnosis.conclusion || diagnosis.summary || "";
+  const remSummary = remediation.summary || "";
+  const steps = Array.isArray(remediation.steps) ? remediation.steps : [];
+  const lines = [
+    `🤖 **多岗协同结果：${alert.alertname || alert.id}**`,
+    `> 工单：${job.case_id || job.job_id || "-"}`,
+    `> 状态：${status}`,
+    `> 根因：${root}`,
+    conclusion ? `> 结论：${conclusion}` : "",
+    remSummary ? `> 处置：${remSummary}` : "",
+  ];
+  if (steps.length) {
+    lines.push("", "**处置步骤**");
+    steps.slice(0, 6).forEach((step, i) => {
+      const text = typeof step === "string" ? step : (step.command || step.action || step.description || JSON.stringify(step));
+      lines.push(`${i + 1}. ${text}`);
+    });
+  }
+  if (status === "awaiting_approval") {
+    lines.push("", "⏸️ 结论已生成，停在待人工审批；确认处置前不会自动执行。");
+  } else if (status === "closed") {
+    lines.push("", `✅ 已闭环${closure.report ? `：${String(closure.report).slice(0, 300)}` : ""}`);
+  }
+  return lines.filter((line) => line !== "").join("\n").slice(0, 4000);
+}
+
+async function findAlert(alertId) {
+  try {
+    const r = await fetch(`${BASE}/api/alerts/recent?limit=30`, { headers: headers() });
+    if (!r.ok) return null;
+    const data = await r.json();
+    return (data.items || []).find((a) => String(a.id) === String(alertId)) || null;
+  } catch {
+    return null;
+  }
+}
+
+async function startTeamJob(chat, frame, alert, explicitId = "") {
+  if (teamJob && !teamJob.done) {
+    await sendTextToLastChat(chat, `已有诊断任务运行中：${teamJob.caseId}`);
+    return;
+  }
+  const picked = explicitId ? await findAlert(explicitId) : alert;
+  if (!picked) {
+    await sendTextToLastChat(chat, "当前没有待处理的告警。请先等一条告警推送，或回复类似「处理 c36b6f32ee」。");
+    return;
+  }
+  const payload = {
+    alert_id: explicitId || String(picked.id || ""),
+    query: alertQuery(picked),
+  };
+  const r = await fetch(`${BASE}/api/team/jobs`, {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify(payload),
+  });
+  const raw = await r.text();
+  if (!r.ok) {
+    throw new Error(`启动多岗协同失败 HTTP ${r.status}: ${raw.slice(0, 250)}`);
+  }
+  let data;
+  try { data = JSON.parse(raw); } catch { data = {}; }
+  const caseId = String(data.case_id || data.job_id || "");
+  if (!caseId) throw new Error("启动多岗协同失败：未返回 case_id");
+  teamJob = {
+    caseId,
+    chat,
+    alert: picked,
+    startedAt: Date.now(),
+    busy: false,
+    done: false,
+  };
+  await sendTextToLastChat(chat, `🚀 已启动多岗协同\n> 告警：${picked.alertname || picked.id}\n> 工单：${caseId}\n> 正在调度 → 诊断 → 处置，完成后自动把结果发给你。`);
+  log(`多岗协同启动 case=${caseId} alert=${payload.alert_id || "-"}`);
+  startTeamPolling();
+  // 立即触发一次轮询，避免刚启动时看不到状态
+  void pollTeamJob();
+  if (frame) lastFrames.set(chat, frame);
+}
+
+async function pollTeamJob() {
+  if (!teamJob || teamJob.done || teamJob.busy) return;
+  teamJob.busy = true;
+  try {
+    const r = await fetch(`${BASE}/api/team/jobs/${encodeURIComponent(teamJob.caseId)}`, { headers: headers() });
+    if (!r.ok) throw new Error(`查询任务失败 HTTP ${r.status}`);
+    const data = await r.json();
+    const state = String(data.state || "");
+    if (state === "running") {
+      if (Date.now() - teamJob.startedAt > TEAM_MAX_WAIT_MS) {
+        await sendTextToLastChat(teamJob.chat, `⏳ 多岗协同仍在运行：${teamJob.caseId}\n超过等待时限，任务未中断；可稍后回复「状态」查询。`);
+        teamJob.done = true;
+        if (teamPollTimer) clearInterval(teamPollTimer);
+        teamPollTimer = null;
+      }
+      return;
+    }
+    const text = formatTeamResult(data, teamJob.alert);
+    await sendTextToLastChat(teamJob.chat, text);
+    log(`多岗协同结束 case=${teamJob.caseId} state=${state}`);
+    teamJob.done = true;
+    if (teamPollTimer) clearInterval(teamPollTimer);
+    teamPollTimer = null;
+  } catch (error) {
+    log(`多岗协同查询失败 case=${teamJob.caseId}:`, error.message || error);
+    if (Date.now() - teamJob.startedAt > TEAM_MAX_WAIT_MS) {
+      await sendTextToLastChat(teamJob.chat, `多岗协同查询失败：${String(error.message || error).slice(0, 300)}`).catch(() => {});
+      teamJob.done = true;
+      if (teamPollTimer) clearInterval(teamPollTimer);
+      teamPollTimer = null;
+    }
+  } finally {
+    teamJob.busy = false;
+  }
+}
+
+function startTeamPolling() {
+  if (teamPollTimer) return;
+  teamPollTimer = setInterval(() => { void pollTeamJob(); }, Math.max(2000, TEAM_POLL_MS));
+}
+
 async function handleText(frame) {
   const text = frameText(frame);
   const key = frameKey(frame);
@@ -114,6 +273,21 @@ async function handleText(frame) {
 
   log(`收到消息 chat=${key} msgid=${msgid || "-"} text=${text.slice(0, 80)}`);
   try {
+    if (isStatusCommand(text)) {
+      if (teamJob) {
+        await sendTextToLastChat(key, teamJob.done
+          ? `多岗协同已结束：${teamJob.caseId}`
+          : `多岗协同进行中：${teamJob.caseId}\n已运行 ${Math.round((Date.now() - teamJob.startedAt) / 1000)} 秒`);
+      } else {
+        await sendTextToLastChat(key, "当前没有正在运行的多岗协同任务。");
+      }
+      return;
+    }
+    if (isTeamCommand(text)) {
+      const explicit = (text.match(/\b([0-9a-f]{6,})\b/i) || [])[1] || "";
+      await startTeamJob(key, frame, lastAlert, explicit);
+      return;
+    }
     const reply = await askAIOps(text, key);
     await wsClient.replyStream(frame, generateReqId("stream"), reply || "助手没有返回内容。", true);
   } catch (error) {
@@ -138,12 +312,12 @@ async function sendTextToLastChat(chat, text) {
     return wsClient.sendMessage(key, {
       // 主动推送使用 markdown；text 类型在主动发送通道会被企微拒绝（40008）。
       msgtype: "markdown",
-      markdown: { content: String(text).slice(0, MAX_CHARS) },
+      markdown: { content: clipUtf8(String(text), 4000) },
     });
   }
   const frame = lastFrames.get(key) || lastFrames.get(lastChatKey);
   if (!frame) throw new Error("还没有收到过企微消息，无法确定回复会话");
-  return wsClient.replyStream(frame, generateReqId("stream"), String(text).slice(0, MAX_CHARS), true);
+  return wsClient.replyStream(frame, generateReqId("stream"), clipUtf8(String(text), 4000), true);
 }
 
 function formatAlert(alert) {
@@ -153,9 +327,11 @@ function formatAlert(alert) {
   const summary = alert.summary || alert.description || "";
   return [
     `⚠️ **告警：${name}**`,
+    `> ID：${alert.id || alert.fingerprint || "-"}`,
     `> 级别：${severity}`,
     `> 实例：${instance}`,
     summary ? `> 说明：${summary}` : "",
+    "> 回复「处理」启动多岗协同",
   ].filter(Boolean).join("\n").slice(0, MAX_CHARS);
 }
 
@@ -180,6 +356,8 @@ async function pollAlerts() {
     for (const alert of fresh) {
       const id = String(alert.id || alert.fingerprint || "");
       alertSeen.add(id);
+      lastAlert = alert;
+      lastAlertChatKey = ALERT_CHAT_ID || lastChatKey;
       try {
         await sendTextToLastChat(ALERT_CHAT_ID, formatAlert(alert));
         log(`主动推送告警 ${id} ${alert.alertname || ""}`);
