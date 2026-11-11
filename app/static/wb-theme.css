@@ -1799,6 +1799,7 @@ body.chat-mode #view-chat {
   backdrop-filter: blur(3px);
 }
 .fr-card {
+  position: relative;
   width: min(680px, 100%);
   max-height: min(760px, 92vh);
   overflow: auto;
@@ -1809,6 +1810,23 @@ body.chat-mode #view-chat {
   box-shadow: 0 24px 70px rgba(15, 23, 42, .24);
   padding: 24px;
 }
+.fr-close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+.fr-close:hover { background: var(--bg-subtle, #f1f5f9); color: var(--text); }
 .fr-kicker {
   color: var(--accent, #2563eb);
   font-size: 12px;

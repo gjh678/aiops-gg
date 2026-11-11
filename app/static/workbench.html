@@ -2439,6 +2439,34 @@ function bindFirstRunButtons(){
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",bindFirstRunButtons);
 else bindFirstRunButtons();
 
+/* 事件委托：即使脚本比弹窗 HTML 先执行、或旧页面缓存了脚本，
+   点击 × / 开始使用 / 遮罩仍然能关闭，不再依赖按钮自己的 onclick。 */
+document.addEventListener("click", function(e){
+  var target = e.target;
+  if(!target || !target.closest) return;
+  var close = target.closest("[data-fr-close]");
+  if(close){
+    var modal = close.closest(".fr-backdrop");
+    if(modal) modal.hidden = true;
+    try{
+      if(close.getAttribute("data-fr-close")==="tour") localStorage.setItem("aiops_tour_done","1");
+      else localStorage.setItem("aiops_welcome_dismissed","1");
+    }catch(err){}
+    return;
+  }
+  if(target.classList && target.classList.contains("fr-backdrop")){
+    target.hidden = true;
+    return;
+  }
+  if(target.closest("#tourDone")){
+    try{localStorage.setItem("aiops_tour_done","1");}catch(err){}
+    var tm=$("tourModal"); if(tm) tm.hidden=true;
+  } else if(target.closest("#frDismiss")){
+    try{localStorage.setItem("aiops_welcome_dismissed","1");}catch(err){}
+    closeFirstRun();
+  }
+});
+
 /* ---------- 启动 ---------- */
 readFilters();
 setView((location.hash||"").replace("#/","")||"desk",false);
@@ -2489,6 +2517,7 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
 </script>
 <div id="firstRunModal" class="fr-backdrop" hidden>
   <div class="fr-card" role="dialog" aria-modal="true" aria-labelledby="frTitle">
+    <button class="fr-close" type="button" data-fr-close="welcome" aria-label="关闭首次使用引导">×</button>
     <div class="fr-kicker" id="frKicker">首次使用</div>
     <h2 id="frTitle">先把第一台服务器接进来</h2>
     <p id="frIntro">平台已经启动，但还没有接入资产。先按下面三步做，助手才能看到真实服务器和数据。</p>
@@ -2524,6 +2553,7 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
 
 <div id="tourModal" class="fr-backdrop" hidden>
   <div class="fr-card" role="dialog" aria-modal="true" aria-labelledby="tourTitle">
+    <button class="fr-close" type="button" data-fr-close="tour" aria-label="关闭功能导览">×</button>
     <div class="fr-kicker">已经接通</div>
     <h2 id="tourTitle">这些板块可以开始用了</h2>
     <p>建议先看「状态总览」，再用「系统助手」问一个真实问题，最后去「告警中心」看异常。</p>
