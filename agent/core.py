@@ -205,7 +205,7 @@ class ReactAgent:
             )
 
             stop_early = False
-            for tc in completion.tool_calls:
+            for tc_index, tc in enumerate(completion.tool_calls):
                 name, args, call_id = _extract_tool_call(tc)
                 action_key = f"{name}:{json.dumps(args, sort_keys=True, ensure_ascii=False)}"
 
@@ -255,11 +255,25 @@ class ReactAgent:
                     notes.append(f"检测到重复动作 {repeat_count + 1} 次：{action_key[:120]}")
                     status = "no_progress"
                     stop_early = True
-                    break
                 if same_obs_count >= 2:
                     notes.append("连续多轮观测无新增信息，判定为原地打转")
                     status = "no_progress"
                     stop_early = True
+
+                if stop_early:
+                    # 一个 assistant message 可能带多个 tool_calls；提前停止时
+                    # 必须给未执行的调用补 tool 消息，否则兜底总结会因消息序列
+                    # 不完整被模型 API 以 400 拒绝。
+                    for rest in completion.tool_calls[tc_index + 1:]:
+                        rest_name, _, rest_call_id = _extract_tool_call(rest)
+                        messages.append(
+                            Message(
+                                role="tool",
+                                content="已跳过：检测到重复动作或无新增信息",
+                                tool_call_id=rest_call_id,
+                                name=rest_name,
+                            )
+                        )
                     break
 
             if stop_early:
@@ -279,6 +293,9 @@ class ReactAgent:
                 total_tokens += final.usage.total_tokens
                 model_name = final.model or model_name
                 diagnosis = parse_diagnosis(final.text)
+                if diagnosis.parsed:
+                    status = "answered"
+                    notes.append("兜底总结已给出可解析结论")
                 if status == "max_steps":
                     notes.append(f"达到步数上限 {limit}，已触发兜底总结")
                 else:

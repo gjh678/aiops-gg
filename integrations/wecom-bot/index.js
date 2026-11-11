@@ -147,6 +147,9 @@ function formatTeamResult(job, alert) {
     conclusion ? `> 结论：${conclusion}` : "",
     remSummary ? `> 处置：${remSummary}` : "",
   ];
+  if (String(status).toLowerCase() === "failed" || String(status).toLowerCase() === "aborted") {
+    lines.push(`> 失败原因：${job.error || result.stop_reason || "多岗协同未完成"}`);
+  }
   if (steps.length) {
     lines.push("", "**处置步骤**");
     steps.slice(0, 6).forEach((step, i) => {

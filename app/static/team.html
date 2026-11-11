@@ -221,7 +221,7 @@ async function pollLiveJob(){
       $("livePanel").style.display = "block";
       $("liveText").innerHTML =
         "<span>企业微信发起 <b>" + esc(job.case_id || job.job_id) + "</b></span>" +
-        "<span class=\"kv warn\">失败：" + esc(job.error || "任务失败") + "</span>";
+        "<span class=\"kv warn\">失败：" + esc(job.error || (job.result && job.result.stop_reason) || "任务失败") + "</span>";
     }
   } catch (e) {
     // 控制台不应因为实时发现接口暂时不可用而打断手动诊断
