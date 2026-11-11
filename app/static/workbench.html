@@ -38,6 +38,10 @@
   <input class="input input--sm" id="token" type="password" autocomplete="off" placeholder="X-Access-Token" style="display:none;width:240px" aria-label="访问令牌" data-page-node-id="lVHWueOXFYR3ISLlhuUIqv">
   <button class="btn" id="tokenSave" type="button" style="display:none" data-page-node-id="D8OX9Tc8HmJCK5BU1t86iN">保存</button>
   <button class="btn" id="tokenClear" type="button" style="display:none">退出登录</button>
+  <button class="theme-btn" id="userBtn" type="button" aria-label="账户与登录" title="账户与登录"
+    onclick="location.hash='#/settings';if(window.setView)window.setView('settings')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>
+  </button>
   <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色" title="切换深浅色"
     onclick="var d=document.documentElement,t=d.getAttribute('data-theme')==='dark'?'light':'dark';d.setAttribute('data-theme',t);localStorage.setItem('aiops-theme',t)">
     <svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
@@ -2511,7 +2515,8 @@ document.addEventListener("DOMContentLoaded",function(){
   document.getElementById("view-desk").parentNode.appendChild(panel);
   var slot=document.getElementById("settingsCredentials");
   slot.appendChild(get("token"));slot.appendChild(get("tokenSave"));slot.appendChild(get("tokenClear"));
-  var nav=document.createElement("li");nav.innerHTML='<a href="#/settings">系统设置</a>';
+  var nav=document.createElement("li");
+  nav.innerHTML='<a href="#/settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.5 1.5-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V20h-2v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1-1.5-1.5.1-.1A1.7 1.7 0 0 0 9 15a1.7 1.7 0 0 0-1.5-1H7v-2h.1A1.7 1.7 0 0 0 8.6 11a1.7 1.7 0 0 0-.3-1.9L8.2 9l1.5-1.5.1.1A1.7 1.7 0 0 0 12 7.9a1.7 1.7 0 0 0 1-1.5V6h2v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.5 8l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1h.1v2h-.1a1.7 1.7 0 0 0-1.2 1z"/></svg>系统设置</a>';
   nav.firstChild.onclick=function(e){e.preventDefault();location.hash="#/settings";setView("settings");};
   document.querySelector(".menu").appendChild(nav);
   var usageEl=get("ctlUsage");
