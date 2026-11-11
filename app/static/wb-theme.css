@@ -465,6 +465,29 @@ a:hover { color: var(--primary-hover); }
   color: var(--text);
 }
 .metric .sub { margin-top: 3px; font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.metric-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  line-height: 1.2;
+}
+.metric-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 9%, transparent);
+}
+.metric-icon svg { width: 11px; height: 11px; display: block; }
+.metric-icon--memory { color: #0f9f6e; background: #e9f8f1; }
+.metric-icon--disk { color: #b7791f; background: #fff7e6; }
+.metric-icon--clock { color: #64748b; background: #f1f5f9; }
+.metric-title > .label { width: auto; min-width: 0; }
 
 /* 分组小标题 */
 .group-label {
@@ -1133,6 +1156,8 @@ thead th::after {
   align-items: center;
   text-align: center;
 }
+#view-desk .stats--resource > .metric:not(:nth-child(4)) { padding-top: 7px; padding-bottom: 6px; }
+#view-desk .stats--resource > .metric .metric-title > .label { width: auto; }
 #view-desk .stats--resource > .metric:not(:nth-child(4)) .label,
 #view-desk .stats--resource > .metric:not(:nth-child(4)) .value,
 #view-desk .stats--resource > .metric:not(:nth-child(4)) .sub {
