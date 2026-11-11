@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" data-page-node-id="JJsyCjoq6srQtfbO9uzcwv">
 <title>AIOps 控制台</title>
 <meta name="description" content="状态总览、告警接入、多岗与单岗诊断、人工审批执行、轨迹回放，全部在单页内完成。" data-page-node-id="cDVa3qbyok5gpjaSq8N7T4">
-  <link rel="stylesheet" href="/static/wb-theme.css?v=60">
+  <link rel="stylesheet" href="/static/wb-theme.css?v=61">
 <style>/* 页面特有覆盖：其余样式见 wb-theme.css */</style>
 <script>
 /* 主题初始化必须早于渲染，否则会先闪一下默认色再变 */
@@ -386,7 +386,7 @@
             模型列表由服务端从已配置 provider 的 <code>/models</code> 动态发现；切换前会跑 basic / JSON / 工具三项探测。
             Key 只由服务端管理，网页不接收 Key。
           </div>
-          <div class="note" style="margin-bottom:10px;padding:10px;background:#f8fafc;border-left:3px solid #94a3b8">
+          <div class="note" style="margin-bottom:10px;padding:10px;background:var(--bg-subtle);border-left:3px solid #94a3b8">
             <b>换 Key / 换厂商（顺序 / 内容 / 时间）</b><br>
             <b>1.</b> 服务端写 Key，约 1 分钟：<code>ssh -t root@47.99.2.222 "bash /root/aiops/scripts/set_llm_key.sh"</code>；换厂商加 <code>--provider qwen|deepseek|moonshot|openai</code><br>
             <b>2.</b> 回本页点“刷新模型列表”，约 5 秒<br>
@@ -685,7 +685,7 @@ function renderLlmSettings(){
     html+='<div class="note">正在读取档位…</div>';
   }
   html+='<div id="llmProbe"></div>';
-  html+='<div class="note" style="margin-top:12px;padding:10px;background:#f8fafc;border-left:3px solid #94a3b8">'+
+  html+='<div class="note" style="margin-top:12px;padding:10px;background:var(--bg-subtle);border-left:3px solid #94a3b8">'+
     '<b>换 Key / 换厂商（顺序 / 内容 / 时间）</b><br>'+
     '<b>1.</b> 服务端写入 Key —— 约 1 分钟：<code>ssh -t root@47.99.2.222 "bash /root/aiops/scripts/set_llm_key.sh"</code>（只换 Key）；换厂商加 <code>--provider qwen|deepseek|moonshot|openai</code><br>'+
     '<b>2.</b> 回到本页刷新 —— 约 5 秒<br>'+
@@ -829,13 +829,13 @@ function renderCostPage(d){
   names.forEach(function(k){maxTokens=Math.max(maxTokens,Number(models[k].total_tokens||0));});
   var usageHtml=names.length?('<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px">'+names.map(function(k){
     var m=models[k],total=Number(m.total_tokens||0),pin=total?Math.round(Number(m.prompt_tokens||0)/total*100):0;
-    return '<div style="border:1px solid var(--line,#e5e7eb);border-radius:12px;padding:14px;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.03)">'+
+    return '<div style="border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--surface-solid);box-shadow:0 1px 2px rgba(15,23,42,.03)">'+
       '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">'+
         '<div style="min-width:0"><div style="font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(k)+'">'+esc(k)+'</div>'+
         '<div class="note">'+Number(m.calls||0)+' 次调用 · '+total.toLocaleString()+' tokens</div></div>'+
         '<div style="text-align:right;flex:none"><div style="font-weight:600">'+usd(m.cost_usd)+'</div><div class="note">估算费用</div></div>'+
       '</div>'+
-      '<div style="height:8px;background:#eef2f7;border-radius:99px;overflow:hidden;display:flex;margin-top:12px"><span title="输入" style="width:'+pin+'%;background:#2563eb"></span><span title="输出" style="width:'+(100-pin)+'%;background:#22c55e"></span></div>'+
+      '<div style="height:8px;background:var(--bg-fill);border-radius:99px;overflow:hidden;display:flex;margin-top:12px"><span title="输入" style="width:'+pin+'%;background:#2563eb"></span><span title="输出" style="width:'+(100-pin)+'%;background:#22c55e"></span></div>'+
       '<div class="note" style="display:flex;justify-content:space-between;gap:8px;margin-top:7px"><span>输入 '+Number(m.prompt_tokens||0).toLocaleString()+'</span><span>输出 '+Number(m.completion_tokens||0).toLocaleString()+'</span></div>'+
     '</div>';
   }).join("")+'</div>'):'<div class="note">当前范围没有调用记录</div>';

@@ -57,6 +57,9 @@ html, html[data-theme="light"] {
   --shadow-hover: 0 10px 28px -14px rgba(15, 23, 42, .32);
   --table-head: rgba(15, 23, 42, .028);
   --surface-solid: #ffffff;
+  --surface: var(--surface-solid);
+  --bg-subtle: #f8fafc;
+  --line: var(--border);
   --grad-1: rgba(22, 119, 255, .09);
   --grad-2: rgba(250, 173, 20, .07);
   --grad-3: rgba(82, 196, 26, .06);
@@ -64,6 +67,7 @@ html, html[data-theme="light"] {
 
 /* ---------- 深色 ---------- */
 html[data-theme="dark"] {
+  color-scheme: dark;
   --primary: #3b82f6;
   --primary-hover: #60a5fa;
   --primary-active: #2563eb;
@@ -88,6 +92,9 @@ html[data-theme="dark"] {
   --shadow-hover: 0 12px 32px -14px rgba(0, 0, 0, .8);
   --table-head: rgba(255, 255, 255, .03);
   --surface-solid: #151b25;
+  --surface: var(--surface-solid);
+  --bg-subtle: #1b2431;
+  --line: var(--border);
   --grad-1: rgba(59, 130, 246, .1);
   --grad-2: rgba(251, 191, 36, .05);
   --grad-3: rgba(52, 211, 153, .04);
@@ -487,6 +494,9 @@ a:hover { color: var(--primary-hover); }
 .metric-icon--memory { color: #0f9f6e; background: #e9f8f1; }
 .metric-icon--disk { color: #b7791f; background: #fff7e6; }
 .metric-icon--clock { color: #64748b; background: #f1f5f9; }
+html[data-theme="dark"] .metric-icon--memory { background: rgba(52, 211, 153, .14); }
+html[data-theme="dark"] .metric-icon--disk { background: rgba(251, 191, 36, .14); }
+html[data-theme="dark"] .metric-icon--clock { background: rgba(148, 163, 184, .14); }
 .metric-title > .label { width: auto; min-width: 0; }
 
 /* 分组小标题 */
@@ -1522,7 +1532,7 @@ thead th::after {
 .chat-avatar--bot {
   padding: 0;
   overflow: hidden;
-  background: #fff;
+  background: var(--surface-solid);
 }
 .chat-avatar--bot img {
   display: block;
@@ -1762,7 +1772,7 @@ body.chat-mode #view-chat {
 .kb-paste textarea {
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface-solid);
   color: var(--text);
   padding: 8px 10px;
   font: inherit;
@@ -1786,6 +1796,20 @@ body.chat-mode #view-chat {
   flex-direction: column;
   gap: 7px;
 }
+.kb-shared {
+  max-height: 360px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong, var(--border)) transparent;
+}
+.kb-shared::-webkit-scrollbar { width: 7px; }
+.kb-shared::-webkit-scrollbar-thumb {
+  background: var(--border-strong, var(--border));
+  border-radius: 8px;
+}
+.kb-shared::-webkit-scrollbar-track { background: transparent; }
 .kb-doc {
   display: flex;
   align-items: center;
@@ -1794,7 +1818,7 @@ body.chat-mode #view-chat {
   padding: 9px 10px;
   border: 1px solid var(--border);
   border-radius: 9px;
-  background: #fff;
+  background: var(--surface-solid);
 }
 .kb-doc-main { min-width: 0; }
 .kb-doc-title {
