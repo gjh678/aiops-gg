@@ -386,6 +386,11 @@ v0.2.2 起，桥接服务默认轮询 `GET /api/alerts/recent`，新 `firing` �
 工单状态发回单聊。企微群机器人 webhook 仍用于群告警，配置项为 `WECOM_WEBHOOK`，
 测试接口为 `POST /api/alerts/test/wecom`。
 
+桥接状态会持久化到 `WECOM_BOT_STATE_PATH`，重启后恢复最近告警和运行中的任务；
+本地 `GET /health` 返回认证状态、最近告警和活动工单，`wecom-bot.service` 已准备
+systemd 运行配置。生产部署前仍需在目标机安装 Node.js 并执行
+`systemctl enable --now wecom-bot`。
+
 桥接任务会带 `source=wecom`，三岗控制台可通过 `GET /api/team/jobs?source=wecom`
 发现企微发起的任务；页面实时进度是可选增强，不影响核心告警与结果回传。
 

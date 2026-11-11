@@ -19,7 +19,9 @@
 "use strict";
 
 const { WSClient, generateReqId } = require("@wecom/aibot-node-sdk");
+const fs = require("fs");
 const http = require("http");
+const path = require("path");
 
 const BOT_ID = (process.env.WECOM_BOT_ID || "").trim();
 const BOT_SECRET = (process.env.WECOM_BOT_SECRET || "").trim();
@@ -34,6 +36,7 @@ const ALERT_POLL_MS = Number(process.env.WECOM_ALERT_POLL_MS || 15000);
 const ALERT_POLL = (process.env.WECOM_ALERT_POLL || "1") !== "0";
 const TEAM_POLL_MS = Number(process.env.WECOM_TEAM_POLL_MS || 5000);
 const TEAM_MAX_WAIT_MS = Number(process.env.WECOM_TEAM_MAX_WAIT_MS || 600000);
+const STATE_PATH = process.env.WECOM_BOT_STATE_PATH || path.join(__dirname, "state", "wecom-bot-state.json");
 
 if (!BOT_ID || !BOT_SECRET) {
   console.error("缺少 WECOM_BOT_ID / WECOM_BOT_SECRET，拒绝启动。");
@@ -50,6 +53,8 @@ let lastAlert = null;
 let lastAlertChatKey = "";
 let teamJob = null; // {caseId, chat, alert, startedAt, busy}
 let teamPollTimer = null;
+let authenticated = false;
+const STARTED_AT = Date.now();
 
 function log(...args) {
   console.log(new Date().toISOString(), ...args);
@@ -62,6 +67,51 @@ function clipUtf8(text, maxBytes = 4000) {
     out += ch;
   }
   return out;
+}
+
+function saveState() {
+  try {
+    fs.mkdirSync(path.dirname(STATE_PATH), { recursive: true });
+    const payload = {
+      lastAlert,
+      lastChatKey,
+      alertSeen: alertSeen ? [...alertSeen].slice(-2000) : null,
+      seen: [...seen].slice(-2000),
+      teamJob: teamJob ? {
+        caseId: teamJob.caseId,
+        chat: teamJob.chat,
+        alert: teamJob.alert,
+        startedAt: teamJob.startedAt,
+        done: Boolean(teamJob.done),
+      } : null,
+    };
+    const tmp = `${STATE_PATH}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(payload), { mode: 0o600 });
+    fs.renameSync(tmp, STATE_PATH);
+  } catch (error) {
+    log("持久化状态失败:", error.message || error);
+  }
+}
+
+function loadState() {
+  try {
+    if (!fs.existsSync(STATE_PATH)) return;
+    const data = JSON.parse(fs.readFileSync(STATE_PATH, "utf8"));
+    if (data.lastAlert) lastAlert = data.lastAlert;
+    if (data.lastChatKey) lastChatKey = String(data.lastChatKey);
+    if (Array.isArray(data.alertSeen)) alertSeen = new Set(data.alertSeen.map(String));
+    if (Array.isArray(data.seen)) data.seen.forEach((id) => seen.add(String(id)));
+    if (data.teamJob && data.teamJob.caseId) {
+      teamJob = {
+        ...data.teamJob,
+        busy: false,
+        done: Boolean(data.teamJob.done),
+      };
+    }
+    log(`已恢复桥接状态：alert=${lastAlert ? (lastAlert.id || lastAlert.fingerprint || "-") : "-"} case=${teamJob ? teamJob.caseId : "-"}`);
+  } catch (error) {
+    log("读取持久化状态失败，按空状态启动:", error.message || error);
+  }
 }
 
 function headers() {
@@ -213,6 +263,7 @@ async function startTeamJob(chat, frame, alert, explicitId = "") {
     done: false,
   };
   await sendTextToLastChat(chat, `🚀 已启动多岗协同\n> 告警：${picked.alertname || picked.id}\n> 工单：${caseId}\n> 正在调度 → 诊断 → 处置，完成后自动把结果发给你。`);
+  saveState();
   log(`多岗协同启动 case=${caseId} alert=${payload.alert_id || "-"}`);
   startTeamPolling();
   // 立即触发一次轮询，避免刚启动时看不到状态
@@ -232,6 +283,7 @@ async function pollTeamJob() {
       if (Date.now() - teamJob.startedAt > TEAM_MAX_WAIT_MS) {
         await sendTextToLastChat(teamJob.chat, `⏳ 多岗协同仍在运行：${teamJob.caseId}\n超过等待时限，任务未中断；可稍后回复「状态」查询。`);
         teamJob.done = true;
+        saveState();
         if (teamPollTimer) clearInterval(teamPollTimer);
         teamPollTimer = null;
       }
@@ -241,6 +293,7 @@ async function pollTeamJob() {
     await sendTextToLastChat(teamJob.chat, text);
     log(`多岗协同结束 case=${teamJob.caseId} state=${state}`);
     teamJob.done = true;
+    saveState();
     if (teamPollTimer) clearInterval(teamPollTimer);
     teamPollTimer = null;
   } catch (error) {
@@ -248,6 +301,7 @@ async function pollTeamJob() {
     if (Date.now() - teamJob.startedAt > TEAM_MAX_WAIT_MS) {
       await sendTextToLastChat(teamJob.chat, `多岗协同查询失败：${String(error.message || error).slice(0, 300)}`).catch(() => {});
       teamJob.done = true;
+      saveState();
       if (teamPollTimer) clearInterval(teamPollTimer);
       teamPollTimer = null;
     }
@@ -267,6 +321,7 @@ async function handleText(frame) {
   const msgid = frameMessageId(frame);
   lastFrames.set(key, frame);
   lastChatKey = key;
+  saveState();
   if (!text) return;
   if (msgid && seen.has(msgid)) return;
   if (msgid) seen.add(msgid);
@@ -357,6 +412,7 @@ async function pollAlerts() {
       } else {
         log(`告警轮询基线 ${alertSeen.size} 条；之后的新 firing 告警会主动推送`);
       }
+      saveState();
       return;
     }
     const fresh = firing.filter((a) => {
@@ -378,6 +434,7 @@ async function pollAlerts() {
     for (const id of [...alertSeen]) {
       if (!ids.has(id)) alertSeen.delete(id);
     }
+    saveState();
   } catch (error) {
     log("告警轮询失败:", error.message || error);
   }
@@ -389,6 +446,8 @@ function startAlertPolling() {
   alertPollTimer = setInterval(() => { void pollAlerts(); }, Math.max(5000, ALERT_POLL_MS));
 }
 
+loadState();
+
 const wsClient = new WSClient({
   botId: BOT_ID,
   secret: BOT_SECRET,
@@ -398,8 +457,10 @@ const wsClient = new WSClient({
 });
 
 wsClient.on("authenticated", () => {
+  authenticated = true;
   log("企微长连接认证成功，等待消息");
   startAlertPolling();
+  if (teamJob && !teamJob.done) startTeamPolling();
 });
 wsClient.on("message.text", (frame) => { void handleText(frame); });
 wsClient.on("event.enter_chat", (frame) => {
@@ -408,9 +469,25 @@ wsClient.on("event.enter_chat", (frame) => {
     text: { content: "你好，我是 AIOps 助手。可以直接问我服务器状态、告警或工单。" },
   }).catch((error) => log("欢迎语失败:", error.message));
 });
-wsClient.on("error", (error) => log("WebSocket 错误:", error.message || error));
+wsClient.on("error", (error) => {
+  authenticated = false;
+  log("WebSocket 错误:", error.message || error);
+});
 
 const sendServer = http.createServer((req, res) => {
+  if (req.method === "GET" && req.url === "/health") {
+    const healthy = authenticated;
+    res.writeHead(healthy ? 200 : 503, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({
+      ok: healthy,
+      authenticated,
+      uptime_s: Math.round((Date.now() - STARTED_AT) / 1000),
+      last_alert_id: lastAlert ? (lastAlert.id || lastAlert.fingerprint || "") : "",
+      active_case_id: teamJob && !teamJob.done ? teamJob.caseId : "",
+      state_path: STATE_PATH,
+    }));
+    return;
+  }
   if (req.method !== "POST" || req.url !== "/send") {
     res.writeHead(404, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ ok: false, error: "not found" }));
@@ -449,6 +526,8 @@ sendServer.listen(SEND_PORT, "127.0.0.1", () => {
 
 process.on("SIGINT", () => {
   log("收到 SIGINT，断开企微连接");
+  saveState();
+  authenticated = false;
   if (alertPollTimer) clearInterval(alertPollTimer);
   sendServer.close();
   wsClient.disconnect();
@@ -456,6 +535,8 @@ process.on("SIGINT", () => {
 });
 process.on("SIGTERM", () => {
   log("收到 SIGTERM，断开企微连接");
+  saveState();
+  authenticated = false;
   if (alertPollTimer) clearInterval(alertPollTimer);
   sendServer.close();
   wsClient.disconnect();
@@ -463,4 +544,5 @@ process.on("SIGTERM", () => {
 });
 
 log(`启动企微桥接 bot=${BOT_ID.slice(0, 8)}... base=${BASE}`);
+if (!SEND_TOKEN) log("警告：/send 未配置 WECOM_BOT_SEND_TOKEN，仅允许本机调用");
 wsClient.connect();

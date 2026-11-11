@@ -7,6 +7,10 @@ Wants=network-online.target
 Type=simple
 WorkingDirectory=/root/aiops/integrations/wecom-bot
 EnvironmentFile=/root/aiops/integrations/wecom-bot/.env
+Environment=WECOM_BOT_STATE_PATH=/var/lib/wecom-bot/wecom-bot-state.json
+StateDirectory=wecom-bot
+NoNewPrivileges=true
+PrivateTmp=true
 ExecStart=/usr/bin/node /root/aiops/integrations/wecom-bot/index.js
 Restart=always
 RestartSec=5

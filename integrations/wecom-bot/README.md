@@ -43,6 +43,20 @@ systemctl enable --now wecom-bot
 journalctl -u wecom-bot -f
 ```
 
+桥接会把 `lastAlert / alertSeen / lastChatKey / activeCase` 持久化到
+`WECOM_BOT_STATE_PATH`（默认 `./state/wecom-bot-state.json`，权限 0600）。
+进程重启后会恢复最近告警和运行中的任务，不会重新补发全部历史告警。
+
+本地健康检查：
+
+```text
+GET http://127.0.0.1:18081/health
+```
+
+返回 `authenticated / uptime_s / last_alert_id / active_case_id`，可直接接入
+systemd 或外部探针。`wecom-bot.service` 已配置 `StateDirectory`、自动重启和
+基础 systemd hardening。
+
 ## 主动发送 / 告警测试
 
 桥接进程还提供一个只监听本机的接口：
