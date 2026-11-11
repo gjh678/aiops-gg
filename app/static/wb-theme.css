@@ -1798,6 +1798,7 @@ body.chat-mode #view-chat {
   background: rgba(15, 23, 42, .48);
   backdrop-filter: blur(3px);
 }
+.fr-backdrop[hidden] { display: none !important; }
 .fr-card {
   position: relative;
   width: min(680px, 100%);
