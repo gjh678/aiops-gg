@@ -2420,20 +2420,24 @@ async function checkFirstRun(){
     }
   }
 }
-if($("frDismiss"))$("frDismiss").onclick=function(){localStorage.setItem("aiops_welcome_dismissed","1");closeFirstRun();};
-if($("frSaveToken"))$("frSaveToken").onclick=function(){
-  var value=$("frToken").value.trim();
-  if(!value){if($("frIntro"))$("frIntro").textContent="访问令牌不能为空";return;}
-  localStorage.setItem("aiops_token",value);
-  location.reload();
-};
-if($("frAsk"))$("frAsk").onclick=function(){
-  localStorage.setItem("aiops_welcome_dismissed","1");closeFirstRun();
-  if(window.setView)setView("chat");
-  var input=$("chatInput");
-  if(input){input.value="帮我检查一下新接入服务器的状态";setTimeout(function(){input.focus();},200);}
-};
-if($("tourDone"))$("tourDone").onclick=function(){localStorage.setItem("aiops_tour_done","1");var m=$("tourModal");if(m)m.hidden=true;};
+function bindFirstRunButtons(){
+  if($("frDismiss"))$("frDismiss").onclick=function(){localStorage.setItem("aiops_welcome_dismissed","1");closeFirstRun();};
+  if($("frSaveToken"))$("frSaveToken").onclick=function(){
+    var value=$("frToken").value.trim();
+    if(!value){if($("frIntro"))$("frIntro").textContent="访问令牌不能为空";return;}
+    localStorage.setItem("aiops_token",value);
+    location.reload();
+  };
+  if($("frAsk"))$("frAsk").onclick=function(){
+    localStorage.setItem("aiops_welcome_dismissed","1");closeFirstRun();
+    if(window.setView)setView("chat");
+    var input=$("chatInput");
+    if(input){input.value="帮我检查一下新接入服务器的状态";setTimeout(function(){input.focus();},200);}
+  };
+  if($("tourDone"))$("tourDone").onclick=function(){localStorage.setItem("aiops_tour_done","1");var m=$("tourModal");if(m)m.hidden=true;};
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",bindFirstRunButtons);
+else bindFirstRunButtons();
 
 /* ---------- 启动 ---------- */
 readFilters();
