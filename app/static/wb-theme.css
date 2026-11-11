@@ -1112,14 +1112,18 @@ thead th::after {
 }
 
 /* ============================================================
-   主机资源行：CPU/内存/磁盘 三个均分剩余宽度，运行时长收窄成方块
-   副作用（也是好处）：下面 #resourceHistory 的三张图会自动对齐到前 3 列，
-   每张图变宽，第 4 列留空正好在运行时长下方
+   主机资源行：CPU/内存/磁盘 三个卡片收窄并居中，运行时长保持小方块；
+   下方 #resourceHistory 独立占满整行，三张图等比例变宽
    ============================================================ */
 /* 只作用于「主机资源」这一排 + 下方图表行，别影响平台状态和数字卡 */
-#view-desk .stats--resource,
+#view-desk .stats--resource {
+  grid-template-columns: repeat(3, minmax(0, 210px)) 96px;
+  justify-content: center;
+  align-items: stretch;
+}
 #view-desk #resourceHistory {
-  grid-template-columns: repeat(3, minmax(0, 1fr)) 96px;
+  /* 图表独立于上方资源卡：三张图等比例吃满整行，不再给“运行时长”预留 96px */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: stretch;
 }
 /* 这一行的高度由运行时长卡决定（96px），四张卡等高 */
@@ -1127,6 +1131,18 @@ thead th::after {
    （只设 nth-child(4) 没用：grid 的 align-items:stretch 会把它拉到
      和旁边一样高，旁边被 label+value+sub 撑到 113px） */
 #view-desk .stats--resource > .metric { height: 96px; }
+#view-desk .stats--resource > .metric:not(:nth-child(4)) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+#view-desk .stats--resource > .metric:not(:nth-child(4)) .label,
+#view-desk .stats--resource > .metric:not(:nth-child(4)) .value,
+#view-desk .stats--resource > .metric:not(:nth-child(4)) .sub {
+  width: 100%;
+}
 
 /* 运行时长：内容垂直居中 + 内边距收紧，视觉上更像一个方块 */
 #view-desk .stats--resource > .metric:nth-child(4) {
@@ -1154,14 +1170,20 @@ thead th::after {
 /* 窄屏退回均分，别把运行时长挤成一条缝 */
 @media (max-width: 1100px) {
   #view-desk .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #view-desk .stats--resource { grid-template-columns: repeat(3, minmax(0, 1fr)) 96px; }
+  #view-desk #resourceHistory { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #view-desk .stats--resource > .metric:nth-child(4) { padding-left: var(--s4); padding-right: var(--s4); }
   #view-desk .stats--resource > .metric:nth-child(4) .value { font-size: 20px; }
 }
 @media (max-width: 760px) {
   #view-desk .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #view-desk .stats--resource { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #view-desk #resourceHistory { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 520px) {
   #view-desk .stats { grid-template-columns: minmax(0, 1fr); }
+  #view-desk .stats--resource,
+  #view-desk #resourceHistory { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* 圆点滑动过去（cx/cy 作为 CSS 属性可过渡），线条本身淡入遮跳变 */
