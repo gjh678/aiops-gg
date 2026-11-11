@@ -140,6 +140,8 @@ def create_onboarding(
         f"sudo bash /tmp/onboard_server.sh --platform {shlex.quote(base)} "
         f"--register-token {shlex.quote(record['token'])} --asset-id {shlex.quote(body.asset_id)}"
     )
+    if body.exporter_target:
+        command += f" --exporter-target {shlex.quote(body.exporter_target)}"
     # 平台地址是 IPv4 时，顺便只放行平台访问 exporter，避免用户再手工开防火墙。
     if platform_host.count(".") == 3 and all(part.isdigit() for part in platform_host.split(".")):
         command += f" --allow-from {shlex.quote(platform_host)}"
@@ -189,7 +191,7 @@ def register_server(body: RegisterBody) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="注册 token 与 asset_id 不匹配")
 
     # 脚本可以回传实际 exporter 地址；仍限制为 host:port，避免任意目标注入。
-    if body.exporter_target:
+    if body.exporter_target and not asset.get("exporter_target"):
         try:
             assets_mod.validate_exporter_target(body.exporter_target, body.asset_id)
         except assets_mod.AssetError as exc:

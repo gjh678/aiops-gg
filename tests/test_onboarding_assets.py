@@ -47,12 +47,14 @@ def test_onboarding_register_and_script(tmp_path, monkeypatch):
         "env": "lab",
         "site": "s1",
         "exporter_port": 9100,
+        "exporter_target": "10.0.0.2:19100",
         "kind": "host",
     })
     assert r.status_code == 201, r.text
     body = r.json()
     token = body["onboarding"]["token"]
     assert token and body["command"]
+    assert "--exporter-target 10.0.0.2:19100" in body["command"]
 
     script = client.get("/api/assets/onboard-script")
     assert script.status_code == 200
@@ -68,7 +70,9 @@ def test_onboarding_register_and_script(tmp_path, monkeypatch):
     assert reg.status_code == 200, reg.text
     assert reg.json()["status"] == "active"
     saved = json.loads(assets.read_text(encoding="utf-8"))
-    assert any(a["asset_id"] == "host-new-01" for a in saved["assets"])
+    new_asset = next(a for a in saved["assets"] if a["asset_id"] == "host-new-01")
+    # 注册回传不能覆盖创建时明确指定的 NAT/frp 目标
+    assert new_asset["exporter_target"] == "10.0.0.2:19100"
     hosts = json.loads((tmp_path / "targets" / "hosts.json").read_text(encoding="utf-8"))
     assert any(row["labels"]["asset_id"] == "host-new-01" for row in hosts)
 
