@@ -389,6 +389,15 @@ v0.2.2 起，桥接服务默认轮询 `GET /api/alerts/recent`，新 `firing` �
 桥接任务会带 `source=wecom`，三岗控制台可通过 `GET /api/team/jobs?source=wecom`
 发现企微发起的任务；页面实时进度是可选增强，不影响核心告警与结果回传。
 
+<p align="center"><img src="docs/assets/thesis/fig13-wecom-alert-architecture.png" alt="企业微信告警 → 多岗协同闭环架构" width="960"></p>
+<p align="center"><sub>企微告警闭环：Alertmanager → AIOps 告警接入 → 企微单聊 → 多岗编排 → 结果回传。</sub></p>
+
+<p align="center"><img src="docs/assets/thesis/fig14-wecom-conversation-flow.png" alt="企业微信告警 → 多岗协同时序" width="960"></p>
+<p align="center"><sub>端到端时序：推送不等于建单，只有收到明确指令才启动多岗任务；失败也回传原因。</sub></p>
+
+<p align="center"><img src="docs/assets/thesis/fig15-alert-action-principles.png" alt="告警 → 行动：入口极简，边界清晰，结果可追溯" width="960"></p>
+<p align="center"><sub>设计理念：入口极简、边界清晰、结果可追溯；先保证可控，再提高自动化率。</sub></p>
+
 ---
 
 ## 评测与演练数据
@@ -448,6 +457,7 @@ v0.2.2 起，桥接服务默认轮询 `GET /api/alerts/recent`，新 `firing` �
 - [第二轮演练报告](docs/reports/演练报告-round2-2026-11-04.md)
 - [系统助手与自动诊断](docs/08-系统助手与自动诊断.md)
 - [多租户知识库与身份隔离](docs/09-多租户知识库.md)
+- [企业微信告警协同](docs/10-企业微信告警协同.md)
 - [监控栈配置说明](deploy/monitoring/README.md)
 - [故障演练脚本说明](eval/drill/README.md)
 
