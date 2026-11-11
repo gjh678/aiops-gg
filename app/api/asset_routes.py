@@ -24,6 +24,7 @@ from app import assets as assets_mod
 from app.auth import require_access
 from app.config import get_settings
 from app.identity import Identity, get_identity
+from app.llm_runtime import get_runtime
 from app.onboarding import get_onboarding_store
 
 router = APIRouter(prefix="/api/assets", tags=["assets"], dependencies=[Depends(require_access)])
@@ -105,6 +106,30 @@ def list_assets(reg: assets_mod.Registry = Depends(get_registry)) -> dict[str, A
         "summary": reg.summary(),
         "assets": [a.to_dict() for a in reg.assets],
         "services": [s.to_dict() for s in reg.services],
+    }
+
+
+@router.get("/status")
+def onboarding_status(
+    reg: assets_mod.Registry = Depends(get_registry),
+    identity: Identity = Depends(get_identity),
+) -> dict[str, Any]:
+    pending = [
+        item for item in get_onboarding_store().list_for_tenant(identity.tenant_id)
+        if item.get("status") == "pending"
+    ]
+    try:
+        llm_configured = bool(get_runtime().key_configured())
+    except Exception:
+        llm_configured = False
+    summary = reg.summary()
+    return {
+        "first_run": summary["assets"] == 0,
+        "assets_count": summary["assets"],
+        "services_count": summary["services"],
+        "pending_count": len(pending),
+        "llm_configured": llm_configured,
+        "tour_available": summary["assets"] > 0,
     }
 
 

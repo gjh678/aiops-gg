@@ -31,6 +31,12 @@ def _data(**over):
 
 
 class TestValidation:
+    def test_empty_assets_allowed_for_first_run(self):
+        # 新用户第一次启动没有资产，不能把空目录当错误。
+        reg = Registry.from_dict({"assets": [], "services": []})
+        assert reg.summary()["assets"] == 0
+        assert reg.host_targets() == []
+
     def test_seed_ok(self):
         reg = seed_registry()
         assert reg.summary()["assets"] == 2

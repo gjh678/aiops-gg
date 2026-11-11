@@ -178,8 +178,9 @@ class Registry:
 
         raw_assets = data.get("assets")
         raw_services = data.get("services", [])
-        if not isinstance(raw_assets, list) or not raw_assets:
-            raise AssetError("assets 必须是非空数组")
+        # 新用户首次启动允许空资产目录：先展示接入引导，而不是直接 500。
+        if not isinstance(raw_assets, list):
+            raise AssetError("assets 必须是数组")
         if not isinstance(raw_services, list):
             raise AssetError("services 必须是数组")
 

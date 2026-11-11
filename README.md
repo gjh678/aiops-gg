@@ -17,7 +17,7 @@
 |---|---|
 | 当前版本 | **0.2.1** |
 | 核心代码 | **约 15,000 行**（9 个业务模块 + 4 个采集面适配） |
-| 单元测试 | **285 passed**（33 个测试文件） |
+| 单元测试 | **286 passed**（33 个测试文件） |
 | 采集目标 | **16 个**（2 主机 + 4 服务 + 1 网络设备 + 7 探测 + 1 自抓 + 1 故障靶子） |
 | 资产类型 | 主机 2 台、网络设备 1 台（模拟交换机，SNMP if_mib） |
 | 数据源 | Prometheus / Loki / Docker / SSH / SNMP / blackbox 探测 |
@@ -232,7 +232,7 @@ curl http://127.0.0.1:8000/tools
 
 ```bash
 pytest -q
-# 285 passed
+# 286 passed
 ```
 
 ### 单岗诊断
@@ -300,6 +300,7 @@ AIOPS_SSH_HOST=127.0.0.1     # 必须显式声明，执行层没有默认主机
 | POST | `/api/kb/wiki/{id}/publish` | 发布 Wiki 并进入私有检索 |
 | POST | `/api/kb/wiki/generate` | 用当前模型生成 Wiki 草稿 |
 | GET / POST | `/api/assets/onboarding` | 列出 / 创建服务器接入任务 |
+| GET | `/api/assets/status` | 首次使用状态（资产数、模型是否配置） |
 | GET | `/api/assets/onboard-script` | 下载新服务器接入脚本（公开） |
 | POST | `/api/assets/register` | 新服务器凭一次性 token 自注册（公开） |
 | POST | `/mcp/` | MCP Streamable HTTP 工具入口 |
@@ -323,6 +324,10 @@ AIOPS_SSH_HOST=127.0.0.1     # 必须显式声明，执行层没有默认主机
 4. 注册 token 只存摘要、单次有效，平台主 `ACCESS_TOKEN` 不发给新服务器。
 
 脚本参数、NAT/frp 场景和防火墙说明见 `scripts/onboard_server.sh` 顶部注释。
+
+新用户首次打开 Workbench 会看到三步引导：接入服务器 → 确认模型 → 用助手提问；
+首次引导只在没有资产时出现，资产接入完成后展示一次板块导览。空资产目录是合法状态，
+不会被 `/api/assets` 当成配置错误。
 
 ---
 

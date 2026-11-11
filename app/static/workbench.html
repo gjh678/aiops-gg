@@ -2382,12 +2382,47 @@ document.addEventListener("visibilitychange", function(){
   if (!document.hidden){ RT.refresh(); }
 });
 
+/* ---------- 首次使用 / 功能导览 ---------- */
+function closeFirstRun(){var m=$("firstRunModal");if(m)m.hidden=true;}
+function showFirstRun(status){
+  var m=$("firstRunModal");if(!m)return;
+  var line=$("frModelLine");
+  if(line) line.textContent = status&&status.llm_configured
+    ? "模型已配置，可以直接在系统助手里提问。"
+    : "模型 Key 由服务端管理；未配置时先在 .env 填 LLM_API_KEY 并重启服务。";
+  m.hidden=false;
+}
+function showTour(){
+  var m=$("tourModal");if(m)m.hidden=false;
+}
+async function checkFirstRun(){
+  try{
+    var d=await api("/api/assets/status");
+    if(d.first_run && !localStorage.getItem("aiops_welcome_dismissed")){
+      showFirstRun(d);
+      return;
+    }
+    if(d.tour_available && !localStorage.getItem("aiops_tour_done")){
+      showTour();
+    }
+  }catch(e){/* 首次引导失败不能阻塞控制台 */}
+}
+if($("frDismiss"))$("frDismiss").onclick=function(){localStorage.setItem("aiops_welcome_dismissed","1");closeFirstRun();};
+if($("frAsk"))$("frAsk").onclick=function(){
+  localStorage.setItem("aiops_welcome_dismissed","1");closeFirstRun();
+  if(window.setView)setView("chat");
+  var input=$("chatInput");
+  if(input){input.value="帮我检查一下新接入服务器的状态";setTimeout(function(){input.focus();},200);}
+};
+if($("tourDone"))$("tourDone").onclick=function(){localStorage.setItem("aiops_tour_done","1");var m=$("tourModal");if(m)m.hidden=true;};
+
 /* ---------- 启动 ---------- */
 readFilters();
 setView((location.hash||"").replace("#/","")||"desk",false);
 loadMeta();
 load();
 RT.start();
+setTimeout(checkFirstRun, 900);
 // 深链：?trace=<工单号> 直接打开轨迹抽屉（分享与答辩用）
 (function(){
   var tid=new URLSearchParams(location.search).get("trace");
@@ -2429,6 +2464,54 @@ document.addEventListener("DOMContentLoaded",function(){
 });
 window.addEventListener("hashchange",function(){if(typeof setView==="function"){var active=(location.hash||"").replace("#/","")||"desk";setView(active,false);getComputedStyle(document.body);document.getElementById("token").style.display=active==="settings"?"block":"none";document.getElementById("tokenSave").style.display=active==="settings"?"inline-flex":"none";}});
 </script>
+<div id="firstRunModal" class="fr-backdrop" hidden>
+  <div class="fr-card" role="dialog" aria-modal="true" aria-labelledby="frTitle">
+    <div class="fr-kicker" id="frKicker">首次使用</div>
+    <h2 id="frTitle">先把第一台服务器接进来</h2>
+    <p id="frIntro">平台已经启动，但还没有接入资产。先按下面三步做，助手才能看到真实服务器和数据。</p>
+    <div class="fr-steps">
+      <div class="fr-step">
+        <div class="fr-step-num">1</div>
+        <div><b>连接一台服务器</b><span>打开资产台账，填写 IP 和 asset_id，生成一次性安装命令，在目标服务器执行。</span></div>
+      </div>
+      <div class="fr-step">
+        <div class="fr-step-num">2</div>
+        <div><b>确认模型可用</b><span id="frModelLine">模型 Key 由服务端管理；未配置时先在 .env 填 LLM_API_KEY 并重启服务。</span></div>
+      </div>
+      <div class="fr-step">
+        <div class="fr-step-num">3</div>
+        <div><b>开始问助手</b><span>服务器接入后，直接问：“帮我检查一下 host-new-01 的状态”。</span></div>
+      </div>
+    </div>
+    <div class="fr-actions">
+      <a class="btn btn--primary" href="/assets" target="_blank" rel="noreferrer">去资产台账添加服务器</a>
+      <button class="btn" type="button" id="frAsk">去系统助手</button>
+      <button class="btn btn--link" type="button" id="frDismiss">先看看</button>
+    </div>
+    <div class="fr-note">不会把 SSH 密码或私钥交给浏览器；服务器接入使用一次性 token + 安装脚本。</div>
+  </div>
+</div>
+
+<div id="tourModal" class="fr-backdrop" hidden>
+  <div class="fr-card" role="dialog" aria-modal="true" aria-labelledby="tourTitle">
+    <div class="fr-kicker">已经接通</div>
+    <h2 id="tourTitle">这些板块可以开始用了</h2>
+    <p>建议先看「状态总览」，再用「系统助手」问一个真实问题，最后去「告警中心」看异常。</p>
+    <div class="fr-tour-grid">
+      <div class="fr-tour-item"><b>状态总览</b><span>主机资源、采集目标和今日概况</span></div>
+      <div class="fr-tour-item"><b>系统助手</b><span>用自然语言查状态、日志和工单</span></div>
+      <div class="fr-tour-item"><b>资产台账</b><span>添加服务器、服务和接入状态</span></div>
+      <div class="fr-tour-item"><b>告警中心</b><span>查看异常和处置记录</span></div>
+      <div class="fr-tour-item"><b>多岗协同</b><span>诊断、取证、处置方案和审批</span></div>
+      <div class="fr-tour-item"><b>知识库</b><span>上传文档，让回答带引用</span></div>
+    </div>
+    <div class="fr-actions">
+      <button class="btn btn--primary" type="button" id="tourDone">开始使用</button>
+      <a class="btn" href="/assets" target="_blank" rel="noreferrer">管理资产</a>
+    </div>
+  </div>
+</div>
+
 <div id="ctlBar" style="position:sticky;top:0;z-index:30;display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:8px 16px;background:#0f172a;color:#e5e7eb;font-size:12px">
   <b>控制状态</b><span id="ctlAuto">诊断：-</span><span id="ctlExec">执行链：-</span><span id="ctlRemed">自动修复：-</span>
   <span id="ctlWorker">worker：-</span><span id="ctlModel">模型：-</span><span id="ctlUsage">今日：-</span><span id="ctlBudget">预算：-</span><span id="ctlWarn" style="color:#fbbf24"></span>
