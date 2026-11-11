@@ -37,6 +37,7 @@
   </div>
   <input class="input input--sm" id="token" type="password" autocomplete="off" placeholder="X-Access-Token" style="display:none;width:240px" aria-label="访问令牌" data-page-node-id="lVHWueOXFYR3ISLlhuUIqv">
   <button class="btn" id="tokenSave" type="button" style="display:none" data-page-node-id="D8OX9Tc8HmJCK5BU1t86iN">保存</button>
+  <button class="btn" id="tokenClear" type="button" style="display:none">退出登录</button>
   <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色" title="切换深浅色"
     onclick="var d=document.documentElement,t=d.getAttribute('data-theme')==='dark'?'light':'dark';d.setAttribute('data-theme',t);localStorage.setItem('aiops-theme',t)">
     <svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
@@ -1285,6 +1286,11 @@ $("tokenSave").onclick=function(){
   try{sessionStorage.setItem(TOKEN_KEY,$("token").value.trim());}catch(e){}
   toast("已保存，正在重载");setTimeout(function(){location.reload();},350);
 };
+$("tokenClear").onclick=function(){
+  try{sessionStorage.removeItem(TOKEN_KEY);localStorage.removeItem(TOKEN_KEY);}catch(e){}
+  toast("已退出登录");
+  setTimeout(function(){location.reload();},250);
+};
 
 /* ---------- 筛选 ---------- */
 function readFilters(){
@@ -2504,16 +2510,16 @@ document.addEventListener("DOMContentLoaded",function(){
   panel.innerHTML='<div class="card"><div class="card-body"><h2>系统设置</h2><p>访问令牌仅保存在当前浏览器会话中。模型密钥由服务器管理。</p><div id="settingsCredentials"></div><p>指标由服务器查询 Prometheus，浏览器使用同源接口。</p><p class="note">模型和成本已移到左侧一级菜单。</p></div></div>';
   document.getElementById("view-desk").parentNode.appendChild(panel);
   var slot=document.getElementById("settingsCredentials");
-  slot.appendChild(get("token"));slot.appendChild(get("tokenSave"));
+  slot.appendChild(get("token"));slot.appendChild(get("tokenSave"));slot.appendChild(get("tokenClear"));
   var nav=document.createElement("li");nav.innerHTML='<a href="#/settings">系统设置</a>';
   nav.firstChild.onclick=function(e){e.preventDefault();location.hash="#/settings";setView("settings");};
   document.querySelector(".menu").appendChild(nav);
   var usageEl=get("ctlUsage");
   if(usageEl&&window.setView)usageEl.onclick=function(){window.setView("cost");};
   if(window.loadLlmStatus)window.loadLlmStatus();
-  if(location.hash==="#/settings"&&typeof setView==="function"){get("token").style.display="block";get("tokenSave").style.display="inline-flex";setView("settings");}
+  if(location.hash==="#/settings"&&typeof setView==="function"){get("token").style.display="block";get("tokenSave").style.display="inline-flex";get("tokenClear").style.display="inline-flex";setView("settings");}
 });
-window.addEventListener("hashchange",function(){if(typeof setView==="function"){var active=(location.hash||"").replace("#/","")||"desk";setView(active,false);getComputedStyle(document.body);document.getElementById("token").style.display=active==="settings"?"block":"none";document.getElementById("tokenSave").style.display=active==="settings"?"inline-flex":"none";}});
+window.addEventListener("hashchange",function(){if(typeof setView==="function"){var active=(location.hash||"").replace("#/","")||"desk";setView(active,false);getComputedStyle(document.body);document.getElementById("token").style.display=active==="settings"?"block":"none";document.getElementById("tokenSave").style.display=active==="settings"?"inline-flex":"none";document.getElementById("tokenClear").style.display=active==="settings"?"inline-flex":"none";}});
 </script>
 <div id="firstRunModal" class="fr-backdrop" hidden>
   <div class="fr-card" role="dialog" aria-modal="true" aria-labelledby="frTitle">
