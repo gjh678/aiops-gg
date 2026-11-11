@@ -2415,7 +2415,7 @@ async function checkFirstRun(){
     }
   }catch(e){
     // 新机器上还没有令牌时，不应静默失败；直接进入“先验证平台”的引导。
-    if(/HTTP (401|403)/.test(e.message||"")){
+    if(e.status===401||e.status===403||/鉴权失败/.test(e.message||"")){
       showFirstRun(null, true);
     }
   }
