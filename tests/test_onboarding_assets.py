@@ -85,3 +85,22 @@ def test_onboarding_register_and_script(tmp_path, monkeypatch):
     assert again.status_code == 401
 
     get_settings.cache_clear()
+
+
+def test_empty_assets_is_first_run(tmp_path, monkeypatch):
+    assets = tmp_path / "empty-assets.json"
+    assets.write_text(json.dumps({"version": 1, "assets": [], "services": []}), encoding="utf-8")
+    monkeypatch.setenv("ASSETS_PATH", str(assets))
+    monkeypatch.setenv("FILE_SD_DIR", str(tmp_path / "targets"))
+    monkeypatch.setenv("ONBOARDING_DB_PATH", str(tmp_path / "onboarding-empty.db"))
+    monkeypatch.setenv("ACCESS_TOKEN", "")
+    get_settings.cache_clear()
+
+    from app.api.asset_routes import reset_registry
+    reset_registry()
+    client = TestClient(create_app())
+    status = client.get("/api/assets/status")
+    assert status.status_code == 200, status.text
+    assert status.json()["first_run"] is True
+    assert status.json()["assets_count"] == 0
+    get_settings.cache_clear()
