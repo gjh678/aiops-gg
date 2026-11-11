@@ -43,7 +43,7 @@ from tools.scope import (  # noqa: E402
 
 mcp = MCPServer(
     name="aiops-tools",
-    version="0.2.1",
+    version="0.2.2",
     instructions=(
         "AIOps 只读诊断工具集。所有工具都不会修改被观测系统："
         "query_metrics 查 PromQL、query_logs 查 Loki 日志、get_targets 看采集健康、"
