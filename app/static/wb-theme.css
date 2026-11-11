@@ -1135,7 +1135,7 @@ thead th::after {
 }
 
 /* ============================================================
-   主机资源行：CPU/内存/磁盘 三个卡片保持原宽度，仅压缩高度并居中内容；
+   主机资源行：CPU/内存/磁盘 三个卡片保持原宽度，压缩高度并左对齐图标/标签/数据；
    下方图表继续沿用原来的三列网格，保持左右边缘对齐
    ============================================================ */
 /* 只作用于「主机资源」这一排 + 下方图表行，别影响平台状态和数字卡 */
@@ -1144,20 +1144,22 @@ thead th::after {
   grid-template-columns: repeat(3, minmax(0, 1fr)) 96px;
   align-items: stretch;
 }
+#view-desk #resourceHistory .spark { height: 78px; }
 /* 这一行的高度由运行时长卡决定（96px），四张卡等高 */
 /* 四张卡统一 96px 高，运行时长自然成为 96x96 正方形
    （只设 nth-child(4) 没用：grid 的 align-items:stretch 会把它拉到
      和旁边一样高，旁边被 label+value+sub 撑到 113px） */
-#view-desk .stats--resource > .metric { height: 82px; }
+#view-desk .stats--resource > .metric { height: 78px; }
 #view-desk .stats--resource > .metric:not(:nth-child(4)) {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  align-items: center;
-  text-align: center;
+  align-items: flex-start;
+  text-align: left;
 }
 #view-desk .stats--resource > .metric:not(:nth-child(4)) { padding-top: 7px; padding-bottom: 6px; }
 #view-desk .stats--resource > .metric .metric-title > .label { width: auto; }
+#view-desk .stats--resource > .metric .metric-title { justify-content: flex-start; }
 #view-desk .stats--resource > .metric:not(:nth-child(4)) .label,
 #view-desk .stats--resource > .metric:not(:nth-child(4)) .value,
 #view-desk .stats--resource > .metric:not(:nth-child(4)) .sub {
@@ -1169,8 +1171,8 @@ thead th::after {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  align-items: center;
-  text-align: center;
+  align-items: flex-start;
+  text-align: left;
   padding-left: 8px;
   padding-right: 8px;
 }
@@ -1204,6 +1206,10 @@ thead th::after {
   #view-desk .stats { grid-template-columns: minmax(0, 1fr); }
   #view-desk .stats--resource,
   #view-desk #resourceHistory { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-height: 900px) {
+  #view-desk #resourceHistory .spark { height: 68px; }
+  #view-desk #resourceHistory .chart-box svg { height: 50px !important; }
 }
 
 /* 圆点滑动过去（cx/cy 作为 CSS 属性可过渡），线条本身淡入遮跳变 */
