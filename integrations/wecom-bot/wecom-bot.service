@@ -1,0 +1,16 @@
+[Unit]
+Description=WeCom AIOps bot bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/root/aiops/integrations/wecom-bot
+EnvironmentFile=/root/aiops/integrations/wecom-bot/.env
+ExecStart=/usr/bin/node /root/aiops/integrations/wecom-bot/index.js
+Restart=always
+RestartSec=5
+User=root
+
+[Install]
+WantedBy=multi-user.target

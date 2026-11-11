@@ -117,3 +117,8 @@ async def get_summary() -> dict:
 @router.post("/test")
 async def post_test(req: TestRequest) -> dict:
     return push_feishu(req.text)
+
+
+@router.post("/test/wecom")
+async def post_test_wecom(req: TestRequest) -> dict:
+    return push_wecom(req.text)

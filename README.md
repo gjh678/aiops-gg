@@ -379,7 +379,8 @@ integrations/wecom-bot/
 
 按 `integrations/wecom-bot/README.md` 填入 `WECOM_BOT_ID` / `WECOM_BOT_SECRET`
 后启动；它会把企微消息转给同一个 AIOps 助手并回复。企微群机器人 webhook
-仍用于告警推送，配置项为 `WECOM_WEBHOOK`。
+仍用于告警推送，配置项为 `WECOM_WEBHOOK`，测试接口为
+`POST /api/alerts/test/wecom`。
 
 ---
 

@@ -35,6 +35,14 @@ npm start
 帮我看一下当前服务器状态
 ```
 
+长期运行可复制 `wecom-bot.service` 到 `/etc/systemd/system/`，然后：
+
+```bash
+systemctl daemon-reload
+systemctl enable --now wecom-bot
+journalctl -u wecom-bot -f
+```
+
 ## 注意
 
 - 每个机器人同时只能保持一个有效长连接；不要同时启多个相同机器人实例。
