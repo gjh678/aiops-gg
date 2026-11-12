@@ -17,7 +17,9 @@ from app.alerts import (
     recent,
     resolve_by_fingerprint,
     save,
+    silence,
     stats,
+    unsilence,
     upsert,
 )
 from app import policy
@@ -99,6 +101,12 @@ class AckRequest(BaseModel):
     reason: str = Field(default="", max_length=200)
 
 
+class SilenceRequest(BaseModel):
+    actor: str = Field(min_length=1, max_length=64)
+    reason: str = Field(default="", max_length=200)
+    duration_minutes: int = Field(default=60, ge=1, le=1440)
+
+
 @router.post("/{alert_id}/ack")
 async def post_ack(alert_id: str, req: AckRequest) -> dict:
     """人工忽略一条告警（没有工单时的唯一出路），留操作人和理由。"""
@@ -106,6 +114,23 @@ async def post_ack(alert_id: str, req: AckRequest) -> dict:
     if not hit:
         raise HTTPException(status_code=404, detail=f"告警不存在：{alert_id}")
     return {"ok": True, "alert_id": alert_id, "state": "ignored", "stats": stats()}
+
+
+@router.post("/{alert_id}/silence")
+async def post_silence(alert_id: str, req: SilenceRequest) -> dict:
+    """临时静默告警，保留记录；到期后自动恢复可见。"""
+    hit = silence(alert_id, req.actor, req.reason, req.duration_minutes)
+    if not hit:
+        raise HTTPException(status_code=404, detail=f"告警不存在或已结束：{alert_id}")
+    return {"ok": True, "alert_id": alert_id, "silenced": True, "duration_minutes": req.duration_minutes}
+
+
+@router.delete("/{alert_id}/silence")
+async def delete_silence(alert_id: str) -> dict:
+    hit = unsilence(alert_id)
+    if not hit:
+        raise HTTPException(status_code=404, detail=f"告警不存在：{alert_id}")
+    return {"ok": True, "alert_id": alert_id, "silenced": False}
 
 
 @router.get("/summary")

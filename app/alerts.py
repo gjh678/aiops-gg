@@ -15,7 +15,7 @@ import os
 import time
 import urllib.request
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -54,6 +54,9 @@ def normalize(payload: dict[str, Any]) -> list[dict[str, Any]]:
             "description": ann.get("description", ""),
             "starts_at": a.get("startsAt", ""),
             "fingerprint": a.get("fingerprint", ""),
+            "group_key": "|".join(
+                [labels.get("alertname", ""), labels.get("service", ""), labels.get("env", "")]
+            ).strip("|"),
             "source": payload.get("receiver", "alertmanager"),
             "data_class": payload.get("data_class", "unverified_webhook"),
         })
@@ -74,7 +77,9 @@ def recent(limit: int = 50) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for line in lines:
         try:
-            out.append(json.loads(line))
+            item = json.loads(line)
+            item["silenced"] = _is_silenced(item)
+            out.append(item)
         except json.JSONDecodeError:
             continue
     return list(reversed(out))
@@ -233,6 +238,45 @@ def _now() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+def _is_silenced(item: dict[str, Any], at: datetime | None = None) -> bool:
+    until = str(item.get("silenced_until") or "")
+    if not until:
+        return False
+    try:
+        deadline = datetime.fromisoformat(until)
+    except ValueError:
+        return False
+    now = at or datetime.now().astimezone()
+    if deadline.tzinfo is None:
+        deadline = deadline.astimezone()
+    return deadline > now
+
+
+def silence(alert_id: str, actor: str, reason: str, duration_minutes: int = 60) -> int:
+    """临时静默告警；静默不等于关单，保留告警和操作记录。"""
+    if not alert_id:
+        return 0
+    minutes = max(1, min(int(duration_minutes), 24 * 60))
+    until = (datetime.now().astimezone() + timedelta(minutes=minutes)).isoformat(timespec="seconds")
+    return _patch(
+        lambda a: a.get("id") == alert_id and a.get("state") not in (STATE_RESOLVED, STATE_IGNORED),
+        {
+            "silenced_until": until,
+            "silenced_by": actor,
+            "silenced_reason": reason or "临时静默",
+        },
+    )
+
+
+def unsilence(alert_id: str) -> int:
+    if not alert_id:
+        return 0
+    return _patch(
+        lambda a: a.get("id") == alert_id,
+        {"silenced_until": "", "silenced_by": "", "silenced_reason": ""},
+    )
+
+
 def link_case(alert_id: str, case_id: str) -> int:
     """从告警发起诊断：告警进入「处理中」。"""
     if not alert_id:
@@ -274,9 +318,12 @@ def ack(alert_id: str, actor: str, reason: str) -> int:
 def stats(items: list[dict[str, Any]] | None = None) -> dict[str, int]:
     data = load_all() if items is None else items
     out = {STATE_OPEN: 0, STATE_INVESTIGATING: 0, STATE_RESOLVED: 0, STATE_IGNORED: 0}
+    out["silenced"] = 0
     for a in data:
         st = a.get("state") or (STATE_RESOLVED if a.get("status") == "resolved" else STATE_OPEN)
         out[st] = out.get(st, 0) + 1
+        if _is_silenced(a) and st in (STATE_OPEN, STATE_INVESTIGATING):
+            out["silenced"] += 1
     out["total"] = len(data)
     return out
 

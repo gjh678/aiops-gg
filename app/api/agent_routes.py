@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.agent.audit import ToolAuditStore
 from app.agent.registry import registry
+from app.agent.skills import load_manifest
 from app.auth import require_access
 from app.config import get_settings
 from app.identity import Identity, get_identity
@@ -29,6 +30,14 @@ def list_tools(identity: Identity = Depends(get_identity)) -> dict[str, Any]:
             for spec in registry.specs()
         ],
     }
+
+
+@router.get("/skills")
+def list_skills(identity: Identity = Depends(get_identity)) -> dict[str, Any]:
+    """返回 Skill / Expert manifest 及工具注册校验结果。"""
+    manifest = load_manifest()
+    manifest["tenant_id"] = identity.tenant_id
+    return manifest
 
 
 @router.get("/audit")

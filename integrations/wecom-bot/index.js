@@ -401,7 +401,9 @@ async function pollAlerts() {
     if (!r.ok) return;
     const data = await r.json();
     const items = Array.isArray(data.items) ? data.items : [];
-    const firing = items.filter((a) => String(a.status || "").toLowerCase() === "firing");
+    const firing = items.filter((a) =>
+      String(a.status || "").toLowerCase() === "firing" && !a.silenced
+    );
     const ids = new Set(firing.map((a) => String(a.id || a.fingerprint || "")).filter(Boolean));
     if (alertSeen === null) {
       alertSeen = ids;

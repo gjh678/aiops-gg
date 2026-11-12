@@ -1,0 +1,48 @@
+{
+  "version": "1",
+  "experts": [
+    {
+      "id": "review_dispatch",
+      "name": "调度岗",
+      "description": "定级、确认影响面、准备诊断上下文；只读。",
+      "tools": [
+        "runtime_observe",
+        "get_alerts",
+        "get_targets",
+        "get_topology",
+        "query_alerts",
+        "query_tickets",
+        "alert_ticket_context"
+      ],
+      "read_only": true
+    },
+    {
+      "id": "diagnosis",
+      "name": "诊断岗",
+      "description": "基于指标、日志、告警和资产拓扑给出可引用的根因证据；只读。",
+      "tools": [
+        "query_metrics",
+        "query_logs",
+        "get_targets",
+        "get_alerts",
+        "get_topology",
+        "query_alerts",
+        "query_tickets",
+        "alert_ticket_context"
+      ],
+      "read_only": true
+    },
+    {
+      "id": "remediation",
+      "name": "处置岗",
+      "description": "生成受控处置方案，不绕过审批边界。",
+      "tools": [],
+      "read_only": false
+    }
+  ],
+  "mcp": {
+    "server": true,
+    "client": false,
+    "note": "当前只读暴露内部工具；外部 MCP Client 作为后续扩展点。"
+  }
+}
