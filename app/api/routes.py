@@ -9,15 +9,18 @@ import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
 from agent import ReactAgent
 from app.auth import require_access
+from app import alerts as alert_store
 from app.config import get_settings
 from app.llm_runtime import get_runtime
 from app.logging import get_logger
 from app.overview import build_overview
 from tools import build_default_registry
+from team.store import TicketStore
 
 router = APIRouter()
 logger = get_logger(__name__)
@@ -91,6 +94,33 @@ async def version() -> dict[str, Any]:
         "model": profile.model,
         "profile_id": profile.id,
     }
+
+
+@router.get("/metrics", tags=["ops"], include_in_schema=False)
+async def metrics() -> PlainTextResponse:
+    """最小自监控指标；可直接被 Prometheus 抓取，不依赖额外客户端库。"""
+    state = alert_store.stats()
+    tickets = TicketStore(get_settings().tickets_dir).list_recent(1000)
+    settings = get_settings()
+    lines = [
+        "# HELP aiops_uptime_seconds Process uptime in seconds.",
+        "# TYPE aiops_uptime_seconds gauge",
+        f"aiops_uptime_seconds {round(time.time() - _STARTED_AT, 3)}",
+        "# HELP aiops_alerts Number of alerts by state.",
+        "# TYPE aiops_alerts gauge",
+    ]
+    for key in ("open", "investigating", "resolved", "ignored", "silenced"):
+        lines.append(f'aiops_alerts{{state="{key}"}} {int(state.get(key, 0))}')
+    lines += [
+        "# HELP aiops_tickets_recent Number of recent tickets available to the process.",
+        "# TYPE aiops_tickets_recent gauge",
+        f"aiops_tickets_recent {len(tickets)}",
+        "# HELP aiops_llm_configured Whether the current LLM profile has a server-side key.",
+        "# TYPE aiops_llm_configured gauge",
+        f"aiops_llm_configured {1 if get_runtime().key_configured() else 0}",
+        f'aiops_info{{version="{settings.app_version}",env="{settings.env}"}} 1',
+    ]
+    return PlainTextResponse("\n".join(lines) + "\n")
 
 
 @router.get("/tools", tags=["agent"])

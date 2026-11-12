@@ -23,6 +23,15 @@ def test_version_returns_model_info():
     assert {"app", "version", "provider", "model"} <= body.keys()
 
 
+def test_metrics_exposes_minimal_self_observability():
+    resp = client.get("/metrics")
+    assert resp.status_code == 200
+    text = resp.text
+    assert "aiops_uptime_seconds" in text
+    assert "aiops_alerts" in text
+    assert "aiops_llm_configured" in text
+
+
 def test_diagnose_without_key_returns_503():
     """没配 key 时不应发起任何模型调用，直接明确拒绝。"""
     resp = client.post("/diagnose", json={"query": "web 前端 5xx 飙升，请诊断"})

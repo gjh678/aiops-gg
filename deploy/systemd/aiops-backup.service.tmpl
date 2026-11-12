@@ -1,0 +1,9 @@
+[Unit]
+Description=AIOps local state backup
+Documentation=https://github.com/gjh678/aiops-gg
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=__APP_DIR__
+ExecStart=/usr/bin/env bash __APP_DIR__/scripts/backup_state.sh __APP_DIR__/backups
