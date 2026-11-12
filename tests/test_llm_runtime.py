@@ -134,6 +134,8 @@ def test_error_classification_distinguishes_quota_and_budget():
 
 def test_system_llm_and_cost_api(tmp_path, monkeypatch):
     monkeypatch.setenv("ACCESS_TOKEN", "test-token")
+    monkeypatch.setenv("LLM_PROVIDER", "qwen")
+    monkeypatch.setenv("LLM_MODEL", "qwen-plus")
     monkeypatch.setenv("QWEN_API_KEY", "qwen-test")
     monkeypatch.setenv("COST_LOG_PATH", str(tmp_path / "cost.jsonl"))
     get_settings.cache_clear()
