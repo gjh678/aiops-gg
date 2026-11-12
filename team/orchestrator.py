@@ -63,6 +63,32 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
 
+def _attach_evidence_trace(case: TeamCase, diagnosis: RoleResult) -> None:
+    """把诊断证据关联到实际工具调用步骤，避免只有结论没有出处。
+
+    证据本身由模型按 evidence-v1 输出；这里不重新解释证据值，只根据
+    evidence.tool 与 ReAct step.action 做可审计的引用关联。
+    """
+    by_tool: dict[str, list[str]] = {}
+    for index, step in enumerate(diagnosis.steps or [], start=1):
+        action = str(step.get("action") or "")
+        if action and action != "final_answer":
+            by_tool.setdefault(action, []).append(f"{case.case_id}/diagnosis#step-{index}")
+
+    evidence = case.diagnosis.get("evidence") or []
+    linked = 0
+    for item in evidence:
+        refs = by_tool.get(str(item.get("tool") or ""), [])
+        if refs:
+            item["trace_refs"] = refs[:3]
+            linked += 1
+
+    quality = case.diagnosis.get("evidence_quality")
+    if isinstance(quality, dict):
+        quality["trace_linked"] = linked
+        quality["trace_link_ratio"] = round(linked / len(evidence), 3) if evidence else 0.0
+
+
 @dataclass
 class TeamCase:
     """一张工单在编排过程中的全部内存状态。``to_dict`` 可 JSON 序列化。"""
@@ -204,6 +230,7 @@ class Orchestrator:
         # 证据标签与引用校验：补齐 metric/value/unit/source/at，
         # 把引用不到真实证据的 finding 移入 unverified。校验结果随工单落盘。
         case.diagnosis = audit_diagnosis(dict(diagnosis.payload))
+        _attach_evidence_trace(case, diagnosis)
         diagnosis.payload = dict(case.diagnosis)
         h2 = self._handoff(
             case, Role.DIAGNOSIS, Role.REMEDIATION,
