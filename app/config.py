@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -72,6 +72,13 @@ class Settings(BaseSettings):
     prometheus_url: str = "http://127.0.0.1:9090"
     loki_url: str = "http://127.0.0.1:3100"
     scrape_timeout_s: float = Field(default=15.0, gt=0)
+
+    @model_validator(mode="after")
+    def _prod_requires_access_token(self):
+        # 生产环境不允许因为漏配 token 而静默关闭鉴权。
+        if self.env == "prod" and not self.access_token.strip():
+            raise ValueError("prod 环境必须配置 ACCESS_TOKEN")
+        return self
 
     # ---------- 恢复验证（症状探针） ----------
     # 连续 N 次满足期望区间才算恢复；间隔不要小于 Prometheus 的抓取间隔。
