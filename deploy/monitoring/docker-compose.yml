@@ -13,6 +13,8 @@ services:
       - ./rules.yml:/etc/prometheus/rules.yml:ro
       - ../../ops/assets/targets:/etc/prometheus/targets:ro
       - prometheus-data:/prometheus
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     deploy:
       resources:
         limits:

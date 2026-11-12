@@ -17,6 +17,11 @@ scrape_configs:
   - job_name: node
     static_configs:
       - targets: ["node-exporter:9100"]
+  - job_name: aiops-platform
+    scrape_interval: 30s
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["172.18.0.1:8000"]
 
   # 演示/联调用：故意指向一个没有服务的端口，让 InstanceDown 真实触发。
   # 不想要这条告警时，删掉这个 job 并重启 prometheus 即可。

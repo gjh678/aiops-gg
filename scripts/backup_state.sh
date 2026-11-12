@@ -10,7 +10,7 @@ mkdir -p "$DEST"
 tar -czf "$DEST/aiops-state-$STAMP.tar.gz" \
   -C "$ROOT" \
   ops/alerts \
-  ops/tickets \
+  tickets \
   ops/state \
   ops/assets
 

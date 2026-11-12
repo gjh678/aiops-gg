@@ -10,7 +10,7 @@ if [ -z "$ARCHIVE" ] || [ ! -f "$ARCHIVE" ]; then
   exit 2
 fi
 if [ "${2:-}" != "--yes" ]; then
-  echo "恢复会覆盖 ops/alerts、ops/tickets、ops/state、ops/assets；确认后追加 --yes" >&2
+  echo "恢复会覆盖 ops/alerts、tickets、ops/state、ops/assets；确认后追加 --yes" >&2
   exit 2
 fi
 
@@ -18,7 +18,7 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 tar -xzf "$ARCHIVE" -C "$TMP"
 
-for path in ops/alerts ops/tickets ops/state ops/assets; do
+for path in ops/alerts tickets ops/state ops/assets; do
   if [ ! -e "$TMP/$path" ]; then
     echo "备份缺少目录：$path" >&2
     exit 3
@@ -28,9 +28,11 @@ done
 # 恢复前先保留当前状态，避免误操作无法回退。
 SAFE="$ROOT/backups/pre-restore-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$SAFE"
-tar -czf "$SAFE/current-state.tar.gz" -C "$ROOT" ops/alerts ops/tickets ops/state ops/assets
+tar -czf "$SAFE/current-state.tar.gz" -C "$ROOT" ops/alerts tickets ops/state ops/assets
 
 cp -a "$TMP/ops/." "$ROOT/ops/"
+mkdir -p "$ROOT/tickets"
+cp -a "$TMP/tickets/." "$ROOT/tickets/"
 echo "restored: $ARCHIVE"
 echo "pre-restore: $SAFE/current-state.tar.gz"
 echo "请重启服务：systemctl restart aiops-platform"
