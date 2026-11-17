@@ -29,6 +29,7 @@ const BASE = (process.env.AIOPS_BASE_URL || "http://127.0.0.1:8000").replace(/\/
 const ACCESS_TOKEN = (process.env.AIOPS_ACCESS_TOKEN || "").trim();
 const CLIENT_PREFIX = (process.env.AIOPS_WECOM_CLIENT_PREFIX || "wecom").trim();
 const MAX_CHARS = Number(process.env.WECOM_REPLY_MAX_CHARS || 18000);
+const STREAM_INTERVAL_MS = Number(process.env.WECOM_STREAM_INTERVAL_MS || 150);
 const SEND_PORT = Number(process.env.WECOM_BOT_SEND_PORT || 18081);
 const SEND_TOKEN = (process.env.WECOM_BOT_SEND_TOKEN || "").trim();
 const ALERT_CHAT_ID = (process.env.WECOM_ALERT_CHAT_ID || "").trim();
@@ -147,6 +148,98 @@ async function askAIOps(text, key) {
   if (!r.ok) throw new Error(`AIOps 助手失败 HTTP ${r.status}: ${raw.slice(0, 250)}`);
   const data = JSON.parse(raw);
   return String((data.assistant_message && data.assistant_message.content) || "助手没有返回内容。").slice(0, MAX_CHARS);
+}
+
+function makeStreamReply(frame, streamId) {
+  let text = "";
+  let lastSentAt = 0;
+
+  async function send(finish) {
+    const content = clipUtf8(text || (finish ? "助手没有返回内容。" : "正在思考…"), 20000);
+    await wsClient.replyStream(frame, streamId, content, Boolean(finish));
+    lastSentAt = Date.now();
+  }
+
+  return {
+    async start() {
+      await send(false);
+    },
+    async push(delta) {
+      text += String(delta || "");
+      if (!text) return;
+      if (Date.now() - lastSentAt < STREAM_INTERVAL_MS && Buffer.byteLength(text, "utf8") < 120) return;
+      await send(false);
+    },
+    async finish(finalText) {
+      if (finalText) text = String(finalText);
+      await send(true);
+    },
+    async fail(message) {
+      text = String(message || "助手暂时不可用");
+      await send(true);
+    },
+  };
+}
+
+async function askAIOpsStream(text, key, onToken) {
+  const conv = await ensureConversation(key);
+  const r = await fetch(`${BASE}/api/chat/conversations/${encodeURIComponent(conv.id)}/messages/stream`, {
+    method: "POST",
+    headers: { ...headers(), "X-Client-Id": conv.clientId },
+    body: JSON.stringify({ content: text }),
+  });
+  if (!r.ok) {
+    const raw = await r.text();
+    throw new Error(`AIOps 流式助手失败 HTTP ${r.status}: ${raw.slice(0, 250)}`);
+  }
+  if (!r.body) throw new Error("AIOps 流式助手没有返回响应体");
+
+  const reader = r.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let finalText = "";
+
+  async function handleEvent(event) {
+    if (!event || typeof event !== "object") return;
+    if (event.type === "token") {
+      const delta = String(event.text || "");
+      finalText += delta;
+      if (delta && onToken) await onToken(delta);
+    } else if (event.type === "done") {
+      if (event.text) finalText = String(event.text);
+    } else if (event.type === "error") {
+      throw new Error(String(event.text || "AIOps 流式回答失败"));
+    }
+  }
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const chunks = buffer.split("\n\n");
+      buffer = chunks.pop() || "";
+      for (const chunk of chunks) {
+        const line = chunk.split("\n").find((item) => item.trim().startsWith("data:"));
+        if (!line) continue;
+        const raw = line.trim().slice(5).trim();
+        if (!raw) continue;
+        let event;
+        try { event = JSON.parse(raw); } catch { continue; }
+        await handleEvent(event);
+      }
+    }
+    if (buffer.trim()) {
+      const line = buffer.split("\n").find((item) => item.trim().startsWith("data:"));
+      if (line) {
+        const raw = line.trim().slice(5).trim();
+        try { await handleEvent(JSON.parse(raw)); } catch (error) { if (String(error.message || "").includes("AIOps 流式")) throw error; }
+      }
+    }
+  } finally {
+    try { reader.releaseLock(); } catch {}
+  }
+  return finalText;
 }
 
 function frameKey(frame) {
@@ -332,6 +425,7 @@ async function handleText(frame) {
 
   const chattype = String((frame.body && frame.body.chattype) || "unknown");
   log(`收到消息 chat=${key} chattype=${chattype} msgid=${msgid || "-"} text=${text.slice(0, 80)}`);
+  let streamReply = null;
   try {
     if (isStatusCommand(text)) {
       if (teamJob) {
@@ -348,17 +442,23 @@ async function handleText(frame) {
       await startTeamJob(key, frame, lastAlert, explicit);
       return;
     }
-    const reply = await askAIOps(text, key);
-    await wsClient.replyStream(frame, generateReqId("stream"), reply || "助手没有返回内容。", true);
+    streamReply = makeStreamReply(frame, generateReqId("stream"));
+    await streamReply.start();
+    const reply = await askAIOpsStream(text, key, (delta) => streamReply.push(delta));
+    await streamReply.finish(reply);
   } catch (error) {
     log("处理消息失败:", error.message);
     try {
-      await wsClient.replyStream(
-        frame,
-        generateReqId("stream"),
-        `助手暂时不可用：${String(error.message || error).slice(0, 300)}`,
-        true
-      );
+      if (streamReply) {
+        await streamReply.fail(`助手暂时不可用：${String(error.message || error).slice(0, 300)}`);
+      } else {
+        await wsClient.replyStream(
+          frame,
+          generateReqId("stream"),
+          `助手暂时不可用：${String(error.message || error).slice(0, 300)}`,
+          true
+        );
+      }
     } catch (replyError) {
       log("回退回复也失败:", replyError.message);
     }

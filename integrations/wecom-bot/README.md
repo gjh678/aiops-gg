@@ -143,6 +143,25 @@ New connection established, server disconnected this connection
 - 是否 @ 了正确的机器人；
 - 企微后台是否开启该机器人的群聊能力。
 
+## 流式回复
+
+桥接调用 AIOps 的 `/api/chat/conversations/{id}/messages/stream`，把 token 逐段转成企微流式消息：
+
+```text
+收到问题
+→ 立刻回复“正在思考…”
+→ 每隔约 150ms 更新已生成的内容
+→ 收到 done 后发送 finish=true
+```
+
+可用环境变量调整：
+
+```text
+WECOM_STREAM_INTERVAL_MS=150
+```
+
+如果 AIOps 服务不支持流式接口或中途断开，桥接会发一条最终的“助手暂时不可用”消息，不会留下半个流。
+
 ## 注意
 
 - 每个机器人同时只能保持一个有效长连接；不要同时启多个相同机器人实例。
