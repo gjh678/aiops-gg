@@ -330,7 +330,8 @@ async function handleText(frame) {
     for (const id of seen) { seen.delete(id); if (seen.size <= 3000) break; }
   }
 
-  log(`收到消息 chat=${key} msgid=${msgid || "-"} text=${text.slice(0, 80)}`);
+  const chattype = String((frame.body && frame.body.chattype) || "unknown");
+  log(`收到消息 chat=${key} chattype=${chattype} msgid=${msgid || "-"} text=${text.slice(0, 80)}`);
   try {
     if (isStatusCommand(text)) {
       if (teamJob) {
@@ -470,6 +471,21 @@ wsClient.on("event.enter_chat", (frame) => {
     msgtype: "text",
     text: { content: "你好，我是 AIOps 助手。可以直接问我服务器状态、告警或工单。" },
   }).catch((error) => log("欢迎语失败:", error.message));
+});
+wsClient.on("disconnected", (reason) => {
+  authenticated = false;
+  log("企微连接断开:", reason || "unknown");
+  // 同一机器人只允许一个长连接；被新连接顶下线后，SDK 不会自动重连。
+  // 退出进程，让 systemd Restart=always 拉起一个新的长连接。
+  if (String(reason || "").includes("New connection established")) {
+    log("当前实例被新连接顶下线，退出进程等待 systemd 重启");
+    saveState();
+    process.exit(0);
+  }
+});
+wsClient.on("reconnecting", (attempt) => {
+  authenticated = false;
+  log(`企微连接重连中，第 ${attempt} 次`);
 });
 wsClient.on("error", (error) => {
   authenticated = false;

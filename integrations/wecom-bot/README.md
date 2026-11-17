@@ -110,6 +110,39 @@ POST http://127.0.0.1:18081/send
 根因、处置方案和工单状态以文字发回同一单聊；任务停在
 `awaiting_approval` 时不会自动执行处置命令。
 
+## 群聊 @ 机器人无响应排查
+
+先看桥接是否真的在线：
+
+```bash
+systemctl status wecom-bot
+curl -sS http://127.0.0.1:18081/health
+journalctl -u wecom-bot --no-pager -n 80
+```
+
+重点看日志里有没有：
+
+```text
+企微长连接认证成功，等待消息
+收到消息 chat=... chattype=group ...
+```
+
+如果看到：
+
+```text
+disconnected_event
+New connection established, server disconnected this connection
+```
+
+说明同一个机器人有另一个长连接，当前实例被企微顶下线了。每个机器人同一时间只能有一个有效长连接；桥接现在会在这种情况下退出，由 systemd 自动重启。
+
+如果日志完全没有 `收到消息 chattype=group`，说明群消息没有到达桥接，需检查：
+
+- 机器人是否已加入该群；
+- 群里是否允许 @ 机器人；
+- 是否 @ 了正确的机器人；
+- 企微后台是否开启该机器人的群聊能力。
+
 ## 注意
 
 - 每个机器人同时只能保持一个有效长连接；不要同时启多个相同机器人实例。
