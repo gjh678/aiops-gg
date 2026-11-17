@@ -68,6 +68,7 @@ bash scripts/install_one_click.sh
 
 - [部署与使用手册](docs/13-部署与使用手册.md)
 - [项目目录清单](docs/项目目录清单.md)
+- [公开前检查清单](docs/公开前检查清单.md)
 
 ## 用户怎么用
 
