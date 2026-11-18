@@ -29,7 +29,7 @@ const BASE = (process.env.AIOPS_BASE_URL || "http://127.0.0.1:8000").replace(/\/
 const ACCESS_TOKEN = (process.env.AIOPS_ACCESS_TOKEN || "").trim();
 const CLIENT_PREFIX = (process.env.AIOPS_WECOM_CLIENT_PREFIX || "wecom").trim();
 const MAX_CHARS = Number(process.env.WECOM_REPLY_MAX_CHARS || 18000);
-const STREAM_INTERVAL_MS = Number(process.env.WECOM_STREAM_INTERVAL_MS || 150);
+const STREAM_INTERVAL_MS = Number(process.env.WECOM_STREAM_INTERVAL_MS || 100);
 const SEND_PORT = Number(process.env.WECOM_BOT_SEND_PORT || 18081);
 const SEND_TOKEN = (process.env.WECOM_BOT_SEND_TOKEN || "").trim();
 const ALERT_CHAT_ID = (process.env.WECOM_ALERT_CHAT_ID || "").trim();
@@ -152,31 +152,70 @@ async function askAIOps(text, key) {
 
 function makeStreamReply(frame, streamId) {
   let text = "";
-  let lastSentAt = 0;
+  let lastSent = "";
+  let timer = null;
+  let sending = false;
+  let closed = false;
+  let streamError = null;
 
-  async function send(finish) {
-    const content = clipUtf8(text || (finish ? "助手没有返回内容。" : "正在思考…"), 20000);
-    await wsClient.replyStream(frame, streamId, content, Boolean(finish));
-    lastSentAt = Date.now();
+  async function send(content, finish) {
+    const body = clipUtf8(content || (finish ? "助手没有返回内容。" : "正在思考…"), 20000);
+    await wsClient.replyStream(frame, streamId, body, Boolean(finish));
+  }
+
+  function schedule() {
+    if (closed || timer || sending) return;
+    timer = setTimeout(() => {
+      timer = null;
+      void pump();
+    }, STREAM_INTERVAL_MS);
+  }
+
+  async function pump() {
+    if (closed || sending || text === lastSent) return;
+    sending = true;
+    const snapshot = text;
+    try {
+      await send(snapshot, false);
+      lastSent = snapshot;
+    } catch (error) {
+      streamError = error;
+      closed = true;
+      log("流式中间消息发送失败:", error.message || error);
+    } finally {
+      sending = false;
+    }
+    if (!closed && text !== lastSent) schedule();
+  }
+
+  async function waitIdle() {
+    while (sending) await new Promise((resolve) => setTimeout(resolve, 10));
   }
 
   return {
     async start() {
-      await send(false);
+      await send("正在思考…", false);
+      lastSent = "正在思考…";
     },
-    async push(delta) {
+    // 只追加文本，不等待企微回执；否则回执慢会反压 SSE，整条流变慢。
+    push(delta) {
       text += String(delta || "");
-      if (!text) return;
-      if (Date.now() - lastSentAt < STREAM_INTERVAL_MS && Buffer.byteLength(text, "utf8") < 120) return;
-      await send(false);
+      schedule();
     },
     async finish(finalText) {
       if (finalText) text = String(finalText);
-      await send(true);
+      closed = true;
+      if (timer) { clearTimeout(timer); timer = null; }
+      await waitIdle();
+      if (streamError) throw streamError;
+      await send(text || "助手没有返回内容。", true);
     },
     async fail(message) {
       text = String(message || "助手暂时不可用");
-      await send(true);
+      closed = true;
+      if (timer) { clearTimeout(timer); timer = null; }
+      await waitIdle();
+      await send(text, true);
     },
   };
 }
@@ -198,12 +237,15 @@ async function askAIOpsStream(text, key, onToken) {
   const decoder = new TextDecoder();
   let buffer = "";
   let finalText = "";
+  let tokenCount = 0;
+  const startedAt = Date.now();
 
   async function handleEvent(event) {
     if (!event || typeof event !== "object") return;
     if (event.type === "token") {
       const delta = String(event.text || "");
       finalText += delta;
+      if (delta) tokenCount += 1;
       if (delta && onToken) await onToken(delta);
     } else if (event.type === "done") {
       if (event.text) finalText = String(event.text);
@@ -239,6 +281,7 @@ async function askAIOpsStream(text, key, onToken) {
   } finally {
     try { reader.releaseLock(); } catch {}
   }
+  log(`流式回答完成 tokens=${tokenCount} duration_ms=${Date.now() - startedAt}`);
   return finalText;
 }
 

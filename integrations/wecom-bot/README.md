@@ -150,14 +150,14 @@ New connection established, server disconnected this connection
 ```text
 收到问题
 → 立刻回复“正在思考…”
-→ 每隔约 150ms 更新已生成的内容
+→ 每隔约 100ms 更新已生成的内容
 → 收到 done 后发送 finish=true
 ```
 
 可用环境变量调整：
 
 ```text
-WECOM_STREAM_INTERVAL_MS=150
+WECOM_STREAM_INTERVAL_MS=100
 ```
 
 如果 AIOps 服务不支持流式接口或中途断开，桥接会发一条最终的“助手暂时不可用”消息，不会留下半个流。
