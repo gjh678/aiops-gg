@@ -6,7 +6,7 @@
 <title>AIOps 控制台</title>
 <meta name="description" content="状态总览、告警接入、多岗与单岗诊断、人工审批执行、轨迹回放，全部在单页内完成。" data-page-node-id="cDVa3qbyok5gpjaSq8N7T4">
   <link rel="stylesheet" href="/static/wb-theme.css?v=63">
-  <link rel="stylesheet" href="/static/mobile.css">
+  <link rel="stylesheet" href="/static/mobile.css?v=2">
 
 <style>/* 页面特有覆盖：其余样式见 wb-theme.css */</style>
 <script>
@@ -537,7 +537,7 @@ function closeDrawer(){
   $("mask").classList.remove("show");
 }
 $("drawerClose").onclick=closeDrawer;
-$("mask").onclick=function(){closeDrawer();$("sider").setAttribute("data-open","0");$("menuBtn").setAttribute("aria-expanded","false");};
+$("mask").onclick=function(){closeDrawer();$("sider").setAttribute("data-open","0");$("menuBtn").setAttribute("aria-expanded","false");$("menuBtn").setAttribute("aria-label","打开导航");};
 document.addEventListener("keydown",function(e){if(e.key==="Escape"){closeDrawer();}});
 
 /* ---------- 视图切换（不跳页） ---------- */
@@ -563,12 +563,13 @@ document.querySelectorAll(".menu a[data-view]").forEach(function(a){
 document.querySelectorAll("[data-goto]").forEach(function(b){
   b.onclick=function(){setView(b.getAttribute("data-goto"));};
 });
-function closeSider(){$("sider").setAttribute("data-open","0");$("mask").classList.remove("show");$("menuBtn").setAttribute("aria-expanded","false");}
+function closeSider(){$("sider").setAttribute("data-open","0");$("mask").classList.remove("show");$("menuBtn").setAttribute("aria-expanded","false");$("menuBtn").setAttribute("aria-label","打开导航");}
 $("menuBtn").onclick=function(){
   var open=$("sider").getAttribute("data-open")==="1";
   $("sider").setAttribute("data-open",open?"0":"1");
   $("mask").classList.toggle("show",!open);
   $("menuBtn").setAttribute("aria-expanded",open?"false":"true");
+  $("menuBtn").setAttribute("aria-label",open?"打开导航":"关闭导航");
 };
 if(window.matchMedia("(max-width:960px)").matches)$("menuBtn").style.display="inline-flex";
 
