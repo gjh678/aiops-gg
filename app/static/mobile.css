@@ -427,6 +427,11 @@
 
 /* 系统助手：手机上压缩头部、放大消息区，避免操作按钮挤成一团 */
 @media (max-width: 760px) {
+  /* 聊天页占用整个视口，控制状态栏不在聊天场景展示，避免盖住输入框 */
+  body.chat-mode #ctlBar {
+    display: none !important;
+  }
+
   body.chat-mode .content {
     height: calc(100dvh - 54px - 12px);
     padding-top: 6px;
