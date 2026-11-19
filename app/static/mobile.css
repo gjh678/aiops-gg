@@ -37,6 +37,8 @@
     padding: 8px 10px;
     gap: 8px;
     flex-wrap: wrap;
+    position: relative;
+    z-index: 102 !important;
   }
 
   .header .logo,
@@ -88,22 +90,42 @@
 
   #menuBtn {
     display: inline-flex !important;
+    position: relative;
+    z-index: 103 !important;
   }
 
-  #menuBtn[aria-expanded="true"] {
-    background: var(--primary);
-    border-color: var(--primary);
-    color: #fff;
+  /* 抽屉遮罩只负责接收“点空白关闭”，不再把页面压灰 */
+  .mask {
+    top: 54px;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  #menuBtn[aria-expanded="true"],
+  #menuBtn[aria-expanded="true"]:active,
+  #menuBtn[aria-expanded="true"]:focus {
+    background: var(--primary) !important;
+    border-color: var(--primary) !important;
+    color: #fff !important;
     box-shadow: 0 4px 12px -6px rgba(22, 119, 255, .7);
+    -webkit-tap-highlight-color: transparent;
   }
 
   #menuBtn[aria-expanded="true"] svg {
-    color: #fff;
+    color: #fff !important;
   }
 
   #menuBtn[aria-expanded="true"]:hover {
-    background: var(--primary-hover);
-    border-color: var(--primary-hover);
+    background: var(--primary-hover) !important;
+    border-color: var(--primary-hover) !important;
+  }
+
+  #menuBtn,
+  #menuBtn:active,
+  #menuBtn:focus {
+    -webkit-tap-highlight-color: transparent;
+    outline: none;
   }
 
   .header .spacer,
