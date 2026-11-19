@@ -1,0 +1,354 @@
+/* ============================================================
+   AIOps · 移动端适配
+   目标：390px / 430px 手机宽度下不横向溢出，卡片单列，表格可横滑
+   加载顺序：必须在各页面自己的 <style> 之后
+   ============================================================ */
+
+@media (max-width: 760px) {
+  html,
+  body {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .wrap,
+  main,
+  .content {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  body {
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-bottom: 36px;
+  }
+
+  /* 顶栏：保留菜单、标题、主题、刷新；隐藏长元信息 */
+  .header,
+  header {
+    width: 100%;
+    height: auto;
+    min-height: 54px;
+    padding: 8px 10px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .header .logo,
+  header h1 {
+    font-size: 15px;
+    white-space: nowrap;
+  }
+
+  header {
+    flex-wrap: wrap !important;
+    align-items: flex-start !important;
+  }
+
+  header .token-input {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  header .btn {
+    max-width: 100%;
+  }
+
+  header .tag {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .bar .btn,
+  .actions .btn {
+    flex: 0 1 auto;
+    min-width: 0;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .err {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .header .env,
+  .header .meta,
+  .header .usage-pill,
+  .header #token,
+  .header #tokenSave,
+  .header #tokenClear {
+    display: none !important;
+  }
+
+  #menuBtn {
+    display: inline-flex !important;
+  }
+
+  .header .spacer,
+  header .nav {
+    margin-left: 0;
+  }
+
+  .header .theme-btn,
+  .header .btn {
+    flex: 0 0 auto;
+  }
+
+  .nav {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    margin-top: 2px;
+  }
+
+  .nav a {
+    margin-left: 0;
+    padding: 5px 2px;
+    font-size: 12px;
+  }
+
+  /* 工作台侧栏：手机上覆盖式抽屉，不占据正文宽度 */
+  .body {
+    display: block;
+    min-width: 0;
+  }
+
+  .sider {
+    top: 54px;
+    bottom: 0;
+    width: min(82vw, 292px);
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .content {
+    display: flex;
+    gap: 12px;
+    padding-top: 12px;
+  }
+
+  /* 所有主要网格在手机上单列 */
+  .grid,
+  .grid-2,
+  .cols,
+  .two,
+  .cards,
+  .form-grid,
+  .role-grid,
+  .alert-columns,
+  .stats,
+  .stats--resource,
+  #resourceHistory {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .card,
+  .panel,
+  .console,
+  .verdict,
+  .stat,
+  .metric,
+  .col {
+    min-width: 0;
+  }
+
+  .card-head,
+  .card-body,
+  .panel,
+  .console,
+  .verdict {
+    padding-left: 13px;
+    padding-right: 13px;
+  }
+
+  .card-head {
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .card-head .extra {
+    width: 100%;
+    margin-left: 0;
+    flex-wrap: wrap;
+  }
+
+  /* 按钮、输入框和筛选栏换行，避免挤出屏幕 */
+  .actions,
+  .bar,
+  .panel-actions,
+  .toolbar,
+  .filters,
+  .form-row,
+  .segmented {
+    width: 100%;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .actions > button,
+  .bar > button,
+  .panel-actions > .btn,
+  .form-row > button {
+    min-height: 38px;
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    max-width: 100%;
+  }
+
+  input,
+  select {
+    min-height: 36px;
+  }
+
+  textarea {
+    min-height: 92px;
+  }
+
+  /* 表格、代码、日志：手机允许内部横滑，不撑破页面 */
+  .table-wrap,
+  .wrap table,
+  main table {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0 !important;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  table {
+    min-width: 0 !important;
+  }
+
+  table th,
+  table td {
+    white-space: nowrap;
+  }
+
+  table.mini {
+    min-width: 0;
+  }
+
+  .code,
+  pre,
+  .report,
+  .txt {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  img,
+  svg,
+  canvas {
+    max-width: 100%;
+  }
+
+  /* 底部控制状态：手机上改成两列网格，长错误信息单独占一行 */
+  .ctl-bar {
+    position: static;
+    width: 100%;
+    max-width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 12px;
+    padding: 9px 10px;
+    overflow: hidden;
+  }
+
+  .ctl-bar > b {
+    grid-column: 1 / -1;
+  }
+
+  .ctl-bar > span {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  #ctlWarn {
+    grid-column: 1 / -1;
+  }
+
+  /* 弹窗和引导 */
+  .modal,
+  .dialog,
+  .fr-card {
+    width: calc(100vw - 24px) !important;
+    max-width: calc(100vw - 24px) !important;
+    max-height: 88dvh;
+    overflow-y: auto;
+  }
+
+  .fr-tour-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .ctl-bar {
+    grid-template-columns: 1fr;
+  }
+
+  /* 告警/轨迹页的列表高度改为自适应 */
+  .list {
+    max-height: 46vh;
+  }
+
+  .detail {
+    min-height: 0;
+  }
+
+  .hop .route {
+    min-width: 0;
+  }
+
+  .toast {
+    width: calc(100vw - 28px);
+    text-align: center;
+  }
+}
+
+@media (max-width: 520px) {
+  .kpis {
+    grid-template-columns: 1fr !important;
+  }
+
+  .header .logo,
+  header h1 {
+    font-size: 14px;
+  }
+
+  .header .btn#refresh {
+    padding: 0 10px;
+  }
+
+  .stats,
+  .stats--resource,
+  #resourceHistory {
+    grid-template-columns: 1fr !important;
+  }
+
+  .card-body,
+  .card-head {
+    padding-left: 11px;
+    padding-right: 11px;
+  }
+
+  .menu a {
+    height: 38px;
+  }
+}
