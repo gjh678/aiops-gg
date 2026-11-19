@@ -254,12 +254,18 @@ a:hover { color: var(--primary-hover); }
 }
 .menu a:hover { background: var(--bg-hover); color: var(--text); transform: translateX(2px); }
 .menu a[aria-current="true"] {
-  background: linear-gradient(90deg, var(--bg-selected), transparent);
-  color: var(--primary-hover);
-  font-weight: 500;
+  background: var(--primary);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 6px 16px -8px rgba(22, 119, 255, .65);
+}
+.menu a[aria-current="true"]:hover {
+  background: var(--primary-hover);
+  color: #fff;
+  transform: none;
 }
 .menu svg { width: 16px; height: 16px; flex: none; color: var(--text-3); transition: color var(--dur) var(--ease); }
-.menu a[aria-current="true"] svg { color: var(--primary); }
+.menu a[aria-current="true"] svg { color: #fff; }
 .menu .ext { margin-left: auto; font-size: var(--fs-sm); color: var(--text-3); }
 
 .badge {
