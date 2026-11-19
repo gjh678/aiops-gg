@@ -94,12 +94,18 @@
     z-index: 103 !important;
   }
 
-  /* 抽屉遮罩只负责接收“点空白关闭”，不再把页面压灰 */
+  /* 移动端不渲染抽屉遮罩，避免点击三横杠后整页变灰 */
   .mask {
-    top: 54px;
+    display: none !important;
     background: transparent;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+  }
+
+  #menuBtn:active {
+    background: var(--primary) !important;
+    border-color: var(--primary) !important;
+    color: #fff !important;
   }
 
   #menuBtn[aria-expanded="true"],
