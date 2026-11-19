@@ -1067,6 +1067,13 @@ function bindChatPrompts(){
     };
   });
 }
+function chatMetaHtml(m){
+  var chips=(m.citations||[]).map(function(c){return '<span class="chat-cite-chip">['+Number(c.index||0)+'] '+esc(c.section||"来源")+'</span>';}).join(" ");
+  return esc(fmtTime(m.created_at))+
+    (m.model?(' · '+esc(m.model)): "")+
+    (m.cost_usd?(' · $'+Number(m.cost_usd).toFixed(6)): "")+
+    (chips?(' '+chips):"");
+}
 function renderChatConversations(){
   var box=$("chatConversations");if(!box)return;
   var list=chatState.conversations||[];
@@ -1090,13 +1097,12 @@ function renderChatMessages(){
   if(!list.length&&!chatState.typing){box.innerHTML=chatEmptyHtml();bindChatPrompts();return;}
   var html=list.map(function(m){
     var user=m.role==="user";
-    var chips=(m.citations||[]).map(function(c){return '<span class="chat-cite-chip">['+Number(c.index||0)+'] '+esc(c.section||"来源")+'</span>';}).join(" ");
     var tools=(m.tool_calls||[]).map(function(t){return esc(t.name||"tool")+(t.ok===false?" 失败":"")+(t.elapsed_ms!==undefined?" "+Number(t.elapsed_ms)+"ms":"");}).join(" · ");
     var streaming=m===chatState.streamingMessage;
     return '<div class="chat-msg '+(user?"chat-msg--user":"")+(streaming?" chat-msg--stream":"")+'"'+(streaming?' data-chat-stream="1"':"")+'>'+
       '<div class="chat-avatar'+(user?"":" chat-avatar--bot")+'">'+(user?"你":'<img src="/static/chatbot-mascot.jpeg" alt="AI" width="28" height="28" style="width:28px;height:28px;object-fit:cover;display:block">')+'</div>'+
       '<div class="chat-bubble-wrap"><div class="chat-bubble">'+chatMd(m.content||"")+'</div>'+
-      '<div class="chat-meta">'+esc(fmtTime(m.created_at))+(m.model?(' · '+esc(m.model)): "")+(m.cost_usd?(' · $'+Number(m.cost_usd).toFixed(6)): "")+(chips?(' '+chips):"")+'</div>'+
+      '<div class="chat-meta">'+chatMetaHtml(m)+'</div>'+
       (tools?'<div class="chat-tools">工具：'+tools+'</div>':"")+'</div></div>';
   }).join("");
   if(chatState.typing)html+='<div class="chat-msg"><div class="chat-avatar chat-avatar--bot"><img src="/static/chatbot-mascot.jpeg" alt="AI" width="28" height="28" style="width:28px;height:28px;object-fit:cover;display:block"></div><div class="chat-bubble chat-typing">正在检索资料并思考…</div></div>';
@@ -1110,6 +1116,17 @@ function updateChatStream(m){
   var stick=box.scrollHeight-box.scrollTop-box.clientHeight<80;
   var bubble=wrap.querySelector(".chat-bubble");
   if(bubble)bubble.innerHTML=chatMd(m.content||"");
+  var meta=wrap.querySelector(".chat-meta");
+  if(meta)meta.innerHTML=chatMetaHtml(m);
+  var toolsEl=wrap.querySelector(".chat-tools");
+  var tools=(m.tool_calls||[]).map(function(t){return esc(t.name||"tool")+(t.ok===false?" 失败":"")+(t.elapsed_ms!==undefined?" "+Number(t.elapsed_ms)+"ms":"");}).join(" · ");
+  if(toolsEl){
+    if(tools)toolsEl.innerHTML="工具："+tools;
+    else toolsEl.remove();
+  }else if(tools){
+    var extra=document.createElement("div");extra.className="chat-tools";extra.innerHTML="工具："+tools;
+    var wrapBox=wrap.querySelector(".chat-bubble-wrap");if(wrapBox)wrapBox.appendChild(extra);
+  }
   var typing=box.querySelector(".chat-typing");
   if(typing){var typingWrap=typing.closest(".chat-msg");if(typingWrap)typingWrap.remove();}
   if(stick)box.scrollTop=box.scrollHeight;
@@ -1267,8 +1284,16 @@ async function sendChatMessage(){
     assistant.content="请求失败："+e.message;
     toast("助手请求失败："+e.message);
   }finally{
+    var streaming=chatState.streamingMessage;
     chatState.sending=false;chatState.typing=false;chatState.streamingMessage=null;
-    renderChatConversations();renderChatMessages();renderChatCitations();
+    if(streaming){
+      updateChatStream(streaming);
+      var streamWrap=$("chatMessages")&&$("chatMessages").querySelector('[data-chat-stream="1"]');
+      if(streamWrap){streamWrap.removeAttribute("data-chat-stream");streamWrap.classList.remove("chat-msg--stream");}
+    }else{
+      renderChatMessages();
+    }
+    renderChatConversations();renderChatCitations();
   }
 }
 if($("chatNew"))$("chatNew").onclick=newChat;
