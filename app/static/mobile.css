@@ -34,8 +34,8 @@
     width: 100%;
     height: auto;
     min-height: 54px;
-    padding: 8px 10px;
-    gap: 8px;
+    padding: 7px 10px;
+    gap: 5px;
     flex-wrap: wrap;
     position: relative;
     z-index: 102 !important;
@@ -44,7 +44,23 @@
   .header .logo,
   header h1 {
     font-size: 15px;
+    line-height: 1.3;
     white-space: nowrap;
+  }
+
+  header .tag {
+    padding: 1px 6px;
+    font-size: 10px;
+    line-height: 1.45;
+  }
+
+  header .nav {
+    gap: 2px 6px;
+  }
+
+  header .nav a {
+    padding: 5px 6px;
+    font-size: 11px;
   }
 
   header {
@@ -406,5 +422,136 @@
 
   .menu a {
     height: 38px;
+  }
+}
+
+/* 系统助手：手机上压缩头部、放大消息区，避免操作按钮挤成一团 */
+@media (max-width: 760px) {
+  body.chat-mode .content {
+    height: calc(100dvh - 54px - 12px);
+    padding-top: 6px;
+    padding-bottom: 0;
+  }
+
+  .chat-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .chat-head > div:last-child {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .chat-head > div:last-child .tag {
+    grid-column: 1 / -1;
+    justify-self: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .chat-head .btn {
+    width: 100%;
+    min-height: 34px;
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+
+  /* 手机上没有空间放调试入口，保留新建/清空即可 */
+  #chatDebug {
+    display: none !important;
+  }
+
+  .chat-messages {
+    padding: 12px 12px 8px;
+    scroll-behavior: auto;
+  }
+
+  .chat-empty {
+    margin-top: 3vh;
+  }
+
+  .chat-empty p {
+    font-size: 12px;
+    line-height: 1.6;
+  }
+
+  .chat-suggestions {
+    gap: 6px;
+    margin-top: 12px;
+  }
+
+  .chat-suggestions button {
+    flex: 1 1 calc(50% - 6px);
+    min-width: 0;
+    padding: 7px 6px;
+    font-size: 11px;
+    line-height: 1.3;
+  }
+
+  .chat-msg {
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .chat-avatar {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+  }
+
+  .chat-bubble-wrap {
+    max-width: calc(100% - 34px);
+  }
+
+  .chat-bubble {
+    padding: 9px 11px;
+    font-size: 13px;
+    line-height: 1.65;
+  }
+
+  .chat-meta {
+    gap: 4px;
+    flex-wrap: wrap;
+    font-size: 9px;
+  }
+
+  .chat-composer {
+    gap: 8px;
+    padding: 8px 10px 4px;
+    align-items: flex-end;
+  }
+
+  .chat-composer textarea {
+    min-height: 40px;
+    max-height: 96px;
+    padding: 9px 10px;
+    font-size: 13px;
+  }
+
+  .chat-composer .btn {
+    height: 40px;
+    min-width: 56px;
+    padding: 0 12px;
+  }
+
+  .chat-hint {
+    padding: 0 10px 8px;
+    font-size: 9px;
+    line-height: 1.4;
+  }
+
+  #chatDebugPanel {
+    margin: 0 10px 8px;
+    max-height: 180px;
+  }
+
+  .chat-msg--stream .chat-bubble:empty {
+    display: none;
   }
 }

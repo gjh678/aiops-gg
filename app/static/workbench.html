@@ -6,7 +6,7 @@
 <title>AIOps 控制台</title>
 <meta name="description" content="状态总览、告警接入、多岗与单岗诊断、人工审批执行、轨迹回放，全部在单页内完成。" data-page-node-id="cDVa3qbyok5gpjaSq8N7T4">
   <link rel="stylesheet" href="/static/wb-theme.css?v=63">
-  <link rel="stylesheet" href="/static/mobile.css?v=5">
+  <link rel="stylesheet" href="/static/mobile.css?v=8">
 
 <style>/* 页面特有覆盖：其余样式见 wb-theme.css */</style>
 <script>
@@ -1092,15 +1092,27 @@ function renderChatMessages(){
     var user=m.role==="user";
     var chips=(m.citations||[]).map(function(c){return '<span class="chat-cite-chip">['+Number(c.index||0)+'] '+esc(c.section||"来源")+'</span>';}).join(" ");
     var tools=(m.tool_calls||[]).map(function(t){return esc(t.name||"tool")+(t.ok===false?" 失败":"")+(t.elapsed_ms!==undefined?" "+Number(t.elapsed_ms)+"ms":"");}).join(" · ");
-    return '<div class="chat-msg '+(user?"chat-msg--user":"")+'">'+
+    var streaming=m===chatState.streamingMessage;
+    return '<div class="chat-msg '+(user?"chat-msg--user":"")+(streaming?" chat-msg--stream":"")+'"'+(streaming?' data-chat-stream="1"':"")+'>'+
       '<div class="chat-avatar'+(user?"":" chat-avatar--bot")+'">'+(user?"你":'<img src="/static/chatbot-mascot.jpeg" alt="AI" width="28" height="28" style="width:28px;height:28px;object-fit:cover;display:block">')+'</div>'+
       '<div class="chat-bubble-wrap"><div class="chat-bubble">'+chatMd(m.content||"")+'</div>'+
       '<div class="chat-meta">'+esc(fmtTime(m.created_at))+(m.model?(' · '+esc(m.model)): "")+(m.cost_usd?(' · $'+Number(m.cost_usd).toFixed(6)): "")+(chips?(' '+chips):"")+'</div>'+
       (tools?'<div class="chat-tools">工具：'+tools+'</div>':"")+'</div></div>';
   }).join("");
   if(chatState.typing)html+='<div class="chat-msg"><div class="chat-avatar chat-avatar--bot"><img src="/static/chatbot-mascot.jpeg" alt="AI" width="28" height="28" style="width:28px;height:28px;object-fit:cover;display:block"></div><div class="chat-bubble chat-typing">正在检索资料并思考…</div></div>';
+  var stick=box.scrollHeight-box.scrollTop-box.clientHeight<80;
   box.innerHTML=html;
-  box.scrollTop=box.scrollHeight;
+  if(chatState.sending||stick)box.scrollTop=box.scrollHeight;
+}
+function updateChatStream(m){
+  var box=$("chatMessages");if(!box)return;
+  var wrap=box.querySelector('[data-chat-stream="1"]');if(!wrap)return;
+  var stick=box.scrollHeight-box.scrollTop-box.clientHeight<80;
+  var bubble=wrap.querySelector(".chat-bubble");
+  if(bubble)bubble.innerHTML=chatMd(m.content||"");
+  var typing=box.querySelector(".chat-typing");
+  if(typing){var typingWrap=typing.closest(".chat-msg");if(typingWrap)typingWrap.remove();}
+  if(stick)box.scrollTop=box.scrollHeight;
 }
 function renderChatCitations(){
   var box=$("chatCitations");if(!box)return;
@@ -1118,6 +1130,7 @@ async function newChat(){
     chatState.currentId=d.id;
     chatState.messages=[];
     chatState.citations=[];
+    chatState.streamingMessage=null;
     await loadChatPage();
     if($("chatInput"))$("chatInput").focus();
   }catch(e){toast("新建会话失败："+e.message);}
@@ -1127,6 +1140,7 @@ async function openChat(id){
     var d=await chatApi("/api/chat/conversations/"+encodeURIComponent(id));
     chatState.currentId=d.id;
     chatState.messages=d.messages||[];
+    chatState.streamingMessage=null;
     var lastAssistant=chatState.messages.slice().reverse().filter(function(m){return m.role==="assistant";})[0];
     chatState.citations=(lastAssistant&&lastAssistant.citations)||[];
     renderChatConversations();renderChatMessages();renderChatCitations();
@@ -1142,6 +1156,7 @@ async function deleteChat(id){
       chatState.currentId=null;
       chatState.messages=[];
       chatState.citations=[];
+      chatState.streamingMessage=null;
     }
     await loadChatPage();
     toast("会话已删除");
@@ -1160,6 +1175,7 @@ async function clearChats(){
   chatState.currentId=null;
   chatState.messages=[];
   chatState.citations=[];
+  chatState.streamingMessage=null;
   await loadChatPage();
   toast(fail?("已删除 "+ok+" 个，"+fail+" 个失败"):("已清空 "+ok+" 个会话"));
 }
@@ -1188,12 +1204,13 @@ async function sendChatMessage(){
   chatState.messages.push({role:"user",content:content,created_at:new Date().toISOString(),citations:[]});
   var assistant={role:"assistant",content:"",created_at:new Date().toISOString(),citations:[],model:""};
   chatState.messages.push(assistant);
+  chatState.streamingMessage=assistant;
   renderChatMessages();
   var paintQueued=false;
   function paint(){
     if(paintQueued)return;
     paintQueued=true;
-    requestAnimationFrame(function(){paintQueued=false;renderChatMessages();});
+    requestAnimationFrame(function(){paintQueued=false;updateChatStream(assistant);});
   }
   try{
     var resp=await fetch("/api/chat/conversations/"+encodeURIComponent(chatState.currentId)+"/messages/stream",{
@@ -1250,7 +1267,7 @@ async function sendChatMessage(){
     assistant.content="请求失败："+e.message;
     toast("助手请求失败："+e.message);
   }finally{
-    chatState.sending=false;chatState.typing=false;
+    chatState.sending=false;chatState.typing=false;chatState.streamingMessage=null;
     renderChatConversations();renderChatMessages();renderChatCitations();
   }
 }
