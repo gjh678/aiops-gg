@@ -110,8 +110,20 @@
 
   .nav a {
     margin-left: 0;
-    padding: 5px 2px;
+    padding: 7px 8px;
+    border-radius: 6px;
     font-size: 12px;
+    font-weight: 600;
+    color: var(--text-2) !important;
+  }
+
+  .nav a[href="/workbench"] {
+    color: var(--primary) !important;
+  }
+
+  .nav a:active {
+    background: var(--bg-hover);
+    color: var(--text) !important;
   }
 
   /* 工作台侧栏：手机上覆盖式抽屉，不占据正文宽度 */
