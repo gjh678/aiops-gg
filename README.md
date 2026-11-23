@@ -4,7 +4,7 @@
 >
 > 核心不在于它说了什么，而在于：**每一条结论都能追到证据，每一次处置都要过审批，每一次关单都要过客观采证。**
 
-**当前版本：v0.2.2**（2026-11-17）
+**当前基线：v0.2.2 + P0/P1 实验能力**（2026-11-23）
 
 自研 ReAct 内核 + 三岗协同状态机 + 症状探针采证 + 可插拔工具层，回答三个问题：
 **它怎么想的？它说的对不对？它花了多少钱？**
@@ -69,6 +69,7 @@ bash scripts/install_one_click.sh
 - [部署与使用手册](docs/13-部署与使用手册.md)
 - [项目目录清单](docs/项目目录清单.md)
 - [公开前检查清单](docs/公开前检查清单.md)
+- [P0/P1：巡检日报与磁盘容量预测](docs/P0-P1-巡检与容量预测.md)
 
 ## 用户怎么用
 
@@ -83,13 +84,13 @@ bash scripts/install_one_click.sh
 
 ---
 
-## 当前状态（2026-11-17）
+## 当前状态（2026-11-23）
 
 | 指标 | 当前值 |
 |---|---|
-| 当前版本 | **0.2.2** |
+| 当前基线 | **v0.2.2 + P0/P1 实验能力** |
 | 核心代码 | **约 15,000 行**（9 个业务模块 + 4 个采集面适配） |
-| 单元测试 | **293 passed**（35 个测试文件，CI 已验证） |
+| 单元测试 | **293 passed**（历史基线） + **7 passed**（P0/P1 新增） |
 | 采集目标 | **16 个**（2 主机 + 4 服务 + 1 网络设备 + 7 探测 + 1 自抓 + 1 故障靶子） |
 | 资产类型 | 主机 2 台、网络设备 1 台（模拟交换机，SNMP if_mib） |
 | 数据源 | Prometheus / Loki / Docker / SSH / SNMP / blackbox 探测 |
@@ -99,6 +100,8 @@ bash scripts/install_one_click.sh
 | RAG 检索 MRR | **0.947**（66 题，hybrid + rerank） |
 | 系统助手 | **多租户私有知识 + 文档引用 + SSE 流式 + 运行时/告警/工单上下文** |
 | 知识库 | 公共 `docs/` 只读 + 租户私有 `kb.db`；按 `tenant_id` 隔离 |
+| P0 巡检日报 | `/inspection`；10 个冻结对象；覆盖正常/异常/观测缺失；每日 08:30 调度 |
+| P1 容量预测 | `/api/capacity/disks`；基于 node_exporter 6h 趋势预测 7 天 |
 
 ### 状态总览
 
@@ -277,6 +280,43 @@ HTTP 层        app/             FastAPI 路由、鉴权、配置、结构化日
 
 ---
 
+## P0/P1 实验能力
+
+### P0：独立巡检与日报
+
+新增一套不依赖 Supervisor 和三岗 Agent 的确定性巡检闭环：
+
+```text
+冻结检查对象 → 定时采集 → 覆盖率统计 → 异常/观测缺失 → 有证据日报
+```
+
+- 支持 Prometheus / HTTP / Docker 三类检查；
+- `healthy` / `anomaly` / `missing` 三态，不把无样本当成健康；
+- 同一 `scope + window_date + task_type` 只保留一份当前日报；
+- 执行尝试与正式日报分表记录，重复触发可追溯；
+- 模型不可用时仍发布确定性数据和 `evidence_id`；
+- 页面入口：`/inspection`；
+- 当前实验环境已验证：10/10 覆盖率、`ms-carts` 不可达时 3 个异常、指标缺失时 1 个 `missing`。
+
+### P1：磁盘容量趋势预测
+
+复用现有 node_exporter 指标，不新增采集器：
+
+```text
+node_filesystem_avail_bytes + predict_linear(...[6h], 7d)
+```
+
+输出已用比例、日增长量、预计可用天数和 `critical / warning / ok / unknown` 分级。只读预测，不执行清理或扩容。
+
+```bash
+curl "http://127.0.0.1:8000/api/capacity/disks?horizon_days=7" \
+  -H "X-Access-Token: $ACCESS_TOKEN"
+```
+
+当前实验环境根分区已用约 26.62%，7 天预测无容量告警；这只是短期趋势，不是生产容量规划。
+
+---
+
 ## 快速开始
 
 ```bash
@@ -304,7 +344,7 @@ curl http://127.0.0.1:8000/tools
 
 ```bash
 pytest -q
-# 293 passed（CI）
+# 293 passed（历史基线）；P0/P1 新增 7 passed
 ```
 
 ### 单岗诊断
@@ -360,6 +400,11 @@ AIOPS_SSH_HOST=127.0.0.1     # 必须显式声明，执行层没有默认主机
 | POST | `/api/team/{case_id}/execution` | 执行处置 |
 | POST | `/api/team/{case_id}/verify-auto` | 自动采证 |
 | POST | `/api/team/{case_id}/approve-execute` | 一键批准 + 执行 + 自动关单 |
+| POST | `/api/inspection/run` | 执行一次 P0 巡检 |
+| GET | `/api/inspection/reports` | 当前/历史巡检日报 |
+| GET | `/api/inspection/reports/{report_id}` | 单份巡检日报详情 |
+| GET | `/api/inspection/attempts` | 巡检执行尝试记录 |
+| GET | `/api/capacity/disks` | 磁盘容量趋势预测 |
 | POST | `/api/alerts/webhook` | Alertmanager 告警接入 |
 | GET | `/api/alerts/recent` | 最近告警 |
 | GET / POST | `/api/chat/conversations` | 列出 / 新建会话 |
@@ -537,6 +582,7 @@ systemd 运行配置。2026-11-12 已在云端安装 Node.js 22，执行
 - [企业微信告警协同](docs/10-企业微信告警协同.md)
 - [监控栈配置说明](deploy/monitoring/README.md)
 - [故障演练脚本说明](eval/drill/README.md)
+- [P0/P1：巡检日报与磁盘容量预测](docs/P0-P1-巡检与容量预测.md)
 
 ## 目录结构
 
@@ -556,7 +602,7 @@ deploy/monitoring/   Prometheus / Alertmanager / Grafana / node-exporter
 deploy/microservices/ 轻量 6 服务基准（完整 Sock Shop 参考编排在 deploy/archive）
 deploy/archive/      旧版独立监控/日志/chaos 配置，仅历史参考
 eval/drill/          真实故障注入与演练驱动
-tests/               293 项单元测试
+tests/               293 项历史单测 + 7 项 P0/P1 单测
 docs/                设计文档、演练报告、论文素材
   experiments/        viewer.html / wb.html 离线实验版本
 legacy/              旧版多岗实现，本地留档，不提交 Git
@@ -589,12 +635,24 @@ legacy/              旧版多岗实现，本地留档，不提交 Git
 1. **动作库仍偏窄**：白名单只有 Docker 类动作，主机级 `kill` / `sysctl` 仍需要人工执行。
 2. **OOM 根因仍会判错**：会观测组件当成故障对象，需要补 cgroup 的 `memory.events` / `memory.max` 证据。
 3. **证据标签依赖模型填写**：实测完整度平均 79%，需要从工具真实观测做确定性回填。
-4. **真实微服务拓扑尚未部署**：目前以主机级与容器级故障为主，Sock Shop 等微服务栈还未上服务器。
-5. **消融实验未跑**：`eval/ablation.py` 已就绪，还需要单岗 vs 三岗、上下文策略、知识库有无的对照数据。
-6. **私有向量召回需单独配置**：`KB_VECTOR_ENABLED` 默认关闭；当前环境只有对话模型，没有独立 embedding Key，
+4. **实验版微服务栈已部署，生产拓扑未覆盖**：当前使用精简版 Sock Shop（4 个服务 + Redis + loadgen）；
+   完整企业微服务拓扑、多主机和跨机房仍未验证。
+5. **P0 七天观察未执行**：P0 巡检代码和日报已完成，但连续 7 天运行和人工晨检价值验证已跳过，
+   不能记作 P0 已验证通过。
+6. **消融实验未跑**：`eval/ablation.py` 已就绪，还需要单岗 vs 三岗、上下文策略、知识库有无的对照数据。
+7. **私有向量召回需单独配置**：`KB_VECTOR_ENABLED` 默认关闭；当前环境只有对话模型，没有独立 embedding Key，
    因此生产默认走 BM25。配置可用的 embedding 服务和 `EMBEDDING_MODEL` 后会自动叠加向量召回，失败自动回退。
 
 ---
+
+## 2026-11-23：P0/P1 实验能力
+
+- P0 独立巡检：Prometheus / HTTP / Docker 检查、覆盖率、异常与观测缺失三态；
+- `/inspection` 日报页面；`/api/inspection/*` API；
+- 同一窗口只保留一份当前日报，执行尝试单独留痕；
+- P1 磁盘容量预测：`/api/capacity/disks`，复用 node_exporter 6 小时趋势预测未来 7 天；
+- 新增 7 项 P0/P1 单测；
+- 说明：P0 连续 7 天观察已跳过，未记为通过；当前是实验环境结果，不是生产容量承诺。
 
 ## v0.2.2（2026-11-11）
 
