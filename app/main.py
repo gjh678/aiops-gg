@@ -21,6 +21,7 @@ from app.api.agent_routes import router as agent_router
 from app.api.kb_routes import router as kb_router
 from app.api.cost_routes import router as cost_router
 from app.api.event_routes import router as event_router
+from app.api.capacity_routes import router as capacity_router
 from app.api.inspection_routes import router as inspection_router
 from app.api.system_routes import router as system_router
 from app.api.notify_routes import router as notify_router
@@ -122,6 +123,7 @@ def create_app() -> FastAPI:
     app.include_router(kb_router)
     app.include_router(cost_router)
     app.include_router(event_router)
+    app.include_router(capacity_router)
     app.include_router(inspection_router)
     app.include_router(system_router)
     app.include_router(notify_router)
