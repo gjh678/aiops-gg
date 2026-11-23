@@ -73,6 +73,17 @@ class Settings(BaseSettings):
     loki_url: str = "http://127.0.0.1:3100"
     scrape_timeout_s: float = Field(default=15.0, gt=0)
 
+    # ---------- P0 巡检（独立于三岗 Agent） ----------
+    # 默认关闭，P0 试点通过 API/CLI 显式运行；需要每日自动巡检时再打开。
+    inspection_enabled: bool = False
+    inspection_scope_path: str = "ops/inspection/scope.json"
+    inspection_db_path: str = "ops/state/inspection.db"
+    inspection_report_dir: str = "ops/inspection/reports"
+    inspection_daily_at: str = "08:30"
+    inspection_interval_s: float = Field(default=30.0, ge=5.0)
+    inspection_timeout_s: float = Field(default=10.0, gt=0, le=60.0)
+    inspection_task_type: str = "daily_inspection"
+
     @model_validator(mode="after")
     def _prod_requires_access_token(self):
         # 生产环境不允许因为漏配 token 而静默关闭鉴权。

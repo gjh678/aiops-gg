@@ -1,0 +1,89 @@
+{
+  "scope": "lab-microservices",
+  "timezone": "Asia/Shanghai",
+  "bedrock": "精简版 Sock Shop 微服务链路",
+  "checks": [
+    {
+      "id": "svc-frontend-up",
+      "name": "ms-frontend 抓取目标",
+      "type": "prometheus",
+      "asset": "ms-frontend",
+      "prometheus_url": "http://127.0.0.1:9090",
+      "query": "up{job=\"microservices\",instance=\"ms-frontend:8081\"}",
+      "expected": "==1"
+    },
+    {
+      "id": "svc-carts-up",
+      "name": "ms-carts 抓取目标",
+      "type": "prometheus",
+      "asset": "ms-carts",
+      "prometheus_url": "http://127.0.0.1:9090",
+      "query": "up{job=\"microservices\",instance=\"ms-carts:8082\"}",
+      "expected": "==1"
+    },
+    {
+      "id": "svc-catalogue-up",
+      "name": "ms-catalogue 抓取目标",
+      "type": "prometheus",
+      "asset": "ms-catalogue",
+      "prometheus_url": "http://127.0.0.1:9090",
+      "query": "up{job=\"microservices\",instance=\"ms-catalogue:8083\"}",
+      "expected": "==1"
+    },
+    {
+      "id": "svc-orders-up",
+      "name": "ms-orders 抓取目标",
+      "type": "prometheus",
+      "asset": "ms-orders",
+      "prometheus_url": "http://127.0.0.1:9090",
+      "query": "up{job=\"microservices\",instance=\"ms-orders:8084\"}",
+      "expected": "==1"
+    },
+    {
+      "id": "probe-frontend",
+      "name": "frontend HTTP 探针",
+      "type": "http",
+      "asset": "ms-frontend",
+      "target": "http://127.0.0.1:8081/",
+      "expected_status": 200
+    },
+    {
+      "id": "probe-carts",
+      "name": "carts HTTP 探针",
+      "type": "http",
+      "asset": "ms-carts",
+      "target": "http://127.0.0.1:8082/",
+      "expected_status": 200
+    },
+    {
+      "id": "probe-catalogue",
+      "name": "catalogue HTTP 探针",
+      "type": "http",
+      "asset": "ms-catalogue",
+      "target": "http://127.0.0.1:8083/",
+      "expected_status": 200
+    },
+    {
+      "id": "probe-orders",
+      "name": "orders HTTP 探针",
+      "type": "http",
+      "asset": "ms-orders",
+      "target": "http://127.0.0.1:8084/",
+      "expected_status": 200
+    },
+    {
+      "id": "container-ms-redis",
+      "name": "ms-redis 容器",
+      "type": "docker",
+      "asset": "ms-redis",
+      "target": "ms-redis"
+    },
+    {
+      "id": "container-ms-loadgen",
+      "name": "ms-loadgen 容器",
+      "type": "docker",
+      "asset": "ms-loadgen",
+      "target": "ms-loadgen"
+    }
+  ]
+}

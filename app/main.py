@@ -21,6 +21,7 @@ from app.api.agent_routes import router as agent_router
 from app.api.kb_routes import router as kb_router
 from app.api.cost_routes import router as cost_router
 from app.api.event_routes import router as event_router
+from app.api.inspection_routes import router as inspection_router
 from app.api.system_routes import router as system_router
 from app.api.notify_routes import router as notify_router
 from app.api.alert_routes import router as alert_router
@@ -46,6 +47,7 @@ async def lifespan(app: FastAPI):
         extra={"span": f"{settings.app_name} v{settings.app_version} env={settings.env}"},
     )
     worker = None
+    inspection_scheduler = None
     if settings.aiops_autodiagnose == "on" and get_runtime().key_configured():
         try:
             from app.api.team_routes import get_orchestrator
@@ -63,6 +65,24 @@ async def lifespan(app: FastAPI):
         except Exception as exc:  # noqa: BLE001 - 自动诊断起不来不能拖垮平台
             logger.error("auto diagnosis worker failed to start: %s", exc)
     app.state.worker = worker
+    if settings.inspection_enabled:
+        try:
+            from app.inspection import InspectionScheduler
+
+            inspection_scheduler = InspectionScheduler(
+                scope_path=settings.inspection_scope_path,
+                db_path=settings.inspection_db_path,
+                report_dir=settings.inspection_report_dir,
+                daily_at=settings.inspection_daily_at,
+                interval_s=settings.inspection_interval_s,
+                timeout_s=settings.inspection_timeout_s,
+                task_type=settings.inspection_task_type,
+            )
+            await inspection_scheduler.start()
+            logger.info("P0 inspection scheduler started")
+        except Exception as exc:  # noqa: BLE001 - 巡检起不来不能拖垮平台
+            logger.error("P0 inspection scheduler failed to start: %s", exc)
+    app.state.inspection_scheduler = inspection_scheduler
     try:
         # Mount 不会自动执行子应用的 lifespan；MCP 的 session manager 必须
         # 在主应用 lifespan 内显式启动，否则请求会报 Task group not initialized。
@@ -75,6 +95,8 @@ async def lifespan(app: FastAPI):
     finally:
         if worker is not None:
             await worker.stop()
+        if inspection_scheduler is not None:
+            await inspection_scheduler.stop()
         logger.info("service stopping")
 
 
@@ -100,6 +122,7 @@ def create_app() -> FastAPI:
     app.include_router(kb_router)
     app.include_router(cost_router)
     app.include_router(event_router)
+    app.include_router(inspection_router)
     app.include_router(system_router)
     app.include_router(notify_router)
 
