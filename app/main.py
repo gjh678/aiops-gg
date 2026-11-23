@@ -186,6 +186,11 @@ def create_app() -> FastAPI:
         """工作台：浅色 app 屏，左侧导航 + 指标 + 告警流 / 工单队列 / 动作白名单。"""
         return _html("workbench.html")
 
+    @app.api_route("/inspection", methods=["GET", "HEAD"], include_in_schema=False)
+    async def inspection_page() -> FileResponse:
+        """P0 巡检日报：只读查看覆盖率、异常、观测缺失和证据。"""
+        return _html("inspection.html")
+
     if STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
