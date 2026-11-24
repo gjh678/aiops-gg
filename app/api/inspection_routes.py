@@ -23,6 +23,7 @@ router = APIRouter(
 
 class RunRequest(BaseModel):
     window_date: str | None = Field(default=None, max_length=40)
+    include_capacity: bool | None = None
 
 
 def _validate_window(value: str | None) -> str | None:
@@ -39,6 +40,11 @@ def _validate_window(value: str | None) -> str | None:
 async def run(req: RunRequest | None = None) -> dict[str, Any]:
     settings = get_settings()
     window = _validate_window(req.window_date if req else None)
+    include_capacity = (
+        settings.inspection_include_capacity
+        if req is None or req.include_capacity is None
+        else req.include_capacity
+    )
     try:
         return await asyncio.to_thread(
             run_inspection,
@@ -48,6 +54,7 @@ async def run(req: RunRequest | None = None) -> dict[str, Any]:
             window_date=window,
             task_type=settings.inspection_task_type,
             timeout_s=settings.inspection_timeout_s,
+            include_capacity=include_capacity,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

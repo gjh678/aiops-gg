@@ -83,6 +83,7 @@ class Settings(BaseSettings):
     inspection_interval_s: float = Field(default=30.0, ge=5.0)
     inspection_timeout_s: float = Field(default=10.0, gt=0, le=60.0)
     inspection_task_type: str = "daily_inspection"
+    inspection_include_capacity: bool = True
 
     @model_validator(mode="after")
     def _prod_requires_access_token(self):
