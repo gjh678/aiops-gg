@@ -317,6 +317,7 @@ class ExecutionRequest(BaseModel):
 class VerificationRequest(BaseModel):
     actor: str = Field(min_length=1, max_length=64)
     verification: dict[str, Any] = Field(default_factory=dict)
+    execution_source: str = Field(default="none", pattern="^(none|external_manual)$")
     passed: bool = True
     note: str = Field(default="", max_length=2000)
     # 先用症状探针自动验证，再关单。这一步不看 alert.status，直接查指标。
@@ -330,6 +331,14 @@ async def approve_step(case_id: str, req: ApprovalRequest, store: TicketStore = 
     case = _fetch(case_id, store)
     if case.status is not TeamStatus.AWAITING_APPROVAL:
         raise HTTPException(status_code=409, detail=f"当前状态不可批准：{case.status.value}")
+    picked = checks.pick_write_step((case.remediation or {}).get("steps") or [])
+    if picked:
+        from app.preflight import PreflightError, check_static
+        action = {"restart": "restart_container", "start": "start_container", "stop": "stop_container"}[picked["verb"]]
+        try:
+            check_static(case, action, {"container": picked["container"]})
+        except PreflightError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     case.approval = {
         "approved": True, "approved_by": req.actor,
         "at": workflow._now(), "note": req.note,
@@ -368,6 +377,13 @@ async def _execute_locked(case_id: str, req: ExecutionRequest, store: TicketStor
     steps = [str(s.get("command", "")).strip() for s in case.remediation.get("steps", [])]
     if steps and command not in steps:
         raise HTTPException(status_code=422, detail="动作与工单处置方案不一致，拒绝执行")
+    from app.preflight import PreflightError, check_dynamic, check_static
+    try:
+        check_static(case, req.action, req.params)
+        if effective_switches().can_execute:
+            await asyncio.to_thread(check_dynamic, case, req.action, req.params)
+    except PreflightError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     try:
         workflow.record(case, TeamStatus.EXECUTING, actor=req.actor, action="execute",
@@ -382,6 +398,7 @@ async def _execute_locked(case_id: str, req: ExecutionRequest, store: TicketStor
     record = await asyncio.to_thread(
         execute, req.action, req.params,
         case_id=case.case_id, approved_by=req.actor, note=req.note,
+        force_dry_run=not effective_switches().can_execute,
     )
     case.remediation.setdefault("execution_records", []).append(record)
 
@@ -438,6 +455,27 @@ async def verify_step(
             )
         req.verification = {**(req.verification or {}), "auto_check": result.to_dict()}
 
+    if req.passed and req.execution_source != "external_manual":
+        if not _platform_execution(case):
+            raise HTTPException(status_code=422, detail="未发现本工单真实执行记录；人工修复请先采证再确认关单")
+        saved_verdict = (case.verification or {}).get("evidence") or {}
+        req.verification = {**req.verification, "execution_source": "platform"}
+        if saved_verdict.get("passed") is True and saved_verdict.get("conclusive") is True:
+            req.verification["evidence"] = saved_verdict
+    if req.execution_source == "external_manual":
+        saved_verdict = (case.verification or {}).get("evidence") or {}
+        if req.auto_check and req.verification.get("auto_check", {}).get("passed") is True:
+            probe = req.verification["auto_check"]
+            saved_verdict = {"passed": True, "conclusive": True, "mode": probe.get("mode"),
+                             "reasons": [probe.get("reason", "自动恢复探针通过")]}
+        if case.status is not TeamStatus.APPROVED:
+            raise HTTPException(status_code=409, detail="人工修复仅允许已批准工单确认")
+        if not (saved_verdict.get("passed") is True and saved_verdict.get("conclusive") is True):
+            raise HTTPException(status_code=422, detail="人工修复关单需要先自动采证通过")
+        req.verification = {
+            **req.verification, "execution_source": "external_manual",
+            "evidence": saved_verdict, "confirmed_by": req.actor,
+        }
     if not req.passed:
         workflow.record(case, TeamStatus.FAILED, actor=req.actor, action="verify",
                         detail=req.note or "验证未通过", verification=req.verification)
@@ -502,11 +540,14 @@ async def approve_and_execute(
     orchestrator: Orchestrator = Depends(get_orchestrator),
     store: TicketStore = Depends(get_store),
 ) -> dict:
-    """一键：批准 → 执行白名单动作 → 执行前后各采一次证 → 判定 → 通过才自动关单。
+    async with _execution_lock_for(case_id):
+        return await _approve_and_execute_locked(case_id, req, orchestrator, store)
 
-    判定只用代码采到的 Prometheus 证据，模型不参与。
-    演练模式（未开 AIOPS_ALLOW_EXECUTE）不真执行，也**不自动关单**。
-    """
+
+async def _approve_and_execute_locked(
+    case_id: str, req: ApproveExecRequest, orchestrator: Orchestrator, store: TicketStore,
+) -> dict:
+    """一键审批执行在同一工单锁内完成预检、迁移与执行。"""
     from app import evidence
     from app.actions import ActionError, build_command, execute
 
@@ -524,6 +565,8 @@ async def approve_and_execute(
             status_code=422,
             detail="该方案的任何步骤都不是白名单写操作（仅支持 docker restart/start/stop），请走只读核查或人工处理",
         )
+    if case.status is TeamStatus.FAILED:
+        raise HTTPException(status_code=409, detail="一键执行不重试失败工单，请人工复核后重新提单")
     action = {"restart": "restart_container", "start": "start_container", "stop": "stop_container"}[picked["verb"]]
     container = picked["container"]
     command = picked["command"]
@@ -544,16 +587,27 @@ async def approve_and_execute(
     except ActionError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    from app.preflight import PreflightError, check_dynamic, check_static
+    try:
+        check_static(case, action, {"container": container})
+        if effective_switches().can_execute:
+            await asyncio.to_thread(check_dynamic, case, action, {"container": container})
+    except PreflightError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     # 1) 批准
-    case.approval = {"approved": True, "approved_by": req.actor,
-                     "at": workflow._now(), "note": req.note or "批准并执行"}
-    workflow.record(case, TeamStatus.APPROVED, actor=req.actor, action="approve",
-                    detail=req.note or "一键批准并执行")
+    if case.status is TeamStatus.AWAITING_APPROVAL:
+        case.approval = {"approved": True, "approved_by": req.actor,
+                         "at": workflow._now(), "note": req.note or "批准并执行"}
+        workflow.record(case, TeamStatus.APPROVED, actor=req.actor, action="approve",
+                        detail=req.note or "一键批准并执行")
 
     # 2) 执行前采证
     before = await evidence.snapshot(alert_name, instance)
     workflow.record(case, TeamStatus.EXECUTING, actor=req.actor, action="execute",
                     detail=f"{action} · {command}")
+    _remember(case)
+    store.save(case)
 
     # 3) 执行
     record = await asyncio.to_thread(
@@ -663,6 +717,26 @@ async def _recovery_verdict(alert_name: str, instance: str, *, fallback_gap: flo
     }
 
 
+def _platform_execution(case: TeamCase) -> dict[str, Any] | None:
+    """只有本工单已审计的真实写动作才可触发自动关单。"""
+    commands = {str(s.get("command", "")).strip() for s in (case.remediation or {}).get("steps", [])}
+    transitions = {
+        (str((t.get("result") or {}).get("id")), str((t.get("result") or {}).get("command")))
+        for t in case.transitions if t.get("to") == TeamStatus.VERIFYING.value and t.get("action") == "execute"
+    }
+    if case.status is not TeamStatus.VERIFYING:
+        return None
+    for record in reversed((case.remediation or {}).get("execution_records") or []):
+        if (record.get("id") and record.get("case_id") == case.case_id
+                and record.get("action") in {"restart_container", "start_container", "stop_container"}
+                and record.get("risk") in {"medium", "high"}
+                and record.get("dry_run") is False and record.get("exit_code") == 0
+                and record.get("command") in commands
+                and (str(record["id"]), str(record["command"])) in transitions):
+            return record
+    return None
+
+
 async def _close_on_evidence(
     case: TeamCase,
     orchestrator: Orchestrator,
@@ -676,13 +750,7 @@ async def _close_on_evidence(
     不通过时把采证结果原样存进 verification（抽屉的「自动采证」表格要展示哪项没恢复），
     状态不动，等下一次人工介入。
     """
-    if verdict.get("passed") and verdict.get("conclusive"):
-        if case.status is TeamStatus.AWAITING_APPROVAL:
-            workflow.record(case, TeamStatus.APPROVED, actor=actor, action="approve", detail=note)
-        if case.status is TeamStatus.FAILED:
-            workflow.record(case, TeamStatus.EXECUTING, actor=actor, action="retry", detail=note)
-        if case.status is not TeamStatus.VERIFYING:
-            workflow.record(case, TeamStatus.VERIFYING, actor="系统", action="verify", detail=note)
+    if verdict.get("passed") and verdict.get("conclusive") and _platform_execution(case):
         case.verification = {
             "basis": "自动采证（Prometheus 告警/抓取目标/实例 up）",
             "result": "；".join(verdict.get("reasons", [])[:8]),
@@ -766,11 +834,13 @@ async def run_check(
     verdict = await _recovery_verdict(alert_name, instance, fallback_gap=8.0)
     auto_closed = await _close_on_evidence(
         case, orchestrator, actor=req.actor, verdict=verdict,
-        note="核查完成，采证通过自动关单",
+        note="核查完成，等待人工确认关单",
     )
     _remember(case)
     store.save(case)
     return {**_payload(case, store), "auto_closed": auto_closed,
+            "auto_close_eligible": bool(_platform_execution(case)),
+            "requires_manual_confirmation": bool(verdict.get("passed") and not auto_closed),
             "check": {"command": command, "action": parsed["action"],
                       "stdout": stdout[:3000], "exit_code": record.get("exit_code"),
                       "dry_run": bool(record.get("dry_run"))},
@@ -794,41 +864,18 @@ async def verify_auto(
         raise HTTPException(status_code=409, detail=f"当前状态不可采证：{case.status.value}")
 
     alert_name, instance = _alert_context(case)
-    # recovery-probe: verify-auto 先查症状，没有探针才回退到两次采样
-    from app.config import get_settings
-    from app.recovery import RecoveryChecker
-    from tools.prometheus import PrometheusClient
-
-    check = await RecoveryChecker(
-        PrometheusClient(),
-        interval_s=get_settings().recovery_interval_s,
-        max_wait_s=get_settings().recovery_max_wait_s,
-    ).wait_recovered(alert_name)
-
-    if check.mode == "unknown":
-        # 没有同名探针（也没找到规则），退回原来的两次采样
-        verdict = await evidence.sample_twice(alert_name, instance, gap_s=15.0)
-        verdict.setdefault("reasons", []).insert(0, f"无探针（{check.reason}），回退两次采样")
-    elif check.passed:
-        verdict = {
-            "passed": True, "conclusive": True, "mode": "probe",
-            "reasons": [check.reason], "before": None, "after": check.to_dict(),
-        }
-    else:
-        # 探针存在但不通过：明确判未恢复，不能回退去“再试一次”
-        verdict = {
-            "passed": False, "conclusive": True, "mode": "probe",
-            "reasons": [check.reason], "before": None, "after": check.to_dict(),
-        }
+    verdict = await _recovery_verdict(alert_name, instance)
     workflow.append_entry(case, case.status.value, case.status.value, actor=req.actor,
                           action="verify-auto", detail="人工处理后自动采证")
     auto_closed = await _close_on_evidence(
         case, orchestrator, actor=req.actor, verdict=verdict,
-        note="人工处理完成，采证通过自动关单",
+        note="采证通过，检查真实平台执行后关单",
     )
     _remember(case)
     store.save(case)
     return {**_payload(case, store), "auto_closed": auto_closed,
+            "auto_close_eligible": bool(_platform_execution(case)),
+            "requires_manual_confirmation": bool(verdict.get("passed") and not auto_closed),
             "evidence": {"verdict": verdict}}
 
 

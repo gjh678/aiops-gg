@@ -230,7 +230,8 @@ def test_verification_auto_check_closes_case_when_symptom_recovered(seeded, monk
 
     resp = client.post(
         "/api/team/T-REC-001/verification",
-        json={"actor": "值班长", "auto_check": True, "alertname": "CpuUsageHigh"},
+        json={"actor": "值班长", "auto_check": True, "alertname": "CpuUsageHigh",
+              "execution_source": "external_manual"},
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["status"] == "closed"
