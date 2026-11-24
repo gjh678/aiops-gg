@@ -288,6 +288,12 @@ def audit_diagnosis(payload: dict[str, Any]) -> dict[str, Any]:
     out["unverified"] = unverified
     out["evidence_quality"] = quality
     out["evidence_version"] = "evidence-v1"
+    if not findings and not any(item.get("complete") for item in evidence):
+        cause = _text(out.get("root_cause"))
+        if cause and cause.lower() not in _NONE_VALUES and cause.lower() not in {"unknown", "未知"}:
+            out.setdefault("root_cause_hypothesis", cause)
+            out.setdefault("open_questions", [f"核对根因假设：{cause}"])
+            out["root_cause"] = "unknown"
     return out
 
 

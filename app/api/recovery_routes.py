@@ -25,6 +25,7 @@ router = APIRouter(
 
 class CheckRequest(BaseModel):
     alertname: str = Field(min_length=1, max_length=128)
+    instance: str = Field(min_length=1, max_length=256)
     max_wait_s: float = Field(default=120.0, gt=0, le=1800)
     interval_s: float = Field(default=10.0, gt=0, le=300)
 
@@ -44,6 +45,7 @@ async def check(req: CheckRequest) -> dict[str, Any]:
         max_wait_s=settings.recovery_max_wait_s,
     )
     result = await checker.wait_recovered(
-        req.alertname, max_wait_s=req.max_wait_s, interval_s=req.interval_s,
+        req.alertname, instance=req.instance,
+        max_wait_s=req.max_wait_s, interval_s=req.interval_s,
     )
     return result.to_dict()

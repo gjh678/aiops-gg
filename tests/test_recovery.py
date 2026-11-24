@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -88,10 +90,12 @@ class FakeProm:
     def __init__(self, values, *, alerts=None, rules=None):
         self.values = list(values)
         self.calls = 0
+        self.queries = []
         self._alerts = alerts or []
         self._rules = rules or {"status": "success", "data": {"groups": []}}
 
     async def query(self, promql):
+        self.queries.append(promql)
         value = self.values[min(self.calls, len(self.values) - 1)]
         self.calls += 1
         return {
@@ -106,23 +110,41 @@ class FakeProm:
         return self._rules
 
 
+@pytest.fixture
+def scoped_cpu_probe():
+    return Probe(
+        "CpuUsageHigh",
+        '100 - avg(rate(node_cpu_seconds_total{instance="{instance}",mode="idle"}[1m])) * 100',
+        80,
+        min_samples=2,
+        unit="%",
+    )
+
+
 @pytest.mark.asyncio
-async def test_probe_passes_after_two_consecutive_good_samples():
+async def test_probe_passes_after_two_consecutive_good_samples(scoped_cpu_probe):
     client = FakeProm([95, 70, 65, 60])
-    checker = RecoveryChecker(client, interval_s=0.001, max_wait_s=5)
-    result = await checker.wait_recovered("CpuUsageHigh")
+    checker = RecoveryChecker(
+        client, interval_s=0.001, max_wait_s=5,
+        probes={"CpuUsageHigh": scoped_cpu_probe},
+    )
+    result = await checker.wait_recovered("CpuUsageHigh", instance="host-a:9100")
 
     assert result.passed is True
     assert result.mode == "probe"
     assert result.attempts >= 2          # 连续两次才算恢复
     assert result.observed < 80
+    assert all('instance="host-a:9100"' in query for query in client.queries)
 
 
 @pytest.mark.asyncio
-async def test_probe_fails_when_symptom_never_recovers():
+async def test_probe_fails_when_symptom_never_recovers(scoped_cpu_probe):
     client = FakeProm([99, 99, 99, 99])
-    checker = RecoveryChecker(client, interval_s=0.001, max_wait_s=0.05)
-    result = await checker.wait_recovered("CpuUsageHigh")
+    checker = RecoveryChecker(
+        client, interval_s=0.001, max_wait_s=0.05,
+        probes={"CpuUsageHigh": scoped_cpu_probe},
+    )
+    result = await checker.wait_recovered("CpuUsageHigh", instance="host-a:9100")
 
     assert result.passed is False
     assert result.mode == "probe"
@@ -130,40 +152,49 @@ async def test_probe_fails_when_symptom_never_recovers():
 
 
 @pytest.mark.asyncio
-async def test_single_spike_is_not_enough():
+async def test_single_spike_is_not_enough(scoped_cpu_probe):
     """一次采样好、下一次又坏，不能判恢复。"""
     client = FakeProm([70, 99, 70, 99])
-    checker = RecoveryChecker(client, interval_s=0.001, max_wait_s=0.05)
-    result = await checker.wait_recovered("CpuUsageHigh")
+    checker = RecoveryChecker(
+        client, interval_s=0.001, max_wait_s=0.05,
+        probes={"CpuUsageHigh": scoped_cpu_probe},
+    )
+    result = await checker.wait_recovered("CpuUsageHigh", instance="host-a:9100")
     assert result.passed is False
 
 
 @pytest.mark.asyncio
-async def test_falls_back_to_alert_state_when_no_probe():
-    rules = {
-        "status": "success",
-        "data": {"groups": [{"rules": [{
-            "name": "SomeNoProbeAlert", "type": "alerting",
-            "query": "increase(x[10m]) > 5", "duration": 120,
-        }]}]},
-    }
-    client = FakeProm([1], alerts=[], rules=rules)
-    checker = RecoveryChecker(client, interval_s=0.001, max_wait_s=0.05)
-    result = await checker.wait_recovered("SomeNoProbeAlert")
+async def test_missing_target_does_not_fall_back_to_alert_state(scoped_cpu_probe):
+    client = FakeProm([1], alerts=[])
+    checker = RecoveryChecker(client, probes={"CpuUsageHigh": scoped_cpu_probe})
+    result = await checker.wait_recovered("CpuUsageHigh")
 
-    assert result.passed is True
-    assert result.mode == "alert_state"
+    assert result.passed is False
+    assert result.mode == "unknown"
+    assert client.calls == 0
+
+
+@pytest.mark.asyncio
+async def test_unscoped_probe_does_not_fall_back_to_alert_state():
+    client = FakeProm([1], alerts=[])
+    checker = RecoveryChecker(client, probes={"CpuUsageHigh": recovery.PROBES["CpuUsageHigh"]})
+    result = await checker.wait_recovered("CpuUsageHigh", instance="host-a:9100")
+
+    assert result.passed is False
+    assert result.mode == "unknown"
+    assert "范围化症状探针" in result.reason
+    assert client.calls == 0
 
 
 @pytest.mark.asyncio
 async def test_unknown_alert_without_probe_or_rule_is_not_recovered():
     client = FakeProm([1], alerts=[], rules={"status": "success", "data": {"groups": []}})
     checker = RecoveryChecker(client, interval_s=0.001, max_wait_s=0.05)
-    result = await checker.wait_recovered("NoSuchAlert")
+    result = await checker.wait_recovered("NoSuchAlert", instance="host-a:9100")
 
     assert result.passed is False
     assert result.mode == "unknown"
-    assert "拒绝自动判定恢复" in result.reason
+    assert "范围化症状探针" in result.reason
 
 
 # --------------------------------------------------------------------------
@@ -216,21 +247,23 @@ def seeded(tmp_path):
     _clear_caches()
 
 
-def test_verification_auto_check_closes_case_when_symptom_recovered(seeded, monkeypatch):
+def test_verification_auto_check_closes_case_when_bound_symptom_recovers(seeded, monkeypatch):
     client, store = seeded
-    from tools.prometheus import PrometheusClient
 
-    async def _ok(self, promql):
-        return {"status": "success", "data": {"result": [{"metric": {}, "value": [0, "40"]}]}}
+    async def recovered(*args, **kwargs):
+        return {
+            "passed": True, "conclusive": True, "mode": "probe",
+            "alertname": "CpuUsageHigh", "instance": "host-a:9100",
+            "checked_at": team_routes.workflow._now(), "reasons": ["探针恢复"],
+        }
 
-    monkeypatch.setattr(PrometheusClient, "query", _ok)
-    monkeypatch.setenv("RECOVERY_INTERVAL_S", "0.001")
-    from app.config import get_settings
-    get_settings.cache_clear()
+    monkeypatch.setattr(team_routes, "_alert_context", lambda case: ("CpuUsageHigh", "host-a:9100"))
+    monkeypatch.setattr(team_routes, "_recovery_verdict", recovered)
 
     resp = client.post(
         "/api/team/T-REC-001/verification",
-        json={"actor": "值班长", "auto_check": True, "alertname": "CpuUsageHigh"},
+        json={"actor": "值班长", "auto_check": True, "alertname": "UntrustedRequestValue",
+              "execution_source": "external_manual"},
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["status"] == "closed"
@@ -244,22 +277,22 @@ def test_verification_auto_check_closes_case_when_symptom_recovered(seeded, monk
     assert auto["passed"] is True and auto["mode"] == "probe"
 
 
-def test_verification_auto_check_refuses_when_symptom_still_bad(seeded, monkeypatch):
+def test_verification_auto_check_refuses_when_bound_symptom_still_bad(seeded, monkeypatch):
     client, store = seeded
-    from tools.prometheus import PrometheusClient
 
-    async def _bad(self, promql):
-        return {"status": "success", "data": {"result": [{"metric": {}, "value": [0, "99"]}]}}
+    async def not_recovered(*args, **kwargs):
+        return {
+            "passed": False, "conclusive": False, "mode": "probe",
+            "alertname": "CpuUsageHigh", "instance": "host-a:9100",
+            "checked_at": team_routes.workflow._now(), "reasons": ["仍未满足恢复条件"],
+        }
 
-    monkeypatch.setattr(PrometheusClient, "query", _bad)
-    monkeypatch.setenv("RECOVERY_INTERVAL_S", "0.001")
-    monkeypatch.setenv("RECOVERY_MAX_WAIT_S", "0.01")
-    from app.config import get_settings
-    get_settings.cache_clear()
+    monkeypatch.setattr(team_routes, "_alert_context", lambda case: ("CpuUsageHigh", "host-a:9100"))
+    monkeypatch.setattr(team_routes, "_recovery_verdict", not_recovered)
 
     resp = client.post(
         "/api/team/T-REC-001/verification",
-        json={"actor": "值班长", "auto_check": True, "alertname": "CpuUsageHigh"},
+        json={"actor": "值班长", "auto_check": True, "alertname": "UntrustedRequestValue"},
     )
     assert resp.status_code == 409
     assert "自动恢复验证未通过" in resp.json()["detail"]
@@ -293,12 +326,17 @@ async def test_rule_threshold_overrides_probe_default():
             "query": "100 * (a / b) > 5", "duration": 0,
         }]}]},
     }
+    probe = replace(recovery.PROBES["SwapUsageHigh"], promql="swap_usage{instance=\"{instance}\"}")
     client = FakeProm([10.3, 10.3], rules=rules)
-    checker = RecoveryChecker(client, interval_s=0.001, max_wait_s=0.05)
-    result = await checker.wait_recovered("SwapUsageHigh")
+    checker = RecoveryChecker(
+        client, interval_s=0.001, max_wait_s=0.05,
+        probes={"SwapUsageHigh": probe},
+    )
+    result = await checker.wait_recovered("SwapUsageHigh", instance="host-a:9100")
 
     assert result.passed is False
     assert result.threshold == 5.0        # 用的是规则阈值，不是 50
+    assert all('instance="host-a:9100"' in query for query in client.queries)
 
 
 @pytest.mark.asyncio
@@ -310,9 +348,13 @@ async def test_rule_threshold_still_recovers_when_below():
             "query": "100 * (a / b) > 5", "duration": 0,
         }]}]},
     }
+    probe = replace(recovery.PROBES["SwapUsageHigh"], promql="swap_usage{instance=\"{instance}\"}")
     client = FakeProm([4.0, 3.9, 3.8], rules=rules)
-    checker = RecoveryChecker(client, interval_s=0.001, max_wait_s=5)
-    result = await checker.wait_recovered("SwapUsageHigh")
+    checker = RecoveryChecker(
+        client, interval_s=0.001, max_wait_s=5,
+        probes={"SwapUsageHigh": probe},
+    )
+    result = await checker.wait_recovered("SwapUsageHigh", instance="host-a:9100")
 
     assert result.passed is True
     assert result.threshold == 5.0

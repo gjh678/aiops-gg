@@ -391,19 +391,20 @@ class Orchestrator:
         if not approved_by or not verification:
             raise ValueError("approval 与 verification 均为必需输入")
 
-        case.approval = {
-            "approved": True,
-            "approved_by": approved_by,
-            "at": datetime.now(timezone.utc).astimezone().isoformat(),
-            "note": note,
-        }
+        if not (case.approval or {}).get("approved"):
+            case.approval = {
+                "approved": True,
+                "approved_by": approved_by,
+                "at": datetime.now(timezone.utc).astimezone().isoformat(),
+                "note": note,
+            }
+            self._event(
+                case, "approval_recorded",
+                approved_by=approved_by, verification=dict(verification), note=note,
+            )
         case.verification = dict(verification)
         case.status = TeamStatus.CLOSING
         case.current_role = "review_dispatch"
-        self._event(
-            case, "approval_recorded",
-            approved_by=approved_by, verification=dict(verification), note=note,
-        )
 
         closure_run = f"{case.case_id}/closure"
         # facts：给复盘岗的事实清单，防止它把"方案里的步骤"叙述成"已执行的步骤"

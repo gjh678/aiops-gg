@@ -304,8 +304,8 @@ function renderApproval(){
       <h3>处置方案 · ${m.remediation.requires_approval?'待人工审批':'无需审批'}</h3>
       <p>风险等级：${esc(m.remediation.risk||'-')}　执行状态：${m.remediation.executed?'已执行':'未执行'}</p>
       ${steps}
-      <div class="row"><button class="btn" id="rejectBtn">拒绝</button><button class="btn primary" id="execBtn" data-cmd="${esc((m.remediation.steps[0]||{}).command||'')}">批准并执行</button></div>
-      <p style="margin-top:6px;color:#8b98a9;font-size:11px">只允许白名单动作（restart/start/stop 容器）；未开 AIOPS_ALLOW_EXECUTE 时为演练模式</p>
+      <div class="row"><a class="btn primary" href="/workbench#/trace">前往工作台处理</a></div>
+      <p style="margin-top:6px;color:#8b98a9;font-size:11px">旧轨迹页保持只读；审批、演练执行和采证关单统一在工作台完成。</p>
     </div>`;
   }
   if(m.approval && m.approval.approved){
@@ -324,67 +324,11 @@ function renderApproval(){
 
 // 审批后执行：只接受 <docker restart|start|stop 容器> 三种白名单动作
 async function approveExec(cmd){
-  if(!window.traceTrusted){toast("离线回放不允许执行，请打开真实工单");return;}
-  const m=state.meta||{};
-  const mt=/^\s*docker\s+(restart|start|stop)\s+([A-Za-z0-9][A-Za-z0-9_.-]*)\s*$/.exec(cmd||'');
-  if(!mt){ toast('该方案不是白名单动作，无法一键执行'); return; }
-  const action={restart:'restart_container',start:'start_container',stop:'stop_container'}[mt[1]];
-  if(!confirm('即将执行：'+cmd+'\n审批人：web-ui\n\n确认批准并执行？')) return;
-  try{
-    const r=await fetch('/api/actions/execute',{
-      method:'POST',
-      headers:{'Content-Type':'application/json','X-Access-Token':TOKEN},
-      body:JSON.stringify({action,params:{container:mt[2]},case_id:m.id,approved_by:'web-ui',note:'trace 页面审批'})
-    });
-    const d=await r.json();
-    if(!r.ok) throw new Error(d.detail||('HTTP '+r.status));
-    const btn=$('execBtn'); if(btn){btn.textContent='已提交';btn.disabled=true;}
-    toast(d.dry_run?'演练模式：命令未真正执行':'已执行，exit='+d.exit_code);
-    $('approval').insertAdjacentHTML('beforeend',
-      `<div class="card" style="margin-top:8px"><h2>执行结果</h2>
-       <div class="code">$ ${esc(d.command)}
-exit=${esc(d.exit_code)}
-${esc(d.stdout||'')}${d.stderr?'\n[stderr] '+esc(d.stderr):''}</div>
-       <div class="kv"><span>审批人 ${esc(d.approved_by||'-')}</span><span>${d.dry_run?'演练模式':'真实执行'}</span><span>${esc(d.at||'')}</span></div></div>
-       ${(m.status==='awaiting_approval')?`<div class="card" style="margin-top:8px" id="closeCard">
-         <h2>验证与关单</h2>
-         <div style="font-size:12px;color:#8b98a9;margin-bottom:8px">执行后必须给出验证结果，否则不允许关单——这是设计上的硬约束。</div>
-         <div style="display:flex;gap:6px;flex-wrap:wrap">
-           <input class="in" id="verRate" placeholder="错误率（如 0.2%）">
-           <input class="in" id="verNote" placeholder="验证结论（如 P99 恢复 210ms）">
-           <button class="btn primary" id="closeBtn">提交关单</button>
-         </div>
-         <div class="note" id="closeNote">关单会跑复盘岗（LLM），生成复盘报告后工单转为 closed。</div>
-       </div>`:''}`);
-    const cb=$('closeBtn');
-    if(cb) cb.onclick=()=>closeCase(m.id);
-  }catch(e){ toast('执行失败：'+e.message); }
+  location.href='/workbench#/trace';
 }
 
 async function closeCase(caseId){
-  if(!window.traceTrusted){toast("离线回放不允许关单");return;}
-  const rate=($('verRate')||{}).value?.trim()||'';
-  const note=($('verNote')||{}).value?.trim()||'';
-  if(!rate && !note){ toast('请至少填写一项验证结果'); return; }
-  const btn=$('closeBtn'); btn.disabled=true; btn.innerHTML='<span class="spin"></span>关单中…';
-  try{
-    const r=await fetch('/api/team/'+encodeURIComponent(caseId)+'/approve',{
-      method:'POST',
-      headers:{'Content-Type':'application/json','X-Access-Token':TOKEN},
-      body:JSON.stringify({
-        approved_by:'web-ui',
-        verification:{error_rate:rate||'未提供',checked_by:'web-ui',result:note||'未提供',checked_at:new Date().toISOString()},
-        note:'trace 页面执行后关单'
-      })
-    });
-    const d=await r.json();
-    if(!r.ok) throw new Error(d.detail||('HTTP '+r.status));
-    toast('已关单：'+d.status);
-    $('closeNote').innerHTML=`<span style="color:var(--ok)">已关单 · 状态 ${esc(d.status)}</span> · <a href="/trace?case=${encodeURIComponent(caseId)}" style="color:var(--accent)">刷新查看复盘岗 →</a>`;
-  }catch(e){
-    btn.disabled=false; btn.textContent='重试关单';
-    toast('关单失败：'+e.message);
-  }
+  location.href='/workbench#/trace';
 }
 
 function load(raw,trusted=false){
