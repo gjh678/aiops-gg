@@ -93,7 +93,7 @@ def test_run_creates_case_and_writes_ticket(tmp_path):
     assert not (case_dir / "05-report.md").exists()
 
 
-def test_approve_closes_case_and_writes_report(tmp_path):
+def test_legacy_approve_is_retired_without_mutating_case(tmp_path):
     client, store = make_client(tmp_path)
     case = client.post("/api/team/run", json={"query": "catalogue 5xx"}).json()
 
@@ -101,46 +101,40 @@ def test_approve_closes_case_and_writes_report(tmp_path):
         f"/api/team/{case['case_id']}/approve",
         json={"approved_by": "值班长", "verification": {"result": "P99 回到 130ms"}},
     )
-    assert resp.status_code == 200, resp.text
-    closed = resp.json()
-    assert closed["status"] == "closed"
-    assert closed["closure"]["report"].startswith("复盘")
-    assert len(closed["role_runs"]) == 4
 
-    case_dir = store.case_dir(case["case_id"])
-    assert (case_dir / "04-approval.md").is_file()
-    assert (case_dir / "05-report.md").is_file()
-
-    # 落盘后可重新读回，字段完整
-    again = store.load(case["case_id"])
-    assert again is not None
-    assert again.status.value == "closed"
-    assert len(again.role_runs) == 4
-    assert again.handoffs[0].from_role.value == "review_dispatch"
+    assert resp.status_code == 410
+    assert "已停用" in resp.json()["detail"]
+    saved = store.load(case["case_id"])
+    assert saved is not None
+    assert saved.status.value == "awaiting_approval"
+    assert not (store.case_dir(case["case_id"]) / "05-report.md").exists()
 
 
-def test_approve_rejects_case_not_awaiting(tmp_path):
+def test_legacy_approve_remains_retired_on_repeated_calls(tmp_path):
     client, _ = make_client(tmp_path)
     case = client.post("/api/team/run", json={"query": "x"}).json()
-    client.post(
-        f"/api/team/{case['case_id']}/approve",
-        json={"approved_by": "值班长", "verification": {"result": "ok"}},
-    )
-    resp = client.post(
-        f"/api/team/{case['case_id']}/approve",
-        json={"approved_by": "值班长", "verification": {"result": "ok"}},
-    )
-    assert resp.status_code == 409
+    body = {"approved_by": "值班长", "verification": {"result": "ok"}}
+
+    first = client.post(f"/api/team/{case['case_id']}/approve", json=body)
+    second = client.post(f"/api/team/{case['case_id']}/approve", json=body)
+
+    assert first.status_code == 410
+    assert second.status_code == 410
 
 
-def test_approve_requires_verification(tmp_path):
-    client, _ = make_client(tmp_path)
+def test_legacy_approve_returns_gone_for_valid_request_and_preserves_case(tmp_path):
+    client, store = make_client(tmp_path)
     case = client.post("/api/team/run", json={"query": "x"}).json()
     resp = client.post(
         f"/api/team/{case['case_id']}/approve",
-        json={"approved_by": "值班长", "verification": {}},
+        json={"approved_by": "值班长", "verification": {"result": "ok"}},
     )
-    assert resp.status_code == 422
+
+    assert resp.status_code == 410
+    assert "已停用" in resp.json()["detail"]
+    saved = store.load(case["case_id"])
+    assert saved is not None
+    assert saved.status.value == "awaiting_approval"
 
 
 def test_unknown_case_returns_404(tmp_path):

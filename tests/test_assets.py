@@ -86,6 +86,23 @@ class TestValidation:
             Registry.from_dict(d)
         assert "不能依赖自己" in str(ei.value)
 
+    def test_runtime_type_rejects_unsupported_and_missing_id(self):
+        d = _data()
+        d["services"][0]["runtime_type"] = "kubernetes"
+        with pytest.raises(AssetError, match="runtime_type"):
+            Registry.from_dict(d)
+        d["services"][0]["runtime_type"] = "systemd"
+        with pytest.raises(AssetError, match="runtime_id"):
+            Registry.from_dict(d)
+
+    def test_runtime_identity_round_trips(self):
+        d = _data()
+        d["services"][0].update(runtime_type="systemd", runtime_id="slow-probe.service")
+        service = Registry.from_dict(d).get_service("svc-a")
+        assert service.to_dict()["runtime_type"] == "systemd"
+        assert service.to_dict()["runtime_id"] == "slow-probe.service"
+        assert service.asset_id == "host-a"
+
     def test_missing_required_field(self):
         d = _data()
         del d["assets"][0]["site"]

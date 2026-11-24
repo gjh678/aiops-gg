@@ -86,13 +86,28 @@ def stub_registry() -> ToolRegistry:
 
 
 @pytest.fixture(autouse=True)
-def _clean_caches():
-    """模块级 _cases / 锁会跨测试污染，逐条清空。"""
+def _clean_caches(tmp_path, monkeypatch):
+    """测试资产显式登记 Docker 靶子；模块级缓存和锁逐条清空。"""
+    from app.config import get_settings
+
+    assets = tmp_path / "assets.json"
+    assets.write_text(json.dumps({"assets": [{"asset_id": "host-a", "hostname": "a",
+        "mgmt_ip": "10.0.0.1", "env": "lab", "site": "s1"}],
+        "services": [{"service_id": "svc-carts", "name": "carts", "asset_id": "host-a",
+            "runtime_type": "docker", "runtime_id": "carts", "metrics_target": "host-a:9100"}]}), encoding="utf-8")
+    monkeypatch.setenv("ASSETS_PATH", str(assets))
+    monkeypatch.setenv("AIOPS_EXECUTION_MODE", "approval_required")
+    monkeypatch.setenv("AIOPS_ALLOW_EXECUTE", "1")
+    monkeypatch.setenv("AIOPS_SSH_HOST", "10.0.0.1")
+    monkeypatch.setattr("app.preflight.target_exists", lambda *args, **kwargs: True)
+    monkeypatch.setattr("app.actions.AUDIT_FILE", tmp_path / "actions.jsonl")
+    get_settings.cache_clear()
     team_routes._cases.clear()
     team_routes._execution_locks.clear()
     yield
     team_routes._cases.clear()
     team_routes._execution_locks.clear()
+    get_settings.cache_clear()
 
 
 def make_client(tmp_path, closure: dict | None = None) -> tuple[TestClient, TicketStore]:
@@ -110,6 +125,8 @@ def seed_case(store: TicketStore, status: TeamStatus, *, steps=True,
     """直接在磁盘上种一张工单，免去每次跑三岗。"""
     case = TeamCase(case_id=case_id, alert="测试告警")
     case.status = status
+    if status is TeamStatus.APPROVED:
+        case.approval = {"approved": True, "approved_by": "值班长"}
     case.diagnosis = {"root_cause": "carts-db"}
     case.remediation = {
         "summary": "重启 carts",
@@ -120,12 +137,20 @@ def seed_case(store: TicketStore, status: TeamStatus, *, steps=True,
     return case
 
 
+def benign_recovery_verdict():
+    return {
+        "passed": True, "conclusive": True, "mode": "probe",
+        "alertname": "CpuUsageHigh", "instance": "host-a:9100",
+        "checked_at": workflow._now(), "reasons": ["探针恢复"],
+    }
+
+
 @pytest.fixture
 def fake_execute(monkeypatch):
     """把真实 SSH 执行替换成可控返回；默认成功。"""
     state = {"calls": 0, "exit_code": 0, "dry_run": False, "delay": 0.0}
 
-    def _execute(action, params, *, case_id="", approved_by="", note=""):
+    def _execute(action, params, *, case_id="", approved_by="", note="", force_dry_run=False):
         state["calls"] += 1
         if state["delay"]:
             import time
@@ -133,14 +158,15 @@ def fake_execute(monkeypatch):
             time.sleep(state["delay"])
         return {
             "id": f"exec-{state['calls']}",
+            "case_id": case_id,
             "action": action,
             "params": params,
             "command": f"docker restart {params.get('container', '')}",
             "risk": "medium",
             "approved_by": approved_by,
             "note": note,
-            "dry_run": state["dry_run"],
-            "exit_code": None if state["dry_run"] else state["exit_code"],
+            "dry_run": state["dry_run"] or force_dry_run,
+            "exit_code": None if (state["dry_run"] or force_dry_run) else state["exit_code"],
             "stdout": "" if state["dry_run"] else "ok",
             "stderr": "" if state["exit_code"] == 0 else "boom",
             "elapsed_ms": 3,
@@ -154,31 +180,30 @@ def fake_execute(monkeypatch):
 # 主路径
 # --------------------------------------------------------------------------
 
-def test_01_happy_path_three_step_closes(tmp_path, fake_execute):
+def test_01_approval_and_dry_run_preserve_approved_state(tmp_path, fake_execute):
     client, store = make_client(tmp_path)
     case = client.post("/api/team/run", json={"query": "carts 5xx"}).json()
     cid = case["case_id"]
 
-    assert client.post(f"/api/team/{cid}/approval",
-                       json={"actor": "值班长"}).status_code == 200
+    approved = client.post(f"/api/team/{cid}/approval", json={"actor": "值班长"})
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["status"] == "approved"
+
     resp = client.post(
         f"/api/team/{cid}/execution",
         json={"actor": "值班长", "action": "restart_container", "params": {"container": "carts"}},
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "verifying"          # 命令成功 ≠ 关单
-
-    done = client.post(f"/api/team/{cid}/verification",
-                       json={"actor": "值班长", "verification": {"p99": "130ms"}, "passed": True})
-    assert done.status_code == 200, done.text
-    assert done.json()["status"] == "closed"
+    assert resp.json()["execution"]["dry_run"] is True
+    assert resp.json()["execution"]["exit_code"] is None
+    assert resp.json()["status"] == "approved"
 
     saved = store.load(cid)
-    assert saved is not None and saved.status is TeamStatus.CLOSED
-    assert [t["to"] for t in saved.transitions][-2:] == ["closing", "closed"]
+    assert saved is not None and saved.status is TeamStatus.APPROVED
+    assert saved.transitions[-1]["to"] == "approved"
 
 
-def test_02_dry_run_falls_back_to_approved(tmp_path, fake_execute):
+def test_02_executor_dry_run_falls_back_to_approved(tmp_path, fake_execute):
     fake_execute["dry_run"] = True
     client, store = make_client(tmp_path)
     case = client.post("/api/team/run", json={"query": "x"}).json()
@@ -200,34 +225,38 @@ def test_02_dry_run_falls_back_to_approved(tmp_path, fake_execute):
 # 失败与重试
 # --------------------------------------------------------------------------
 
-def test_03_execution_failure_marks_failed(tmp_path, fake_execute):
+def test_03_dry_run_does_not_mark_execution_failed(tmp_path, fake_execute):
     fake_execute["exit_code"] = 1
-    client, _ = make_client(tmp_path)
+    client, store = make_client(tmp_path)
     case = client.post("/api/team/run", json={"query": "x"}).json()
     cid = case["case_id"]
     client.post(f"/api/team/{cid}/approval", json={"actor": "值班长"})
     resp = client.post(f"/api/team/{cid}/execution",
                        json={"actor": "值班长", "action": "restart_container",
                              "params": {"container": "carts"}})
-    assert resp.json()["status"] == "failed"
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["execution"]["dry_run"] is True
+    assert resp.json()["execution"]["exit_code"] is None
+    assert resp.json()["status"] == "approved"
+    assert store.load(cid).status is TeamStatus.APPROVED
 
 
-def test_04_retry_is_limited_to_once(tmp_path, fake_execute):
-    """首次 + 1 次重试 = 最多 2 次真实执行；第 3 次必须被拒绝。"""
-    fake_execute["exit_code"] = 1
+def test_04_repeated_dry_runs_remain_benign_and_approved(tmp_path, fake_execute):
     client, store = make_client(tmp_path)
     case = client.post("/api/team/run", json={"query": "x"}).json()
     cid = case["case_id"]
     client.post(f"/api/team/{cid}/approval", json={"actor": "值班长"})
 
     body = {"actor": "值班长", "action": "restart_container", "params": {"container": "carts"}}
-    assert client.post(f"/api/team/{cid}/execution", json=body).json()["status"] == "failed"
-    assert client.post(f"/api/team/{cid}/execution", json=body).json()["status"] == "failed"
+    first = client.post(f"/api/team/{cid}/execution", json=body)
+    second = client.post(f"/api/team/{cid}/execution", json=body)
 
-    third = client.post(f"/api/team/{cid}/execution", json=body)
-    assert third.status_code == 409
-    assert "上限" in third.json()["detail"]
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.json()["execution"]["dry_run"] is True
+    assert second.json()["execution"]["dry_run"] is True
     assert fake_execute["calls"] == 2
+    assert store.load(cid).status is TeamStatus.APPROVED
 
 
 def test_05_verification_failure_marks_failed(tmp_path):
@@ -261,22 +290,23 @@ def test_07_cancel_is_terminal(tmp_path):
                        json={"actor": "值班长", "decision": "cancelled", "reason": "误报"}).json()["status"] == "cancelled"
 
 
-def test_08_no_action_case_can_close(tmp_path):
-    """处置岗判定「无需处置」（steps 为空）时必须有出路，否则工单永远卡在 approved。"""
+def test_08_legacy_no_action_close_is_retired(tmp_path):
     client, store = make_client(tmp_path)
     seed_case(store, TeamStatus.APPROVED, steps=False)
     resp = client.post("/api/team/T-SEED-001/close",
                        json={"actor": "值班长", "reason": "误报，无需处置"})
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "closed"
+    assert resp.status_code == 410
+    assert "已停用" in resp.json()["detail"]
+    assert store.load("T-SEED-001").status is TeamStatus.APPROVED
 
 
-def test_09_close_with_steps_is_rejected(tmp_path):
+def test_09_legacy_close_with_steps_is_also_retired(tmp_path):
     client, store = make_client(tmp_path)
     seed_case(store, TeamStatus.APPROVED, steps=True)
     resp = client.post("/api/team/T-SEED-001/close",
                        json={"actor": "值班长", "reason": "省事"})
-    assert resp.status_code == 422
+    assert resp.status_code == 410
+    assert store.load("T-SEED-001").status is TeamStatus.APPROVED
 
 
 def test_10_closed_case_cannot_be_approved(tmp_path):
@@ -298,12 +328,8 @@ def test_11_double_approve_conflict(tmp_path):
 # --------------------------------------------------------------------------
 
 @pytest.mark.asyncio
-async def test_12_concurrent_execution_runs_once(tmp_path, fake_execute):
-    """两个请求同时打 /execution，只能有一条命令被发出。
-
-    没有 per-case 锁时，第二次请求会从磁盘 load 到 status=APPROVED 的旧快照，
-    绕过状态检查后再执行一遍。
-    """
+async def test_12_concurrent_dry_runs_are_serialized_and_benign(tmp_path, fake_execute):
+    """Dry-run requests may both complete, but neither can advance the case or perform a write."""
     fake_execute["delay"] = 0.05
     client, store = make_client(tmp_path)
     case = client.post("/api/team/run", json={"query": "x"}).json()
@@ -321,9 +347,214 @@ async def test_12_concurrent_execution_runs_once(tmp_path, fake_execute):
             ac.post(f"/api/team/{cid}/execution", json=body),
         )
 
-    codes = sorted([first.status_code, second.status_code])
-    assert codes == [200, 409], (first.text, second.text)
-    assert fake_execute["calls"] == 1
+    assert first.status_code == 200, first.text
+    assert second.status_code == 200, second.text
+    assert first.json()["execution"]["dry_run"] is True
+    assert second.json()["execution"]["dry_run"] is True
+    assert fake_execute["calls"] == 2
+    assert store.load(cid).status is TeamStatus.APPROVED
+
+
+# --------------------------------------------------------------------------
+# 人工修复采证不得伪装成平台执行
+# --------------------------------------------------------------------------
+
+
+def test_verify_auto_without_real_execution_requires_manual_confirmation(tmp_path, monkeypatch):
+    client, store = make_client(tmp_path)
+    case = seed_case(store, TeamStatus.APPROVED)
+    case.approval = {"approved": True, "approved_by": "值班长"}
+    case.remediation["execution_records"] = [{"id": "dry-1", "dry_run": True, "exit_code": None}]
+    store.save(case)
+
+    async def recovered(*args, **kwargs):
+        return benign_recovery_verdict()
+
+    monkeypatch.setattr(team_routes, "_alert_context", lambda case: ("CpuUsageHigh", "host-a:9100"))
+    monkeypatch.setattr(team_routes, "_recovery_verdict", recovered)
+    resp = client.post("/api/team/T-SEED-001/verify-auto", json={"actor": "值班长"})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["auto_closed"] is False
+    assert resp.json()["auto_close_eligible"] is False
+    assert resp.json()["requires_manual_confirmation"] is True
+    assert resp.json()["status"] == "approved"
+    assert store.load("T-SEED-001").status is TeamStatus.APPROVED
+
+
+def test_verify_auto_closes_only_after_matching_platform_execution(tmp_path, monkeypatch):
+    client, store = make_client(tmp_path)
+    cid = client.post("/api/team/run", json={"query": "carts 5xx"}).json()["case_id"]
+    case = store.load(cid)
+    case.status = TeamStatus.VERIFYING
+    case.approval = {"approved": True, "approved_by": "值班长"}
+    case.remediation["execution_records"] = [{
+        "id": "exec-1", "case_id": cid, "action": "restart_container",
+        "params": {"container": "carts"}, "at": workflow._now(),
+        "command": "docker restart carts", "risk": "medium", "dry_run": False, "exit_code": 0,
+    }]
+    case.transitions.append({"from": "executing", "to": "verifying", "action": "execute",
+                             "result": {"id": "exec-1", "command": "docker restart carts"}})
+    store.save(case)
+    team_routes._cases.clear()
+
+    async def recovered(*args, **kwargs):
+        return benign_recovery_verdict()
+
+    monkeypatch.setattr(team_routes, "_alert_context", lambda case: ("CpuUsageHigh", "host-a:9100"))
+    monkeypatch.setattr(team_routes, "_recovery_verdict", recovered)
+    resp = client.post(f"/api/team/{cid}/verify-auto", json={"actor": "值班长"})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["auto_closed"] is True
+    assert resp.json()["status"] == "closed"
+
+
+def test_manual_repair_confirmation_closes_with_external_source(tmp_path, monkeypatch):
+    client, store = make_client(tmp_path)
+    cid = client.post("/api/team/run", json={"query": "carts 5xx"}).json()["case_id"]
+    client.post(f"/api/team/{cid}/approval", json={"actor": "值班长"})
+
+    async def recovered(*args, **kwargs):
+        return benign_recovery_verdict()
+
+    monkeypatch.setattr(team_routes, "_alert_context", lambda case: ("CpuUsageHigh", "host-a:9100"))
+    monkeypatch.setattr(team_routes, "_recovery_verdict", recovered)
+    client.post(f"/api/team/{cid}/verify-auto", json={"actor": "值班长"})
+    resp = client.post(f"/api/team/{cid}/verification", json={
+        "actor": "值班长", "execution_source": "external_manual",
+        "verification": {"result": "人工修复后探针恢复", "basis": "系统自动采证"},
+    })
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "closed"
+    assert resp.json()["verification"]["execution_source"] == "external_manual"
+    assert resp.json()["verification"]["evidence"]["passed"] is True
+    assert store.load(cid).status is TeamStatus.CLOSED
+
+
+def test_manual_repair_cannot_close_as_ordinary_verification(tmp_path):
+    client, store = make_client(tmp_path)
+    seed_case(store, TeamStatus.APPROVED)
+    resp = client.post("/api/team/T-SEED-001/verification", json={
+        "actor": "值班长", "verification": {"result": "人工说已经恢复"},
+    })
+    assert resp.status_code == 422
+    assert store.load("T-SEED-001").status is TeamStatus.APPROVED
+
+
+def test_manual_repair_requires_successful_objective_probe(tmp_path):
+    client, store = make_client(tmp_path)
+    seed_case(store, TeamStatus.APPROVED)
+    resp = client.post("/api/team/T-SEED-001/verification", json={
+        "actor": "值班长", "execution_source": "external_manual",
+        "verification": {"result": "我说已经好了"},
+    })
+    assert resp.status_code == 422
+    assert store.load("T-SEED-001").status is TeamStatus.APPROVED
+
+
+def test_run_check_is_not_execution_evidence(tmp_path, monkeypatch):
+    client, store = make_client(tmp_path)
+    case = seed_case(store, TeamStatus.APPROVED)
+    case.remediation["steps"].insert(0, {"id": "S0", "command": "docker ps -a"})
+    store.save(case)
+
+    async def recovered(*args, **kwargs):
+        return {"passed": True, "conclusive": True, "mode": "probe", "reasons": ["探针恢复"]}
+
+    def readonly(*args, **kwargs):
+        return {"id": "check-1", "stdout": "carts", "exit_code": 0, "dry_run": False}
+
+    monkeypatch.setattr(team_routes, "_recovery_verdict", recovered)
+    monkeypatch.setattr("app.actions.execute", readonly)
+    resp = client.post("/api/team/T-SEED-001/run-check", json={"actor": "值班长"})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["auto_closed"] is False
+    assert resp.json()["status"] == "approved"
+    assert store.load("T-SEED-001").status is TeamStatus.APPROVED
+
+
+def test_execution_mode_dry_run_never_executes_even_if_allow_flag_set(tmp_path, monkeypatch):
+    from app.config import get_settings
+    monkeypatch.setenv("AIOPS_ALLOW_EXECUTE", "1")
+    monkeypatch.setenv("AIOPS_EXECUTION_MODE", "dry_run")
+    monkeypatch.setenv("AIOPS_SSH_HOST", "10.0.0.1")
+    get_settings.cache_clear()
+    client, store = make_client(tmp_path)
+    seed_case(store, TeamStatus.APPROVED)
+    monkeypatch.setattr("app.preflight.target_exists", lambda *args, **kwargs: True)
+    monkeypatch.setattr("app.actions.subprocess.run", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("must not execute")))
+    resp = client.post("/api/team/T-SEED-001/execution", json={
+        "actor": "值班长", "action": "restart_container", "params": {"container": "carts"},
+    })
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["execution"]["dry_run"] is True
+    assert store.load("T-SEED-001").status is TeamStatus.APPROVED
+
+
+def test_preflight_rejects_unknown_runtime_before_approval(tmp_path):
+    client, store = make_client(tmp_path)
+    seed_case(store, TeamStatus.AWAITING_APPROVAL)
+    case = store.load("T-SEED-001")
+    case.remediation["steps"] = [{"command": "docker restart unregistered"}]
+    store.save(case)
+    team_routes._cases.clear()
+    resp = client.post("/api/team/T-SEED-001/approval", json={"actor": "值班长"})
+    assert resp.status_code == 422
+    saved = store.load("T-SEED-001")
+    assert saved.status is TeamStatus.AWAITING_APPROVAL
+    assert saved.transitions == []
+
+
+def test_preflight_rejects_systemd_target_for_docker_action(tmp_path, monkeypatch):
+    from app.config import get_settings
+    assets = tmp_path / "assets.json"
+    assets.write_text(json.dumps({"assets": [{"asset_id": "host-a", "hostname": "a",
+        "mgmt_ip": "10.0.0.1", "env": "lab", "site": "s1"}],
+        "services": [{"service_id": "svc-slow-probe", "name": "slow-probe",
+        "asset_id": "host-a", "runtime_type": "systemd", "runtime_id": "slow-probe.service"}]}))
+    monkeypatch.setenv("ASSETS_PATH", str(assets))
+    get_settings.cache_clear()
+    client, store = make_client(tmp_path)
+    seed_case(store, TeamStatus.AWAITING_APPROVAL, case_id="T-SLOW")
+    case = store.load("T-SLOW")
+    case.remediation["steps"] = [{"command": "docker restart slow-probe"}]
+    store.save(case)
+    team_routes._cases.clear()
+    resp = client.post("/api/team/T-SLOW/approve-execute", json={"actor": "值班长"})
+    assert resp.status_code == 422
+    assert "runtime_mismatch" in resp.text
+    saved = store.load("T-SLOW")
+    assert saved.status is TeamStatus.AWAITING_APPROVAL
+    assert saved.transitions == []
+    assert saved.remediation.get("execution_records") is None
+
+
+def test_dry_run_does_not_query_live_container(tmp_path, monkeypatch):
+    from app.config import get_settings
+    assets = tmp_path / "assets.json"
+    assets.write_text(json.dumps({"assets": [{"asset_id": "host-a", "hostname": "a",
+        "mgmt_ip": "10.0.0.1", "env": "lab", "site": "s1"}],
+        "services": [{"service_id": "svc-carts", "name": "carts",
+        "asset_id": "host-a", "runtime_type": "docker", "runtime_id": "carts"}]}))
+    monkeypatch.setenv("ASSETS_PATH", str(assets))
+    monkeypatch.setenv("AIOPS_EXECUTION_MODE", "approval_required")
+    monkeypatch.setenv("AIOPS_ALLOW_EXECUTE", "1")
+    monkeypatch.setenv("AIOPS_SSH_HOST", "10.0.0.1")
+    get_settings.cache_clear()
+    client, store = make_client(tmp_path)
+    seed_case(store, TeamStatus.APPROVED)
+    case = store.load("T-SEED-001")
+    case.approval = {"approved_by": "值班长"}
+    store.save(case)
+    team_routes._cases.clear()
+    def unexpected_lookup(*args, **kwargs):
+        pytest.fail("演练不应查询远程执行目标")
+
+    monkeypatch.setattr("app.preflight.target_exists", unexpected_lookup)
+    resp = client.post("/api/team/T-SEED-001/execution", json={"actor": "值班长",
+        "action": "restart_container", "params": {"container": "carts"}})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["execution"]["dry_run"] is True
+    assert store.load("T-SEED-001").status is TeamStatus.APPROVED
 
 
 # --------------------------------------------------------------------------
@@ -381,18 +612,19 @@ def test_17_case_survives_process_restart(tmp_path):
     assert resp.json()["role_runs"]
 
 
-def test_18_ticket_artifacts_are_complete(tmp_path, fake_execute):
+def test_18_ticket_artifacts_stop_before_report_in_dry_run(tmp_path, fake_execute):
     client, store = make_client(tmp_path)
     case = client.post("/api/team/run", json={"query": "x"}).json()
     cid = case["case_id"]
     client.post(f"/api/team/{cid}/approval", json={"actor": "值班长"})
-    client.post(f"/api/team/{cid}/execution",
+    execution = client.post(f"/api/team/{cid}/execution",
                 json={"actor": "值班长", "action": "restart_container",
                       "params": {"container": "carts"}})
-    client.post(f"/api/team/{cid}/verification",
-                json={"actor": "值班长", "verification": {"p99": "120ms"}, "passed": True})
 
+    assert execution.status_code == 200
+    assert execution.json()["execution"]["dry_run"] is True
     case_dir = store.case_dir(cid)
     for name in ("01-dispatch.md", "02-diagnosis.md", "03-remediation.md",
-                 "04-approval.md", "05-report.md", "case.json"):
+                 "04-approval.md", "case.json"):
         assert (case_dir / name).is_file(), name
+    assert not (case_dir / "05-report.md").exists()

@@ -34,6 +34,12 @@ DIAGNOSIS_SCHEMA = """\
   "root_cause": "根因组件标识",
   "confidence": 0.0,
   "summary": "结论与证据链",
+  "observed_symptoms": ["已观察到的事实，不推断影响范围"],
+  "root_cause_hypothesis": "待证实根因；没有足够证据时不要写成确定结论",
+  "open_questions": ["仍需核对的事项"],
+  "proposed_actions": [{"target": "目标名称", "runtime_type": "docker|systemd|unknown",
+                        "preconditions": ["执行前必须核对的条件"]}],
+  "action_risks": ["建议动作的风险"],
   "findings": [{"id": "F1", "claim": "结论", "support_evidence_refs": ["E1"], "confidence": 0.0}],
   "evidence": [{"id": "E1", "tool": "工具名",
                 "metric": "指标名或检查项", "value": "8.7 或 exited",
@@ -69,7 +75,9 @@ _ROLE_RULES = {
     (Role.DIAGNOSIS, None):
         "你可以使用只读工具取证（Prometheus 指标/抓取目标/告警、容器与日志、主机进程/磁盘/内存、运维知识库）。先取证再下结论；"
         "若证据显示没有故障，root_cause 填 none，summary 以「未发现故障」开头并给出反证；"
-        "每条 finding 必须引用 evidence 的 id，未证实的假设放进 unverified。\n"
+        "每条 finding 必须引用 evidence 的 id，未证实的假设放进 unverified。"
+        "把观察到的现象、根因假设与待确认项分开；探针不可达不能直接断言重启即可恢复。"
+        "建议动作必须给出目标运行时类型、前置条件与风险；未知类型不要建议可执行命令。\n"
         "## 证据标签（强制）\n"
         "- evidence 每一项都必须带 metric / value / unit / source / at 五个标签；"
         "取不到的字段如实写 \"未知\"，禁止编造观测值；\n"

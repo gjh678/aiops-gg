@@ -25,7 +25,7 @@
 ## 用法
 
     checker = RecoveryChecker(PrometheusClient())
-    result = await checker.wait_recovered("CpuUsageHigh")
+    result = await checker.wait_recovered("InstanceDown", instance="host:9100")
     if result.passed:
         ...
 
@@ -149,13 +149,13 @@ PROBES: dict[str, Probe] = {
         # ---- 高危 ----
         Probe(
             "InstanceDown",
-            "min(up)",
+            'min(up{instance="{instance}"})',
             1, "at_least", "min",
             description="所有抓取目标恢复 up",
         ),
         Probe(
             "NodeExporterDown",
-            'min(up{job=~".*node.*"})',
+            'min(up{job=~".*node.*",instance="{instance}"})',
             1, "at_least", "min",
             description="node-exporter 恢复 up",
         ),
@@ -235,7 +235,7 @@ def load_overrides(raw: str | None = None) -> dict[str, Probe]:
             continue
         merged[alertname] = Probe(
             alertname=base.alertname,
-            promql=patch.get("promql", base.promql),
+            promql=base.promql,
             threshold=float(patch.get("threshold", base.threshold)),
             direction=patch.get("direction", base.direction),
             reduce=patch.get("reduce", base.reduce),
@@ -399,8 +399,8 @@ class RecoveryChecker:
 
     # ---- 单次采样 ----
 
-    async def sample(self, alertname: str) -> float | None:
-        probe = await self._resolved_probe(alertname)
+    async def sample(self, alertname: str, probe: Probe | None = None) -> float | None:
+        probe = probe or await self._resolved_probe(alertname)
         if probe is None:
             return None
         payload = await self.client.query(probe.promql)
@@ -430,14 +430,28 @@ class RecoveryChecker:
         self,
         alertname: str,
         *,
+        instance: str = "",
         max_wait_s: float | None = None,
         interval_s: float | None = None,
     ) -> RecoveryResult:
-        """症状探针优先；没有探针才回退到告警状态。"""
+        """Only target-scoped symptom probes may establish recovery."""
+        if not instance.strip():
+            return RecoveryResult(
+                passed=False,
+                alertname=alertname,
+                mode="unknown",
+                reason="工单缺少可信目标，拒绝自动判定恢复",
+            )
         probe = await self._resolved_probe(alertname)
-        if probe is not None:
-            return await self._probe_loop(alertname, probe, max_wait_s, interval_s)
-        return await self._alert_state_loop(alertname, max_wait_s, interval_s)
+        if probe is None or "{instance}" not in probe.promql:
+            return RecoveryResult(
+                passed=False,
+                alertname=alertname,
+                mode="unknown",
+                reason="没有支持该目标的范围化症状探针，工单保持打开",
+            )
+        scoped = replace(probe, promql=probe.promql.replace("{instance}", json.dumps(instance, ensure_ascii=False)[1:-1]))
+        return await self._probe_loop(alertname, scoped, max_wait_s, interval_s)
 
     async def _probe_loop(
         self,
@@ -457,7 +471,7 @@ class RecoveryChecker:
         while True:
             attempts += 1
             try:
-                value = await self.sample(alertname)
+                value = await self.sample(alertname, probe)
             except Exception as exc:  # 探针本身失败不能当成已恢复
                 value = None
                 reason = f"探针查询失败：{type(exc).__name__}: {exc}"

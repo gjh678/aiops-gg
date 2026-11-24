@@ -26,6 +26,7 @@ async def snapshot(alert_name: str = "", instance: str = "") -> dict[str, Any]:
         "firing_count": None,
         "targets_down": None,
         "instance_up": None,
+        "instance": instance,
         "error": "",
         "at": "",
     }
@@ -70,7 +71,7 @@ async def snapshot(alert_name: str = "", instance: str = "") -> dict[str, Any]:
     return out
 
 
-def judge(before: dict[str, Any], after: dict[str, Any], alert_name: str = "") -> dict[str, Any]:
+def judge(before: dict[str, Any], after: dict[str, Any], alert_name: str = "", *, instance: str = "") -> dict[str, Any]:
     """对比前后两次采证，给出「是否恢复」的客观判定。
 
     恢复需要同时满足：
@@ -82,6 +83,10 @@ def judge(before: dict[str, Any], after: dict[str, Any], alert_name: str = "") -
     reasons: list[str] = []
     ok = True
 
+    if not instance:
+        return {"passed": False, "reasons": ["缺少工单绑定目标，不能判定恢复"], "conclusive": False}
+    if before.get("instance") != instance or after.get("instance") != instance:
+        return {"passed": False, "reasons": ["采证目标与工单目标不一致"], "conclusive": False}
     if not before.get("available") or not after.get("available"):
         return {"passed": False, "reasons": ["采证不可用：Prometheus 查不到数据，不能判定通过"], "conclusive": False}
 
@@ -101,14 +106,16 @@ def judge(before: dict[str, Any], after: dict[str, Any], alert_name: str = "") -
         else:
             reasons.append(f"抓取目标失联数 {before_down} → {after['targets_down']}")
 
-    if after.get("instance_up") is not None:
-        if after["instance_up"] != 1:
-            ok = False
-            reasons.append(f"实例 {after.get('instance') or ''} up={after['instance_up']}")
-        else:
-            reasons.append("实例 up=1")
+    if after.get("instance_up") is None:
+        ok = False
+        reasons.append(f"实例 {instance} 缺少 up 样本")
+    elif after["instance_up"] != 1:
+        ok = False
+        reasons.append(f"实例 {instance} up={after['instance_up']}")
+    else:
+        reasons.append(f"实例 {instance} up=1")
 
-    return {"passed": ok, "reasons": reasons, "conclusive": True}
+    return {"passed": ok, "reasons": reasons, "conclusive": ok}
 
 
 async def sample_twice(alert_name: str, instance: str, gap_s: float = 15.0) -> dict[str, Any]:
@@ -116,8 +123,8 @@ async def sample_twice(alert_name: str, instance: str, gap_s: float = 15.0) -> d
     first = await snapshot(alert_name, instance)
     await asyncio.sleep(gap_s)
     second = await snapshot(alert_name, instance)
-    verdict1 = judge(first, second, alert_name)
-    verdict2 = judge(second, second, alert_name)
+    verdict1 = judge(first, first, alert_name, instance=instance)
+    verdict2 = judge(first, second, alert_name, instance=instance)
     passed = bool(verdict1.get("passed")) and bool(verdict2.get("passed"))
     return {
         "passed": passed,

@@ -128,8 +128,8 @@
     <div class="field"><label>审批人</label><input id="approver" placeholder="例如：值班长 / 张三"></div>
     <div class="field"><label>验证结果（必填：没有验证的关单不算关单）</label><textarea id="verification" placeholder="例如：P99 已回到 130ms，5xx 降为 0，观察 10 分钟稳定"></textarea></div>
     <div class="actions">
-      <button id="approveBtn" onclick="approveCase()">审批通过并复盘</button>
-      <span class="hint">通过后才会调用复盘岗；处置动作本身仍需你按方案人工执行</span>
+      <button id="approveBtn" onclick="location.href='/workbench#/trace'">前往工作台处理</button>
+      <span class="hint">旧页面仅用于查看诊断结果。审批、演练执行与服务端采证请前往 <a href="/workbench#/trace">工作台</a>。</span>
     </div>
   </div>
 
@@ -257,24 +257,7 @@ async function startTeam(){
 }
 
 async function approveCase(){
-  if (!CASE) return;
-  const who = $("approver").value.trim();
-  const verdict = $("verification").value.trim();
-  if (!who) { $("err").textContent = "请填写审批人"; return; }
-  if (!verdict) { $("err").textContent = "请填写验证结果：没有验证的关单不算关单"; return; }
-  $("err").textContent = "";
-  setState("复盘岗运行中", "run");
-  $("approveBtn").disabled = true;
-  try {
-    CASE = await api("/api/team/" + encodeURIComponent(CASE.case_id) + "/approve",
-                     {approved_by: who, verification: {result: verdict}});
-    render(CASE);
-  } catch (e) {
-    $("err").textContent = e.message;
-    setState("审批失败", "bad");
-  } finally {
-    $("approveBtn").disabled = false;
-  }
+  location.href = "/workbench#/trace";
 }
 
 function roleCard(run){

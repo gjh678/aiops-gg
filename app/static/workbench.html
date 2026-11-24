@@ -1980,7 +1980,7 @@ function renderWorkflow(c){
       html+='<div class="form-row"><button class="btn btn--primary" type="button" id="wfApproveExec" data-cmd="'+esc(w0.command)+'">批准并执行</button>'+
         '<button class="btn" type="button" id="wfReject">拒绝</button>'+
         '<button class="btn" type="button" id="wfCancel">取消工单</button></div>'+
-        '<div class="note">将执行 '+(w0.id?esc(w0.id)+'：':'')+'<span class="mono">'+esc(w0.command)+'</span>　一次点击：批准 → 执行 → 自动采证 → 通过则自动关单（演练模式下不真执行、不自动关单）。</div>';
+        '<div class="note">仅生成演练记录；当前共享令牌不能证明审批人身份，服务端不会执行真实写入，也不会自动关单。</div>';
     }else{
       html+='<div class="form-row"><button class="btn btn--primary" type="button" id="wfApprove">批准</button>'+
         '<button class="btn" type="button" id="wfReject">拒绝</button>'+
@@ -1994,25 +1994,28 @@ function renderWorkflow(c){
     if(!steps.length||!fixCmd){
       /* 处置岗判定「无需处置」（误报/已恢复）时 steps 为空，走不了执行流程。
          这里必须给关闭出路，否则工单永远卡在 approved、告警一直红着。 */
-      html+='<div class="wf-banner ok">处置岗判定：无需处置（误报或已自行恢复），没有可执行命令。</div>'
-        +'<div class="form-row"><button class="btn btn--primary" type="button" id="wfClose">确认无需处置并关单</button></div>'
-        +'<div class="note">确认后工单关闭，并记录关单理由。若你认为仍需要处置，请拒绝本工单重新诊断。</div>';
+      html+='<div class="wf-banner">处置岗判定为误报、无需处置或已自行恢复；这不是恢复证据，工单保持打开。</div>'+
+        '<div class="note">如需结束，请按组织流程记录结案分类；本候选不允许用该分类替代目标范围的恢复验收。</div>';
     }else if(w){
-      html+='<div class="form-row"><button class="btn btn--primary" type="button" id="wfApproveExec" data-cmd="'+esc(w.command)+'">'+
-        (c.status==="failed"?"重试：批准并执行":"批准并执行")+'</button>'+
-        '<span class="note">将执行 '+(w.id?esc(w.id)+'：':'')+'<span class="mono">'+esc(w.command)+'</span>　一次点击：批准 → 执行 → 自动采证 → 通过则自动关单</span></div>';
+      if(c.status==="failed"){
+        html+='<div class="note">此工单不支持直接重试；请先复核并重新提单。</div>';
+      }else{
+        html+='<div class="form-row"><button class="btn btn--primary" type="button" id="wfApproveExec" data-cmd="'+esc(w.command)+'">演练处置</button>'+
+          '<button class="btn" type="button" id="wfVerifyAuto" data-label="人工处理后采证">人工处理后采证</button>'+
+          '<span class="note">演练不会改变服务状态；人工处理后请另行采证。</span></div>';
+      }
     }else if(rc){
       /* 第二档：只读命令平台代跑。管道过滤在平台侧做，模型输出永远不进 shell */
       html+='<div class="wf-banner">只读核查命令，平台代跑：<span class="mono">'+esc(rc.command)+'</span></div>'+
         '<div class="form-row"><button class="btn btn--primary" type="button" id="wfRunCheck">核查并采证</button></div>'+
-        '<div class="note">平台执行这条只读命令并自动比对 Prometheus 指标，通过自动关单，不通过告诉你哪项没恢复。不需要你填任何数据。</div>';
+        '<div class="note">平台只执行只读核查并自动采证；采证通过也需要你人工确认关单。</div>';
     }else{
       /* 第三档兜底：非标命令人工处理，点一下自动采证，不靠人填指标。
          展示最后一步（通常是真正的修复动作），而不是第一步的核查命令 */
       html+='<div class="wf-banner">方案里的命令平台不代跑，需要你手工处理：<span class="mono">'+esc(fixCmd)+'</span> '+
         '<button class="btn" type="button" id="wfCopyCmd" data-cmd="'+esc(fixCmd)+'">复制命令</button></div>'+
         '<div class="form-row"><button class="btn btn--primary" type="button" id="wfVerifyAuto" data-label="我已处理，自动采证">我已处理，自动采证</button></div>'+
-        '<div class="note">处理完点一下即可：平台自动比对告警/抓取目标/实例指标，通过关单，不通过列出差距。</div>';
+        '<div class="note">处理完点一下：平台自动采证；如果恢复，仍需人工确认才能关单。</div>';
     }
   }else if(c.status==="verifying"){
     html+='<div class="form-row"><button class="btn btn--primary" type="button" id="wfVerifyAuto" data-label="自动采证">自动采证</button></div>'+
@@ -2021,6 +2024,11 @@ function renderWorkflow(c){
     html+='<div class="wf-banner ok">已完成：复盘报告已归档。</div>';
   }
   html+=evidenceBlock(c);
+  if(c.status==="approved" && c.verification && c.verification.evidence &&
+     c.verification.evidence.passed===true && c.verification.evidence.conclusive===true){
+    html+='<div class="wf-banner ok">自动采证显示已恢复；尚未证明平台执行了修复。请确认是否为人工修复。</div>'+
+      '<div class="form-row"><button class="btn btn--primary" type="button" id="wfManualClose">确认人工修复并关单</button></div>';
+  }
   var tr=c.transitions||[];
   html+='<div class="note" style="margin-top:10px">状态迁移记录（'+tr.length+' 条）</div>';
   if(!tr.length){
@@ -2076,18 +2084,27 @@ function wfRunCheck(caseId){
   var b=$("wfRunCheck");b.disabled=true;b.innerHTML='<span class="spin"></span>核查并采证中…';
   wfPost(caseId,"/run-check",{actor:a,note:"平台代跑只读核查"})
     .then(function(d){
-      toast(d.auto_closed?"采证通过，已自动关单":"核查完成，但采证未通过——看下方自动采证表格");
+      toast(d.auto_closed?"采证通过，已自动关单":(d.requires_manual_confirmation?"采证通过，需人工确认关单":"核查完成，但采证未通过——看下方自动采证表格"));
       load();showTrace(caseId);
     })
     .catch(function(e){toast("核查失败："+e.message);b.disabled=false;b.textContent="核查并采证";});
 }
 
+function wfManualClose(caseId){
+  var a=wfActor();if(!a)return;
+  if(!confirm("请确认：修复由人工在平台外完成，平台仅负责采证。确认后将以人工修复来源关单。"))return;
+  var b=$("wfManualClose");b.disabled=true;
+  wfPost(caseId,"/verification",{actor:a,execution_source:"external_manual",
+    verification:{result:"人工修复后自动采证通过",basis:"系统采证 + 人工确认"}})
+    .then(function(){toast("人工修复已确认并关单");load();showTrace(caseId);})
+    .catch(function(e){toast("确认失败："+e.message);b.disabled=false;});
+}
 function wfVerifyAuto(caseId){
   var a=wfActor();if(!a)return;
   var b=$("wfVerifyAuto");b.disabled=true;b.innerHTML='<span class="spin"></span>自动采证中…';
   wfPost(caseId,"/verify-auto",{actor:a,note:"人工处理后自动采证"})
     .then(function(d){
-      toast(d.auto_closed?"采证通过，已自动关单":"采证未通过：告警/指标还没恢复，看下方自动采证表格");
+      toast(d.auto_closed?"采证通过，已自动关单":(d.requires_manual_confirmation?"采证通过，需人工确认关单":"采证未通过：告警/指标还没恢复，看下方自动采证表格"));
       load();showTrace(caseId);
     })
     .catch(function(e){
@@ -2118,15 +2135,15 @@ function wfCloseNoAction(caseId){
     .then(function(d){toast("已关单："+(d.status||"closed"));load();showTrace(caseId);})
     .catch(function(e){
       toast("关单失败："+e.message);
-      if(b){b.disabled=false;b.textContent="确认无需处置并关单";}
+      if(b){b.disabled=false;b.textContent="结案入口已停用";}
     });
 }
 
 function wfApproveExec(caseId){
   var a=wfActor();if(!a)return;
   var cmd=$("wfApproveExec").getAttribute("data-cmd")||"";
-  if(!confirm("即将执行：\n"+cmd+"\n\n批准人："+a+"\n执行后平台会自动采证，通过才关单。确认？"))return;
-  var b=$("wfApproveExec");b.disabled=true;b.innerHTML='<span class="spin"></span>执行并采证中…';
+  if(!confirm("即将演练：\n"+cmd+"\n\n操作人："+a+"\n服务端不会执行真实写入。确认？"))return;
+  var b=$("wfApproveExec");b.disabled=true;b.innerHTML='<span class="spin"></span>生成演练记录中…';
   wfPost(caseId,"/approve-execute",{actor:a,note:"一键批准并执行"})
     .then(function(d){
       var ev=d.evidence||{},v=(ev.verdict||{});
@@ -2146,6 +2163,7 @@ function showTrace(caseId){
     if($("wfApproveExec"))$("wfApproveExec").onclick=function(){wfApproveExec(caseId);};
     if($("wfRunCheck"))$("wfRunCheck").onclick=function(){wfRunCheck(caseId);};
     if($("wfVerifyAuto"))$("wfVerifyAuto").onclick=function(){wfVerifyAuto(caseId);};
+    if($("wfManualClose"))$("wfManualClose").onclick=function(){wfManualClose(caseId);};
     if($("wfCopyCmd"))$("wfCopyCmd").onclick=wfCopyCmd;
     if($("wfReject"))$("wfReject").onclick=function(){wfDecide(caseId,"rejected");};
     if($("wfCancel"))$("wfCancel").onclick=function(){wfDecide(caseId,"cancelled");};

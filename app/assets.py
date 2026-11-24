@@ -143,6 +143,8 @@ class Service:
     metrics_path: str = "/metrics"
     # 抓取地址覆盖：容器 DNS（同网络）或隧道，默认 asset IP:port
     metrics_target: str = ""
+    runtime_type: str = "unknown"
+    runtime_id: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -151,6 +153,7 @@ class Service:
             "depends_on": list(self.depends_on),
             "metrics_path": self.metrics_path,
             "metrics_target": self.metrics_target,
+            "runtime_type": self.runtime_type, "runtime_id": self.runtime_id,
         }
 
 
@@ -258,11 +261,18 @@ class Registry:
             if not isinstance(port, int) or not 0 <= port <= 65535:
                 errors.append(f"{sid}: port 非法：{port}")
                 port = 0
+            runtime_type = str(item.get("runtime_type", "unknown"))
+            runtime_id = str(item.get("runtime_id", ""))
+            if runtime_type not in {"docker", "systemd", "unknown"}:
+                errors.append(f"{sid}: runtime_type 非法：{runtime_type}")
+            if runtime_type != "unknown" and not runtime_id:
+                errors.append(f"{sid}: 已知 runtime_type 必须提供 runtime_id")
             reg.services.append(Service(
                 service_id=sid, name=str(item["name"]), asset_id=str(item["asset_id"]),
                 port=port, depends_on=tuple(deps),
                 metrics_path=str(item.get("metrics_path", "/metrics")),
                 metrics_target=str(item.get("metrics_target", "")),
+                runtime_type=runtime_type, runtime_id=runtime_id,
             ))
 
         errors.extend(reg._structural_errors())
