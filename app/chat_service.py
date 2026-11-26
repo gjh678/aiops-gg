@@ -130,12 +130,18 @@ def _system_status() -> str:
     settings = get_settings()
     profile = runtime.current_profile()
     switches = effective_switches()
+    # 两个开关名字容易混：执行模式+平台执行开关决定「能否真执行」，
+    # 免审批修复（auto_remediate）是另一件事，本课题固定关闭。回答时必须分开说。
     return (
         f"当前模型档位：{profile.id}（{profile.provider}/{profile.model}）；"
         f"自动诊断：{'开启' if switches.autodiagnose else '关闭'}；"
         f"执行模式：{switches.execution_mode}；"
-        f"自动修复：{'开启' if switches.auto_remediate else '关闭'}；"
+        f"平台执行开关（审批后真执行）：{'开启' if switches.allow_execute else '关闭'}；"
+        f"当前能否自动处置（审批后执行）：{'可以' if switches.can_execute else '不可以'}；"
+        f"免审批修复（无人工审批的自动写，课题固定关闭）：{'开启' if switches.auto_remediate else '关闭'}；"
         f"日预算：${settings.budget_usd_per_day:.2f}；单次预算：${settings.budget_usd_per_run:.2f}。"
+        "注意：用户口中的「自动修复/自动处置」指平台执行开关；回答开关状态时以上面的实时值为准，"
+        "不要按文档里的默认值回答。"
     )
 
 
