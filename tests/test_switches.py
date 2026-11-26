@@ -183,3 +183,16 @@ def test_broken_override_fails_closed(monkeypatch, tmp_path):
 
     assert sw_mod.read_override() == {}
     assert effective_switches().can_execute is False
+
+
+def test_executor_reads_runtime_switch_not_env(monkeypatch, tmp_path):
+    """执行器必须认值班台开关：否则按钮开了、平台照样演练。"""
+    sw_mod, _path, _audit = _override(tmp_path, monkeypatch)
+    _set(monkeypatch, AIOPS_ALLOW_EXECUTE="0", AIOPS_EXECUTION_MODE="dry_run")
+    from app.actions import execution_allowed
+
+    assert execution_allowed() is False
+
+    sw_mod.set_execution_switch(True)
+
+    assert execution_allowed() is True

@@ -142,13 +142,24 @@ def _ssh_host() -> str:
     return host
 
 
+def execution_allowed() -> bool:
+    """执行器底层开关：必须与值班台显示的一致。
+
+    只看 os.environ 会让「按钮开了、平台照样 dry-run」——这正是
+    v0.3.2 引入运行时覆盖后最容易踩的坑：判断口径必须唯一。
+    """
+    from app.switches import effective_switches
+
+    return effective_switches().allow_execute
+
+
 def ensure_executable() -> None:
     """真执行前的环境校验；演练模式（未开执行开关）直接放行。
 
     在状态机迁移到「执行中」之前调用：缺配置应该在拒绝阶段暴露，
     而不是把工单推到 executing 再报错。
     """
-    if os.environ.get("AIOPS_ALLOW_EXECUTE", "0") != "1":
+    if not execution_allowed():
         return
     _ssh_host()
 
@@ -168,7 +179,7 @@ def execute(
     演练模式下也照常真执行——这正是"平台代跑核查"的意义。
     """
     command, risk = build_command(action, params)
-    allow = os.environ.get("AIOPS_ALLOW_EXECUTE", "0") == "1"
+    allow = execution_allowed()
     dry_run = force_dry_run or ((risk != "readonly") and not allow)
     if risk != "readonly" and not dry_run and not approved_by:
         raise ActionError("写操作必须提供 approved_by（审批人）")
@@ -191,7 +202,7 @@ def execute(
     }
 
     if dry_run:
-        record["stdout"] = "[演练模式] 未真正执行。设置 AIOPS_ALLOW_EXECUTE=1 后生效。"
+        record["stdout"] = "[演练模式] 未真正执行。请在值班台「控制状态」开启「自动处置」后重试。"
         _audit(record)
         return record
 
