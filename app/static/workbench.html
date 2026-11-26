@@ -2687,7 +2687,7 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
 </div>
 
 <div id="ctlBar" class="ctl-bar">
-  <b>控制状态</b><span id="ctlAuto">自动诊断：-</span><span id="ctlExec">执行链：-</span><span id="ctlRemed">自动修复：-</span>
+  <b>控制状态</b><span id="ctlAuto">自动诊断：-</span><span id="ctlExec">执行链：-</span><span id="ctlRemed">免审批修复：-</span>
   <button id="ctlExecToggle" class="ctl-switch" type="button" aria-pressed="false">自动修复开关</button>
   <span id="ctlWorker">自动诊断进程：-</span><span id="ctlBudget">预算：-</span><span id="ctlWarn"></span>
 </div>
@@ -2701,7 +2701,7 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
     const on=(v)=>v?"<span class='state-on'>开启</span>":"<span class='state-off'>关闭</span>";
     document.getElementById("ctlAuto").innerHTML="自动诊断："+on(sw.autodiagnose);
     document.getElementById("ctlExec").innerHTML="执行链："+(sw.execution_mode==="approval_required"?"<span class='state-warn'>允许执行</span>":"<span class='state-on'>dry-run</span>");
-    document.getElementById("ctlRemed").innerHTML="自动修复："+on(sw.auto_remediate);
+    document.getElementById("ctlRemed").innerHTML="免审批修复："+on(sw.auto_remediate);
     document.getElementById("ctlWorker").textContent="自动诊断进程："+(wk.running?"运行中":"停止");
     document.getElementById("ctlBudget").textContent="预算：单次 $"+((b.per_run_usd||0))+" / 日 $"+((b.per_day_usd||0));
     document.getElementById("ctlWarn").textContent=(sw.warnings||[]).join("；");
@@ -2713,7 +2713,7 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
     const paint=()=>{
       btn.classList.toggle("is-on",execOn);
       btn.setAttribute("aria-pressed",execOn?"true":"false");
-      btn.innerHTML="<span class='dot'></span>自动修复："+(execOn?"已开启":"已关闭");
+      btn.innerHTML="<span class='dot'></span>自动处置："+(execOn?"已开启":"已关闭");
       btn.title=execOn?"点击关闭：关闭后机器人不能执行处置，只会回复需人工开启":"点击开启：允许平台执行白名单处置（docker restart/start/stop）";
     };
     paint();
@@ -2732,7 +2732,7 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
         const ns=dd.switches||{};
         execOn=!!(ns.allow_execute&&ns.execution_mode==="approval_required");
         document.getElementById("ctlExec").innerHTML="执行链："+(ns.execution_mode==="approval_required"?"<span class='state-warn'>允许执行</span>":"<span class='state-on'>dry-run</span>");
-        document.getElementById("ctlRemed").innerHTML="自动修复："+(execOn?"<span class='state-on'>开启</span>":"<span class='state-off'>关闭</span>");
+        document.getElementById("ctlRemed").innerHTML="免审批修复："+(ns.auto_remediate?"<span class='state-warn'>开启</span>":"<span class='state-off'>关闭</span>");
         document.getElementById("ctlWarn").textContent=(ns.warnings||[]).join("；");
         document.getElementById("ctlWarn").className=(ns.warnings||[]).length?"state-warn":"";
       }catch(err){
