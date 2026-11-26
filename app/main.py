@@ -23,6 +23,7 @@ from app.api.cost_routes import router as cost_router
 from app.api.event_routes import router as event_router
 from app.api.capacity_routes import router as capacity_router
 from app.api.inspection_routes import router as inspection_router
+from app.api.p1_routes import router as p1_router
 from app.api.system_routes import router as system_router
 from app.api.notify_routes import router as notify_router
 from app.api.alert_routes import router as alert_router
@@ -78,6 +79,7 @@ async def lifespan(app: FastAPI):
                 interval_s=settings.inspection_interval_s,
                 timeout_s=settings.inspection_timeout_s,
                 task_type=settings.inspection_task_type,
+                include_capacity=settings.inspection_include_capacity,
             )
             await inspection_scheduler.start()
             logger.info("P0 inspection scheduler started")
@@ -125,6 +127,7 @@ def create_app() -> FastAPI:
     app.include_router(event_router)
     app.include_router(capacity_router)
     app.include_router(inspection_router)
+    app.include_router(p1_router)
     app.include_router(system_router)
     app.include_router(notify_router)
 

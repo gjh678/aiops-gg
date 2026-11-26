@@ -27,6 +27,8 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
+from app.capacity import forecast_disks
+
 DEFAULT_TASK_TYPE = "daily_inspection"
 DEFAULT_TIMEZONE = "Asia/Shanghai"
 
@@ -255,6 +257,21 @@ def _report_markdown(report: dict[str, Any]) -> str:
         )
     if report["unobservable_assets"]:
         lines += ["", "## 观测缺失", "", ", ".join(report["unobservable_assets"])]
+    capacity = report.get("capacity") or {}
+    if capacity:
+        lines += ["", "## 容量预测", ""]
+        lines.append(f"- 数据状态：{capacity.get('data_status', 'missing')}")
+        if capacity.get("error"):
+            lines.append(f"- 错误：{capacity['error']}")
+        else:
+            lines.append(f"- 预测窗口：{capacity.get('horizon_days', 7)} 天")
+            for item in capacity.get("items", [])[:10]:
+                lines.append(
+                    f"- {item.get('mountpoint', '-')}（{item.get('device', '-')}）："
+                    f"已用 {item.get('used_percent', '—')}%，"
+                    f"预计 {item.get('days_to_full', '—')} 天，"
+                    f"{item.get('severity', 'unknown')}"
+                )
     lines += ["", "## 说明", "", report["summary"], ""]
     return "\n".join(lines)
 
@@ -439,6 +456,7 @@ def run_inspection(
     task_type: str = DEFAULT_TASK_TYPE,
     timeout_s: float = 10.0,
     now: datetime | None = None,
+    include_capacity: bool = False,
 ) -> dict[str, Any]:
     """执行一次巡检。任务失败会留失败尝试；成功会生成/更新同窗口当前日报。"""
     scope = load_scope(scope_path)
@@ -474,6 +492,16 @@ def run_inspection(
             checks=results,
             generated_at=_now(tz).isoformat(timespec="seconds"),
         )
+        if include_capacity:
+            try:
+                report["capacity"] = forecast_disks(horizon_days=7)
+            except Exception as exc:  # noqa: BLE001 - 容量查询失败不能拖垮巡检
+                report["capacity"] = {
+                    "data_status": "missing",
+                    "error": f"{type(exc).__name__}: {exc}",
+                    "items": [],
+                    "warning_count": 0,
+                }
         report_dir = Path(report_dir)
         report_dir.mkdir(parents=True, exist_ok=True)
         safe_scope = "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in scope_id)
@@ -501,6 +529,7 @@ class InspectionScheduler:
         interval_s: float = 30.0,
         timeout_s: float = 10.0,
         task_type: str = DEFAULT_TASK_TYPE,
+        include_capacity: bool = False,
     ) -> None:
         self.scope_path = str(scope_path)
         self.db_path = str(db_path)
@@ -509,6 +538,7 @@ class InspectionScheduler:
         self.interval_s = max(5.0, float(interval_s))
         self.timeout_s = timeout_s
         self.task_type = task_type
+        self.include_capacity = include_capacity
         self._task: asyncio.Task | None = None
         self._stop = asyncio.Event()
         self.last_error = ""
@@ -552,6 +582,7 @@ class InspectionScheduler:
             task_type=self.task_type,
             timeout_s=self.timeout_s,
             now=now,
+            include_capacity=self.include_capacity,
         )
         self.last_run_date = (now or _now(ZoneInfo(DEFAULT_TIMEZONE))).date().isoformat()
         return result

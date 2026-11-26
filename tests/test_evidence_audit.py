@@ -14,6 +14,19 @@ from tools.base import BaseTool, ToolResult
 from tools.registry import ToolRegistry
 
 
+def test_unverified_root_cause_remains_a_hypothesis():
+    result = audit_diagnosis({
+        "root_cause": "端口冲突", "root_cause_hypothesis": "端口冲突",
+        "observed_symptoms": ["探针不可达"], "open_questions": ["核对端口占用者"],
+        "proposed_actions": [{"target": "slow-probe.service", "runtime_type": "systemd",
+                              "preconditions": ["端口空闲"]}],
+        "action_risks": ["公网暴露风险"], "evidence": [], "findings": [],
+    })
+    assert result["root_cause"] == "unknown"
+    assert result["root_cause_hypothesis"] == "端口冲突"
+    assert result["open_questions"] == ["核对端口占用者"]
+    assert result["proposed_actions"][0]["runtime_type"] == "systemd"
+
 class ScriptedLLM:
     def __init__(self, script):
         self.model = "fake-model"

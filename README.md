@@ -70,6 +70,7 @@ bash scripts/install_one_click.sh
 - [项目目录清单](docs/项目目录清单.md)
 - [公开前检查清单](docs/公开前检查清单.md)
 - [P0/P1：巡检日报与磁盘容量预测](docs/P0-P1-巡检与容量预测.md)
+- [P0/P1 收口记录](docs/P1-完成记录.md)
 
 ## 用户怎么用
 
@@ -90,7 +91,7 @@ bash scripts/install_one_click.sh
 |---|---|
 | 当前基线 | **v0.2.2 + P0/P1 实验能力** |
 | 核心代码 | **约 15,000 行**（9 个业务模块 + 4 个采集面适配） |
-| 单元测试 | **293 passed**（历史基线） + **7 passed**（P0/P1 新增） |
+| 单元测试 | **294 passed**（本地非 MCP 套件）；MCP 7 项需安装 `mcp` 后单独运行 |
 | 采集目标 | **16 个**（2 主机 + 4 服务 + 1 网络设备 + 7 探测 + 1 自抓 + 1 故障靶子） |
 | 资产类型 | 主机 2 台、网络设备 1 台（模拟交换机，SNMP if_mib） |
 | 数据源 | Prometheus / Loki / Docker / SSH / SNMP / blackbox 探测 |
@@ -102,6 +103,9 @@ bash scripts/install_one_click.sh
 | 知识库 | 公共 `docs/` 只读 + 租户私有 `kb.db`；按 `tenant_id` 隔离 |
 | P0 巡检日报 | `/inspection`；10 个冻结对象；覆盖正常/异常/观测缺失；每日 08:30 调度 |
 | P1 容量预测 | `/api/capacity/disks`；基于 node_exporter 6h 趋势预测 7 天 |
+| P1 服务 SLO | `/api/p1/slo/check`；多次 HTTP 探测，区分 healthy/degraded/anomaly/missing |
+| P1 工单草稿 | `/api/p1/ticket-draft`；只生成草稿，不调用外部工单系统 |
+| P1 日志摘要 | `/api/p1/logs/analyze`；受限 Docker logs，脱敏后输出 |
 
 ### 状态总览
 
@@ -315,6 +319,21 @@ curl "http://127.0.0.1:8000/api/capacity/disks?horizon_days=7" \
 
 当前实验环境根分区已用约 26.62%，7 天预测无容量告警；这只是短期趋势，不是生产容量规划。
 
+### P1：服务 SLO、工单草稿与日志摘要
+
+这些能力都是只读的，不执行修复，也不自动关单：
+
+```text
+POST /api/p1/slo/check
+POST /api/p1/ticket-draft
+POST /api/p1/logs/analyze
+```
+
+- SLO：连续多次 HTTP 探测，输出可用性、错误率、平均/最大延迟和 `evidence_id`；
+- 工单草稿：把告警、现象、根因假设、待确认项和证据整理成结构化草稿；
+- 日志摘要：只读取指定容器的受限日志，脱敏 Token/密码/Authorization 后输出错误模式；
+- 备份任务监控：**blocked**，当前没有可靠备份任务数据源，不伪造“备份成功”。
+
 ---
 
 ## 快速开始
@@ -344,7 +363,7 @@ curl http://127.0.0.1:8000/tools
 
 ```bash
 pytest -q
-# 293 passed（历史基线）；P0/P1 新增 7 passed
+# 本地非 MCP 套件 294 passed；MCP 7 项需安装 mcp 后单独运行
 ```
 
 ### 单岗诊断
@@ -405,6 +424,9 @@ AIOPS_SSH_HOST=127.0.0.1     # 必须显式声明，执行层没有默认主机
 | GET | `/api/inspection/reports/{report_id}` | 单份巡检日报详情 |
 | GET | `/api/inspection/attempts` | 巡检执行尝试记录 |
 | GET | `/api/capacity/disks` | 磁盘容量趋势预测 |
+| POST | `/api/p1/slo/check` | 服务 SLO / 异常检测 |
+| POST | `/api/p1/ticket-draft` | 生成工单草稿（不建单） |
+| POST | `/api/p1/logs/analyze` | Docker 日志只读摘要 |
 | POST | `/api/alerts/webhook` | Alertmanager 告警接入 |
 | GET | `/api/alerts/recent` | 最近告警 |
 | GET / POST | `/api/chat/conversations` | 列出 / 新建会话 |
@@ -602,7 +624,7 @@ deploy/monitoring/   Prometheus / Alertmanager / Grafana / node-exporter
 deploy/microservices/ 轻量 6 服务基准（完整 Sock Shop 参考编排在 deploy/archive）
 deploy/archive/      旧版独立监控/日志/chaos 配置，仅历史参考
 eval/drill/          真实故障注入与演练驱动
-tests/               293 项历史单测 + 7 项 P0/P1 单测
+tests/               294 项非 MCP 单测（P0/P1 收口）
 docs/                设计文档、演练报告、论文素材
   experiments/        viewer.html / wb.html 离线实验版本
 legacy/              旧版多岗实现，本地留档，不提交 Git
@@ -644,6 +666,15 @@ legacy/              旧版多岗实现，本地留档，不提交 Git
    因此生产默认走 BM25。配置可用的 embedding 服务和 `EMBEDDING_MODEL` 后会自动叠加向量召回，失败自动回退。
 
 ---
+
+## 2026-11-24：P1 只读能力收口
+
+- 容量预测接入巡检日报；
+- 新增服务 SLO / 异常检测 API；
+- 新增工单草稿 API；
+- 新增 Docker 日志只读摘要 API；
+- 备份任务监控标记 blocked，不伪造数据；
+- 新增 P1 定向测试；本地非 MCP 套件 294 passed。
 
 ## 2026-11-23：P0/P1 实验能力
 

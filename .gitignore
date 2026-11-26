@@ -1,5 +1,6 @@
 # 依赖与缓存
 .venv*/
+.deps/
 .venv.bak-*/
 __pycache__/
 *.pyc
