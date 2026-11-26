@@ -6,6 +6,8 @@ from typing import Literal
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app import __version__
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -17,7 +19,7 @@ class Settings(BaseSettings):
 
     # ---------- 应用 ----------
     app_name: str = "aiops-agent"
-    app_version: str = "0.2.2"
+    app_version: str = __version__
     env: Literal["dev", "test", "prod"] = "dev"
     debug: bool = False
     host: str = "0.0.0.0"
