@@ -1739,10 +1739,10 @@ function caseTag(c){
 }
 function caseRows(list){
   return list.map(function(c){
-    var q=String(c.query||c.alert||"");
-    var desc=q.length>46?q.slice(0,46)+"…":q;
+    var desc=plainAlert(c);
+    if(desc.length>46)desc=desc.slice(0,46)+"…";
     return '<tr class="row-link" data-id="'+esc(c.case_id)+'"><td class="col-num mono">'+esc(c.case_id)+'</td>'+
-      '<td><div class="cell-title">'+esc(desc)+'</div><div class="cell-sub">关联告警：'+esc(c.alert_id||"未关联")+' · 负责人：'+esc(c.owner||"未分配")+'</div></td>'+
+      '<td><div class="cell-title">'+esc(desc)+'</div></td>'+
       '<td class="nowrap">'+caseTag(c)+'</td>'+
       '<td class="col-num mono cell-sub">'+esc(fmtTime(c.updated_at||c.created_at||c.started_at))+'</td>'+
       '<td class="right"><button class="btn btn--sm" type="button" data-trace="'+esc(c.case_id)+'">看轨迹</button></td></tr>';
@@ -1791,94 +1791,96 @@ function rootCauseText(dg){
   }
   return rc;
 }
+function plainAlert(c){
+  var raw = String(c.query||c.alert||"").replace(/\s+/g," ").trim();
+  var name = (raw.match(/【告警】([^（(（]+?)(?:（|\()/)||[])[1] || (raw.match(/【告警】([^\s（(]+)/)||[])[1] || "";
+  var inst = (raw.match(/实例[:：]\s*([^\s，；]+)/)||[])[1] || "";
+  var sum  = (raw.match(/摘要[:：]\s*([^。]*)/)||[])[1] || "";
+  if(name){
+    var t = name + (inst ? " · " + inst : "");
+    return sum ? t + "：" + sum.trim() : t;
+  }
+  return raw.length > 120 ? raw.slice(0,120) + "…" : raw;
+}
+function stepPlain(s){
+  var cmd = String((s && s.command) || "").trim();
+  if(!cmd) return "（未给出命令）";
+  return cmd.length > 90 ? cmd.slice(0,90) + "…" : cmd;
+}
+function execPlain(r){
+  if(r.dry_run) return "未执行（演练）";
+  if(r.exit_code === 0) return "执行成功";
+  if(r.exit_code === null || r.exit_code === undefined) return "没有返回结果";
+  return "执行失败（返回码 " + r.exit_code + "）";
+}
 function renderTrace(c){
-  var html='<div class="kv" style="grid-template-columns:76px minmax(0,1fr)">'+
-    '<div class="k">工单号</div><div class="mono">'+esc(c.case_id)+'</div>'+
+  var dg = c.diagnosis || {}, rm = c.remediation || {};
+  var html = '<div class="block"><div class="kv" style="grid-template-columns:64px minmax(0,1fr)">'+
     '<div class="k">状态</div><div>'+caseTag(c)+'</div>'+
-    '<div class="k">创建</div><div class="mono">'+esc(fmtTime(c.updated_at||c.created_at||c.started_at))+'</div>'+
-    '<div class="k">描述</div><div>'+esc(String(c.query||c.alert||"-"))+'</div>'+
-    '</div>';
-  if(ACTIONABLE(c.status))html+=renderWorkflow(c);
-  var runs=c.role_runs||[];
+    '<div class="k">时间</div><div>'+esc(fmtTime(c.updated_at||c.created_at||c.started_at))+'</div>'+
+    '<div class="k">问题</div><div>'+esc(plainAlert(c))+'</div>'+
+    '</div></div>';
+
+  var cause = rootCauseText(dg);
+  if(cause){
+    html += '<div class="block"><h4>结论</h4><div class="txt">'+esc(cause)+'</div>';
+    if(dg.confidence != null){
+      html += '<div class="sm">把握程度 '+esc(Math.round(Number(dg.confidence)*100))+'%</div>';
+    }
+    html += '</div>';
+  }
+
+  if((rm.steps||[]).length){
+    html += '<div class="block"><h4>怎么处理</h4>';
+    (rm.steps||[]).forEach(function(st,i){
+      html += '<div class="step"><div class="cell-title">'+(i+1)+'. '+esc(st.title||st.action||"")+'</div>'+
+        '<div class="code" style="margin-top:4px">'+esc(stepPlain(st))+'</div></div>';
+    });
+    var riskText = rm.risk === "high" ? "高风险，需要谨慎" : rm.risk === "medium" ? "中风险" : rm.risk === "low" ? "低风险" : "";
+    if(riskText) html += '<div class="sm">'+esc(riskText)+'</div>';
+    html += '</div>';
+  }
+
+  if((rm.execution_records||[]).length){
+    html += '<div class="block"><h4>执行结果</h4>';
+    (rm.execution_records||[]).forEach(function(r){
+      html += '<div class="step"><div class="cell-title">'+esc(r.command||"")+'</div>'+
+        '<div class="sm">'+esc(execPlain(r))+(r.approved_by?' · 审批人 '+esc(r.approved_by):'')+'</div></div>';
+    });
+    html += '</div>';
+  }
+
+  var vv = (c.verification||{}).evidence;
+  if(vv && vv.passed != null){
+    html += '<div class="block"><h4>验证</h4><div class="txt">'+
+      (vv.passed ? "故障已恢复，可以关单" : "还没恢复，暂时不能关单")+'</div></div>';
+  }
+
+  var more = '';
+  var runs = c.role_runs || [];
   if(runs.length){
-    html+='<div class="block"><h4>岗位轨迹（'+runs.length+' 步）</h4><ul class="timeline">';
+    more += '<details><summary>诊断过程（'+runs.length+' 步）</summary><ul class="timeline">';
     runs.forEach(function(r){
-      var ok=r.ok==null?"":(r.ok?"1":"0");
-      html+='<li data-ok="'+ok+'"><span class="role">'+esc(roleName(r.role,r.phase))+'</span>'+
-        '<span class="when">'+esc(r.phase||"")+'</span>'+
-        '<div class="sm">'+esc(r.summary||((r.output_refs||[]).join("、"))||"")+'</div>'+
-        '<div class="note">模型：'+esc(r.model||"旧工单未记录")+' · '+esc(((r.elapsed_ms||0)/1000).toFixed(2))+' 秒 · '+esc(r.tokens||0)+' tokens</div>'+
-        '<details><summary>岗位输入与输出</summary><div class="code">'+esc(JSON.stringify({input:r.input||{},output:r.payload||{}},null,2))+'</div></details>'+
-        (r.steps||[]).map(function(step){return '<details><summary>'+esc(step.action||"结论")+'</summary><div class="code">'+esc(JSON.stringify(step.action_input||{},null,2))+'</div><div class="sm">'+esc(step.observation_summary||"")+'</div></details>';}).join("")+
-        (r.error?'<div class="sm">错误：'+esc(r.error)+'</div>':'')+
-        (r.stop_reason?'<div class="sm">停止原因：'+esc(r.stop_reason)+'</div>':'')+
-        '</li>';
+      var ok = r.ok==null ? "" : (r.ok ? "1" : "0");
+      more += '<li data-ok="'+ok+'"><span class="role">'+esc(roleName(r.role,r.phase))+'</span>'+
+        '<div class="sm">'+esc(String(r.summary||"").slice(0,160))+'</div></li>';
     });
-    html+='</ul></div>';
+    more += '</ul></details>';
   }
-  if((c.handoffs||[]).length){
-    html+='<div class="block"><h4>任务交接</h4>'+c.handoffs.map(function(h){return '<div class="step">'+esc(roleName(h.from_role))+' → '+esc(roleName(h.to_role))+'<div class="sm">'+esc(h.instruction)+'</div></div>';}).join("")+'</div>';
-  }
-  html+='<div class="block"><a class="btn btn--sm" href="/trace?case='+encodeURIComponent(c.case_id)+'" target="_blank" rel="noreferrer">完整轨迹回放（新窗口）</a></div>';
-  var dg=c.diagnosis;
-  if(dg&&(rootCauseText(dg)||(dg.findings||[]).length)){
-    var fnd=(dg.findings||[]).map(function(f){
-      var claim=f.claim||f.text||f.summary||"";
-      var refs=(f.support_evidence_refs||[]).join("、");
-      return '<div class="sm">· '+esc(claim)+(refs?' <span class="mono">← '+esc(refs)+'</span>':'')+'</div>';
-    }).join("");
-    html+='<div class="block"><h4>诊断结论</h4>'+
-      '<div class="txt">'+esc(rootCauseText(dg))+'</div>'+
-      (fnd?'<div style="margin-top:6px">'+fnd+'</div>':'')+
-      '<div class="kv"><div class="k">置信度</div><div class="mono">'+esc(dg.confidence==null?"-":dg.confidence)+'</div>'+
-      (dg.risk?'<div class="k">风险</div><div>'+esc(dg.risk)+'</div>':'')+'</div></div>';
-  }
-  if(dg&&(dg.evidence||[]).length){
-    var eq=dg.evidence_quality||{};
-    var evRows=(dg.evidence||[]).map(function(e){
-      var val=(e.value==null||e.value==="")?"-":e.value;
-      var unit=(e.unit&&e.unit!=="未知")?(" "+e.unit):"";
-      var tags=['<span class="tag">'+esc(e.source||"未知来源")+'</span>'];
-      if(e.complete)tags.push('<span class="tag tag--success">标签完整</span>');
-      if(e.timestamp_adjusted)tags.push('<span class="tag">时间已校正</span>');
-      return '<div style="border-left:2px solid #333;padding:4px 0 4px 8px">'+
-        '<div><span class="mono">'+esc(e.id||"")+'</span> · <b>'+esc(e.metric||e.tool||"未知指标")+'</b> '+
-        '<span class="mono">'+esc(val)+'</span>'+esc(unit)+' '+tags.join(" ")+'</div>'+
-        (e.summary?'<div class="sm">'+esc(e.summary)+'</div>':'')+
-        '<div class="sm mono">'+esc((e.at||"时间未知")+(e.raw_ref?" · "+e.raw_ref:""))+'</div>'+
-        ((e.trace_refs||[]).length?'<div class="sm mono">轨迹：'+esc(e.trace_refs.join("、"))+'</div>':'')+'</div>';
-    }).join("");
-    var eqText=eq.total?(' · 标签完整度 '+Math.round((eq.complete_ratio||0)*100)+'%（'+eq.complete+'/'+eq.total+'）'+
-      (eq.trace_linked!=null?' · 轨迹关联 '+Math.round((eq.trace_link_ratio||0)*100)+'%':'')):"";
-    html+='<details class="block" open><summary>证据清单（'+dg.evidence.length+' 条'+eqText+'）</summary>'+
-      '<div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">'+evRows+'</div>'+
-      ((dg.unverified||[]).length?'<div class="sm" style="margin-top:8px">待验证：'+esc(dg.unverified.join("；"))+'</div>':'')+
-      '<details style="margin-top:8px"><summary class="sm">查看原始 JSON</summary><div class="code">'+esc(JSON.stringify(dg.evidence,null,2))+'</div></details></details>';
-  } else if(dg&&(dg.unverified||[]).length){
-    html+='<details class="block"><summary>待验证项</summary><div class="code">'+esc(JSON.stringify(dg.unverified,null,2))+'</div></details>';
-  }
-  if(dg&&dg.auto_close){
-    var ac=dg.auto_close;
-    html+='<div class="block"><h4>自动关单判定</h4><div class="sm">'+
-      (ac.closed?'已自动关单：':'未自动关单：')+esc((ac.reasons||[]).join("；")||ac.reason||"条件满足")+'</div></div>';
-  }
-  var rm=c.remediation;
-  if(rm&&(rm.steps||[]).length){
-    html+='<div class="block"><h4>处置方案</h4>';
-    (rm.steps||[]).forEach(function(s,i){
-      html+='<div class="step"><div class="cell-title">'+esc(s.id||("S"+(i+1)))+' · '+esc(s.title||s.action||"")+'</div>'+
-        '<div class="code" style="margin-top:4px">'+esc((s&&s.command)||"（未提供命令）")+'</div>'+
-        (s.why?'<div class="sm">理由：'+esc(s.why)+'</div>':'')+
-        '<div class="sm">回滚：'+esc(s.rollback||"未填写")+'</div></div>';
+  var ev = dg.evidence || [];
+  if(ev.length){
+    more += '<details><summary>依据（'+ev.length+' 条）</summary><div style="margin-top:6px">';
+    ev.forEach(function(e){
+      var val = (e.value==null||e.value==="") ? "-" : e.value;
+      more += '<div class="sm">· '+esc(e.metric||e.tool||"指标")+'：'+esc(val)+
+        (e.unit&&e.unit!=="未知"?" "+esc(e.unit):"")+'</div>';
     });
-    html+='<div class="kv"><div class="k">风险等级</div><div>'+esc(rm.risk||"-")+'</div>'+
-      '<div class="k">需审批</div><div>'+(rm.requires_approval?"是":"否")+'</div></div></div>';
+    more += '</div></details>';
   }
-  if(rm&&(rm.execution_records||[]).length){
-    html+='<details class="block"><summary>命令执行记录（exit=0 不等于业务恢复）</summary><div class="code">'+
-      esc(JSON.stringify(rm.execution_records,null,2))+'</div></details>';
-  }
-  if(!ACTIONABLE(c.status))return html+renderWorkflow(c);
+  more += '<div class="sm"><a href="/trace?case='+encodeURIComponent(c.case_id)+'" target="_blank" rel="noreferrer">查看完整过程</a></div>';
+  html += '<div class="block">'+more+'</div>';
+
+  if(ACTIONABLE(c.status)) return html + renderWorkflow(c);
   return html;
 }
 
