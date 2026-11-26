@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from app.auth import require_access
 from app.config import get_settings
 from app.llm_runtime import get_runtime
-from app.switches import effective_switches
+from app.switches import effective_switches, set_execution_switch
 from llm.base import LLMNotConfigured
 from llm.errors import classify_llm_error
 
@@ -29,6 +29,18 @@ class ProbeRequest(ProfileRequest):
 class SwitchRequest(ProfileRequest):
     probe: bool = True
     require_tools: bool = True
+
+
+class ExecutionSwitchBody(BaseModel):
+    enabled: bool
+    actor: str = Field(default="workbench", min_length=1, max_length=64)
+
+
+@router.post("/switches/execution")
+def set_execution(body: ExecutionSwitchBody) -> dict[str, Any]:
+    """开启/关闭「自动修复」：运行时生效，不改 .env、不重启服务。"""
+    state = set_execution_switch(body.enabled, actor=body.actor)
+    return {"switches": state, "changed_by": body.actor, "enabled": body.enabled}
 
 
 @router.get("/switches")

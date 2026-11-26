@@ -210,6 +210,35 @@ a:hover { color: var(--primary-hover); }
 .state-off { color: var(--text-3); }
 .state-warn { color: var(--warning); }
 
+/* 值班台「自动修复」开关：必须在视觉上明确可点，且开着时一眼能看出来 */
+.ctl-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  padding: 2px 12px;
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease),
+              color var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.ctl-switch:hover { border-color: var(--primary); color: var(--primary); }
+.ctl-switch:active { transform: scale(.97); }
+.ctl-switch:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ctl-switch[disabled] { opacity: .55; cursor: progress; }
+.ctl-switch.is-on {
+  background: var(--success);
+  border-color: var(--success);
+  color: #fff;
+  font-weight: 600;
+}
+.ctl-switch.is-on:hover { background: #45a715; border-color: #45a715; color: #fff; }
+.ctl-switch .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .85; }
+
 .body { display: grid; grid-template-columns: var(--sider) minmax(0, 1fr); align-items: start; }
 
 .sider {

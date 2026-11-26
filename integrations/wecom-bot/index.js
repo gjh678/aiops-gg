@@ -310,6 +310,89 @@ function isStatusCommand(text) {
   return /^(?:状态|进度|查看进度|怎么样了|好了吗|好了没|完成了吗)\s*$/i.test(String(text || "").trim());
 }
 
+// 自动处置：由系统身份触发「批准 + 执行 + 采证」，工单记为系统操作而非人工修复。
+const BOT_ACTOR = (process.env.WECOM_BOT_ACTOR || "aiops-agent").trim();
+
+function isAutoRemedyCommand(text) {
+  return /^(?:请|帮我|给我)?\s*(?:自动处置|自动处理|自动修复|一键处置|批准执行|执行处置|执行方案)\s*(?:[A-Za-z0-9_-]{6,})?\s*$/i.test(
+    String(text || "").trim()
+  );
+}
+
+async function runAutoRemedy(chat, explicitCaseId = "") {
+  const caseId = String(explicitCaseId || (teamJob && teamJob.caseId) || "").trim();
+  if (!caseId) {
+    await sendTextToLastChat(chat, "没有可处置的工单：请先回复「处理」启动多岗协同，或回复「自动处置 <工单号>」。");
+    return;
+  }
+  // 先看平台开关：自动修复关闭时不允许机器人代执行，必须让人在平台手动开启。
+  try {
+    const sr = await fetch(`${BASE}/api/system/switches`, { headers: headers() });
+    if (sr.ok) {
+      const sd = await sr.json();
+      const sw = sd.switches || {};
+      const open = sw.allow_execute === true && String(sw.execution_mode || "") === "approval_required";
+      if (!open) {
+        await sendTextToLastChat(
+          chat,
+          [
+            `⛔ **自动修复当前关闭**，无法自动处置`,
+            `> 工单：${caseId}`,
+            `> 执行链：${sw.execution_mode || "-"}　底层开关：${sw.allow_execute ? "开" : "关"}`,
+            `> 请在平台工作台底部「控制状态」点「自动修复」按钮手动开启，再回复「自动处置」。`,
+          ].join("\n")
+        );
+        log(`自动处置被拒（开关关闭） case=${caseId}`);
+        return;
+      }
+    }
+  } catch (error) {
+    log("读取开关失败，按关闭处理:", error.message);
+    await sendTextToLastChat(chat, `⛔ 无法确认自动修复开关状态，已拒绝自动处置。请在工作台确认后重试。`);
+    return;
+  }
+  const r = await fetch(`${BASE}/api/team/${encodeURIComponent(caseId)}/approve-execute`, {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify({ actor: BOT_ACTOR, note: "企业微信指令：自动处置" }),
+  });
+  const raw = await r.text();
+  if (!r.ok) {
+    let detail = raw;
+    try { detail = JSON.parse(raw).detail || raw; } catch { /* 保留原始文本 */ }
+    await sendTextToLastChat(chat, `⛔ **自动处置未执行**\n> 工单：${caseId}\n> 原因：${String(detail).slice(0, 300)}`);
+    return;
+  }
+  let data = {};
+  try { data = JSON.parse(raw); } catch { /* 忽略解析失败 */ }
+  let detailCase = data;
+  try {
+    const g = await fetch(`${BASE}/api/team/${encodeURIComponent(caseId)}`, { headers: headers() });
+    if (g.ok) detailCase = await g.json();
+  } catch { /* 用 approve-execute 的返回兜底 */ }
+  const status = detailCase.status || data.status || "-";
+  const records = (detailCase.remediation && detailCase.remediation.execution_records) || [];
+  const last = records.length ? records[records.length - 1] : {};
+  const verdict = ((detailCase.verification || {}).evidence) || {};
+  const lines = [
+    `🛠 **自动处置结果：${caseId}**`,
+    `> 工单状态：${status}`,
+    `> 执行身份：${BOT_ACTOR}（系统操作）`,
+    `> 执行动作：${last.command || "-"}`,
+    `> exit_code：${last.exit_code === undefined || last.exit_code === null ? "-" : last.exit_code}（dry_run=${last.dry_run === undefined ? "-" : last.dry_run}）`,
+    `> 采证：${verdict.passed === true ? "通过" : verdict.passed === false ? "未通过" : "未采证"}`,
+  ];
+  if (verdict.reason || verdict.detail) lines.push(`> 采证说明：${String(verdict.reason || verdict.detail).slice(0, 200)}`);
+  if (last.stdout) lines.push("", "**执行输出**", "```", String(last.stdout).slice(0, 500), "```");
+  if (String(status) === "closed") {
+    lines.push("", "✅ 已自动关单；如需留档请回复「状态」查看工单。");
+  } else {
+    lines.push("", "⏸️ 未自动关单：处置动作不是平台登记的写操作，或采证未通过。请人工复核后在工作台关单。");
+  }
+  await sendTextToLastChat(chat, lines.join("\n"));
+  log(`自动处置完成 case=${caseId} status=${status} actor=${BOT_ACTOR}`);
+}
+
 function alertQuery(alert) {
   return `告警 ${alert.alertname || alert.name || alert.id}，实例 ${alert.instance || alert.host || "-"}，级别 ${alert.severity || "unknown"}。${alert.summary || alert.description || ""}`.trim();
 }
@@ -480,6 +563,11 @@ async function handleText(frame) {
       }
       return;
     }
+    if (isAutoRemedyCommand(text)) {
+      const explicitCase = (text.match(/([A-Za-z0-9_-]{6,})/i) || [])[1] || "";
+      await runAutoRemedy(key, explicitCase);
+      return;
+    }
     if (isTeamCommand(text)) {
       const explicit = (text.match(/\b([0-9a-f]{6,})\b/i) || [])[1] || "";
       await startTeamJob(key, frame, lastAlert, explicit);
@@ -535,6 +623,7 @@ function formatAlert(alert) {
     `> 实例：${instance}`,
     summary ? `> 说明：${summary}` : "",
     "> 回复「处理」启动多岗协同",
+    "> 收到结果后回复「自动处置」由系统执行并采证（需已开启执行开关）",
   ].filter(Boolean).join("\n").slice(0, MAX_CHARS);
 }
 
