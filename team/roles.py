@@ -255,7 +255,7 @@ _DEFAULT_SPECS: dict[tuple[Role, RolePhase | None], RoleSpec] = {
     ),
     (Role.DIAGNOSIS, None): RoleSpec(
         role=Role.DIAGNOSIS, prompt_version="diagnosis-v1",
-        tools=READ_ONLY_TOOLS, max_steps=12, budget_usd=0.02,
+        tools=READ_ONLY_TOOLS, max_steps=20, budget_usd=0.05,
     ),
     # 处置岗不持有任何工具：它只出审批方案，写操作由人工执行。
     (Role.REMEDIATION, None): RoleSpec(
