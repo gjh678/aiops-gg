@@ -302,8 +302,9 @@ function frameMessageId(frame) {
 function isTeamCommand(text) {
   const t = String(text || "").trim();
   if (t.length > 32) return false;
-  if (!/^(?:请|帮我|给我)?\s*(?:开始|启动|执行|处理|诊断|分析|多岗协同|多岗|跑)/i.test(t)) return false;
-  return /^(?:请|帮我|给我)?\s*(?:开始|启动|执行|处理|诊断|分析|多岗协同|多岗|跑)(?:\s|一下|这个|当前|最近的|告警|处理|诊断|多岗|协同)*\s*(?:[0-9a-fA-F]{6,})?\s*$/i.test(t);
+  const head = /^(?:请|帮我|给我)?\s*(?:开始|启动|执行|处理|诊断|分析|跑|(?:多岗|三岗)?协同)/i;
+  if (!head.test(t)) return false;
+  return /^(?:请|帮我|给我)?\s*(?:开始|启动|执行|处理|诊断|分析|跑|(?:多岗|三岗)?协同)(?:[\s的]*(?:一下|这个|当前|最近的|告警|处理|诊断|多岗|三岗|协同))*\s*(?:[A-Za-z0-9]{6,})?\s*$/i.test(t);
 }
 
 function isStatusCommand(text) {
@@ -452,7 +453,7 @@ async function startTeamJob(chat, frame, alert, explicitId = "") {
   }
   const picked = explicitId ? await findAlert(explicitId) : alert;
   if (!picked) {
-    await sendTextToLastChat(chat, "当前没有待处理的告警。请先等一条告警推送，或回复类似「处理 c36b6f32ee」。");
+    await sendTextToLastChat(chat, "当前没有待处理的告警。请等一条告警推送，或回复「诊断 <告警ID>」。");
     return;
   }
   const payload = {
@@ -534,6 +535,169 @@ function startTeamPolling() {
   teamPollTimer = setInterval(() => { void pollTeamJob(); }, Math.max(2000, TEAM_POLL_MS));
 }
 
+// ---------- 批量：依次诊断 / 依次处置（审批人） ----------
+
+const BATCH_MAX_ALERTS = Number(process.env.WECOM_BATCH_MAX || 5);
+const JOB_WAIT_MS = Number(process.env.WECOM_JOB_WAIT_MS || 240000);
+
+function isBatchTeamCommand(text) {
+  const t = String(text || "").trim();
+  return /(?:全部|所有|未处理|未诊断|新的|剩下的|待处理)[的\s]*告警/.test(t)
+    && /(?:依次|逐个|挨个|批量|都|全部)?\s*(?:诊断|分析|处理)/.test(t);
+}
+
+function isBatchRemedyCommand(text) {
+  const t = String(text || "").trim();
+  if (/^自动处置\s*C/i.test(t)) return false;
+  return /(?:工单)?(?:自动处置|自动处理|依次处置|批量处置)/.test(t)
+    || /(?:处置|处理)[的\s]*(?:全部|所有|已诊断)[的\s]*工单/.test(t);
+}
+
+function parseApprover(text) {
+  const m = String(text || "").match(/审批人\s*[:：]?\s*([^\s，,。；;]{1,20})/);
+  return m ? m[1].trim() : "";
+}
+
+async function waitJobDone(caseId) {
+  const started = Date.now();
+  while (Date.now() - started < JOB_WAIT_MS) {
+    const r = await fetch(`${BASE}/api/team/jobs/${encodeURIComponent(caseId)}`, { headers: headers() });
+    if (!r.ok) throw new Error(`查询任务失败 HTTP ${r.status}`);
+    const data = await r.json();
+    if (String(data.state || "") !== "running") return data;
+    await new Promise((res) => setTimeout(res, 3000));
+  }
+  return { state: "timeout", case_id: caseId };
+}
+
+async function runBatchTeam(chat, frame, onlyUnhandled) {
+  if (teamJob && !teamJob.done) {
+    await sendTextToLastChat(chat, `已有诊断任务运行中：${teamJob.caseId}，请等它结束后再批量。`);
+    return;
+  }
+  let items = [];
+  try {
+    const r = await fetch(`${BASE}/api/alerts/recent?limit=40`, { headers: headers() });
+    const data = await r.json();
+    items = (data.items || []).filter((a) => String(a.status || "").toLowerCase() === "firing" && !a.silenced);
+  } catch (error) {
+    await sendTextToLastChat(chat, `读取告警失败：${String(error.message || error).slice(0, 200)}`);
+    return;
+  }
+  if (onlyUnhandled) items = items.filter((a) => !a.case_id);
+  if (!items.length) {
+    await sendTextToLastChat(chat, onlyUnhandled ? "没有未处理的告警。" : "当前没有 firing 告警。");
+    return;
+  }
+  const picked = items.slice(0, BATCH_MAX_ALERTS);
+  await sendTextToLastChat(
+    chat,
+    `🚀 开始依次诊断 ${picked.length} 条告警${items.length > picked.length ? `（共 ${items.length} 条，本轮先做 ${picked.length} 条）` : ""}；每条结束我会单独发你结论。`
+  );
+  const summary = [];
+  for (const alert of picked) {
+    try {
+      const payload = { alert_id: String(alert.id || ""), query: alertQuery(alert), source: "wecom" };
+      const r = await fetch(`${BASE}/api/team/jobs`, { method: "POST", headers: headers(), body: JSON.stringify(payload) });
+      const raw = await r.text();
+      if (!r.ok) throw new Error(`HTTP ${r.status}: ${raw.slice(0, 150)}`);
+      let d = {};
+      try { d = JSON.parse(raw); } catch { /* ignore */ }
+      const caseId = String(d.case_id || d.job_id || "");
+      if (!caseId) throw new Error("未返回 case_id");
+      teamJob = { caseId, chat, alert, startedAt: Date.now(), busy: false, done: false };
+      saveState();
+      const job = await waitJobDone(caseId);
+      await sendTextToLastChat(chat, formatTeamResult(job, alert));
+      summary.push(`${caseId} · ${alert.alertname || alert.id} · ${String(job.result?.status || job.state || "-")}`);
+    } catch (error) {
+      await sendTextToLastChat(chat, `⚠️ 诊断失败：${alert.alertname || alert.id}\n> ${String(error.message || error).slice(0, 200)}`);
+      summary.push(`${alert.alertname || alert.id} · 失败`);
+    }
+  }
+  teamJob = null;
+  saveState();
+  await sendTextToLastChat(
+    chat,
+    ["✅ **目前全部告警已经诊断完毕**", "", "**汇总**", ...summary.map((s) => `- ${s}`),
+     "", "看完各自根因与处置方案后，可回复：「工单自动处置，审批人 张三」。"].join("\n")
+  );
+  if (frame) lastFrames.set(chat, frame);
+}
+
+async function runBatchRemedy(chat, actor) {
+  let cases = [];
+  try {
+    const r = await fetch(`${BASE}/api/team/cases?limit=50`, { headers: headers() });
+    const data = await r.json();
+    cases = (data.cases || []).filter((c) => ["awaiting_approval", "approved"].includes(String(c.status || "")));
+  } catch (error) {
+    await sendTextToLastChat(chat, `读取工单失败：${String(error.message || error).slice(0, 200)}`);
+    return;
+  }
+  if (!cases.length) {
+    await sendTextToLastChat(chat, "没有待处置的工单（awaiting_approval / approved）。");
+    return;
+  }
+  let sw = {};
+  try {
+    const sr = await fetch(`${BASE}/api/system/switches`, { headers: headers() });
+    sw = (await sr.json()).switches || {};
+  } catch { /* 下面按关闭处理 */ }
+  if (!(sw.allow_execute === true && String(sw.execution_mode || "") === "approval_required")) {
+    await sendTextToLastChat(chat, "⛔ **自动修复当前关闭**\n> 请在平台工作台底部「控制状态」点「自动处置」开启后再试。");
+    return;
+  }
+  const who = String(actor || BOT_ACTOR).trim();
+  await sendTextToLastChat(chat, `🛠 开始依次处置 ${cases.length} 张工单，执行身份（审批人）：${who}`);
+  const summary = [];
+  for (const c of cases) {
+    const caseId = String(c.case_id || "");
+    try {
+      const r = await fetch(`${BASE}/api/team/${encodeURIComponent(caseId)}/approve-execute`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({ actor: who, note: "企业微信批量自动处置" }),
+      });
+      const raw = await r.text();
+      let d = {};
+      try { d = JSON.parse(raw); } catch { /* ignore */ }
+      if (!r.ok) {
+        await sendTextToLastChat(chat, `⚠️ ${caseId} 未执行\n> ${String(d.detail || raw).slice(0, 200)}`);
+        summary.push(`${caseId} · 拒绝`);
+        continue;
+      }
+      let detail = d;
+      try {
+        const g = await fetch(`${BASE}/api/team/${encodeURIComponent(caseId)}`, { headers: headers() });
+        if (g.ok) detail = await g.json();
+      } catch { /* 用返回兜底 */ }
+      const status = String(detail.status || d.status || "-");
+      const recs = (detail.remediation && detail.remediation.execution_records) || [];
+      const last = recs.length ? recs[recs.length - 1] : {};
+      const verdict = ((detail.verification || {}).evidence) || {};
+      await sendTextToLastChat(
+        chat,
+        [
+          `🛠 **${caseId}**`,
+          `> 状态：${status}`,
+          `> 执行：${last.command || "-"}（exit=${last.exit_code === null || last.exit_code === undefined ? "-" : last.exit_code}, dry_run=${last.dry_run}）`,
+          `> 采证：${verdict.passed === true ? "通过" : verdict.passed === false ? "未通过" : "未采证"}`,
+        ].join("\n")
+      );
+      summary.push(`${caseId} · ${status}`);
+    } catch (error) {
+      await sendTextToLastChat(chat, `⚠️ ${caseId} 处置异常：${String(error.message || error).slice(0, 200)}`);
+      summary.push(`${caseId} · 异常`);
+    }
+  }
+  await sendTextToLastChat(
+    chat,
+    ["✅ **批量处置结束**", "", "**汇总**", ...summary.map((s) => `- ${s}`),
+     "", "已自动关单的无需操作；仍停在非 closed 的，请到工作台看采证详情。"].join("\n")
+  );
+}
+
 async function handleText(frame) {
   const text = frameText(frame);
   const key = frameKey(frame);
@@ -561,6 +725,15 @@ async function handleText(frame) {
       } else {
         await sendTextToLastChat(key, "当前没有正在运行的多岗协同任务。");
       }
+      return;
+    }
+    if (isBatchRemedyCommand(text)) {
+      await runBatchRemedy(key, parseApprover(text));
+      return;
+    }
+    if (isBatchTeamCommand(text)) {
+      const onlyUnhandled = /未处理|未诊断|待处理|剩下的/.test(text);
+      await runBatchTeam(key, frame, onlyUnhandled);
       return;
     }
     if (isAutoRemedyCommand(text)) {
@@ -622,8 +795,9 @@ function formatAlert(alert) {
     `> 级别：${severity}`,
     `> 实例：${instance}`,
     summary ? `> 说明：${summary}` : "",
-    "> 回复「处理」启动多岗协同",
-    "> 收到结果后回复「自动处置」由系统执行并采证（需已开启执行开关）",
+    "> 回复「诊断」或「三岗协同」对该告警诊断",
+    "> 多条告警：回复「把全部告警依次诊断一下」",
+    "> 诊断完成后：回复「工单自动处置，审批人 <姓名>」",
   ].filter(Boolean).join("\n").slice(0, MAX_CHARS);
 }
 
