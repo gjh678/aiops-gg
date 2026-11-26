@@ -2688,6 +2688,7 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
 
 <div id="ctlBar" class="ctl-bar">
   <b>控制状态</b><span id="ctlAuto">自动诊断：-</span><span id="ctlExec">执行链：-</span><span id="ctlRemed">自动修复：-</span>
+  <button id="ctlExecToggle" class="ctl-switch" type="button" aria-pressed="false">自动修复开关</button>
   <span id="ctlWorker">自动诊断进程：-</span><span id="ctlBudget">预算：-</span><span id="ctlWarn"></span>
 </div>
 <script>
@@ -2705,6 +2706,43 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
     document.getElementById("ctlBudget").textContent="预算：单次 $"+((b.per_run_usd||0))+" / 日 $"+((b.per_day_usd||0));
     document.getElementById("ctlWarn").textContent=(sw.warnings||[]).join("；");
     document.getElementById("ctlWarn").className=(sw.warnings||[]).length?"state-warn":"";
+
+    // —— 自动修复开关：运行时生效，不重启服务 ——
+    const btn=document.getElementById("ctlExecToggle");
+    let execOn=!!(sw.allow_execute&&sw.execution_mode==="approval_required");
+    const paint=()=>{
+      btn.classList.toggle("is-on",execOn);
+      btn.setAttribute("aria-pressed",execOn?"true":"false");
+      btn.innerHTML="<span class='dot'></span>自动修复："+(execOn?"已开启":"已关闭");
+      btn.title=execOn?"点击关闭：关闭后机器人不能执行处置，只会回复需人工开启":"点击开启：允许平台执行白名单处置（docker restart/start/stop）";
+    };
+    paint();
+    btn.addEventListener("click",async()=>{
+      const want=!execOn;
+      btn.disabled=true;
+      btn.innerHTML="<span class='dot'></span>正在"+(want?"开启":"关闭")+"…";
+      try{
+        const rr=await fetch("/api/system/switches/execution",{
+          method:"POST",
+          headers:Object.assign({"Content-Type":"application/json"},t?{"X-Access-Token":t}:{}),
+          body:JSON.stringify({enabled:want,actor:"workbench"})
+        });
+        const dd=await rr.json();
+        if(!rr.ok) throw new Error(dd.detail||("HTTP "+rr.status));
+        const ns=dd.switches||{};
+        execOn=!!(ns.allow_execute&&ns.execution_mode==="approval_required");
+        document.getElementById("ctlExec").innerHTML="执行链："+(ns.execution_mode==="approval_required"?"<span class='state-warn'>允许执行</span>":"<span class='state-on'>dry-run</span>");
+        document.getElementById("ctlRemed").innerHTML="自动修复："+(execOn?"<span class='state-on'>开启</span>":"<span class='state-off'>关闭</span>");
+        document.getElementById("ctlWarn").textContent=(ns.warnings||[]).join("；");
+        document.getElementById("ctlWarn").className=(ns.warnings||[]).length?"state-warn":"";
+      }catch(err){
+        document.getElementById("ctlWarn").textContent="开关切换失败："+err.message;
+        document.getElementById("ctlWarn").className="state-warn";
+      }finally{
+        btn.disabled=false;
+        paint();
+      }
+    });
   }catch(e){document.getElementById("ctlWarn").textContent="控制状态不可用："+e.message;document.getElementById("ctlWarn").className="state-warn";}
 })();
 </script>
