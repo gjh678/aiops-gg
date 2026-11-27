@@ -51,7 +51,7 @@ async def lifespan(app: FastAPI):
     worker = None
     inspection_scheduler = None
     business_probe_worker = None
-    if settings.aiops_autodiagnose == "on" and get_runtime().key_configured():
+    if get_runtime().key_configured():
         try:
             from app.api.team_routes import get_orchestrator
             from app.events import EventStore

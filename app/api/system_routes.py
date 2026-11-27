@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from app.auth import require_access
 from app.config import get_settings
 from app.llm_runtime import get_runtime
-from app.switches import effective_switches, set_execution_switch
+from app.switches import effective_switches, set_autodiagnose_switch, set_execution_switch
 from llm.base import LLMNotConfigured
 from llm.errors import classify_llm_error
 
@@ -35,6 +35,23 @@ class SwitchRequest(ProfileRequest):
 class ExecutionSwitchBody(BaseModel):
     enabled: bool
     actor: str = Field(default="workbench", min_length=1, max_length=64)
+
+
+class AutodiagnoseSwitchBody(BaseModel):
+    enabled: bool
+    actor: str = Field(default="workbench", min_length=1, max_length=64)
+
+
+@router.post("/switches/autodiagnose")
+def set_autodiagnose(body: AutodiagnoseSwitchBody) -> dict[str, Any]:
+    """开关「自动诊断」：只读，运行时生效；开启前必须有可用模型 Key。"""
+    if body.enabled and not get_runtime().key_configured():
+        raise HTTPException(
+            status_code=409,
+            detail="未配置模型 Key：开启后告警只会排队，无法完成诊断",
+        )
+    state = set_autodiagnose_switch(body.enabled, actor=body.actor)
+    return {"switches": state, "changed_by": body.actor, "enabled": body.enabled}
 
 
 @router.post("/switches/execution")

@@ -22,6 +22,7 @@ from app import business_probe as business_probe_module
 from app import policy
 from app.config import get_settings
 from app.events import EventStore
+from app.switches import effective_switches
 
 
 def _now() -> str:
@@ -238,7 +239,7 @@ class BusinessProbeWorker:
         if state.queued:
             return False
         settings = get_settings()
-        if settings.aiops_autodiagnose != "on":
+        if not effective_switches().autodiagnose:
             state.last_decision = "自动诊断未开启，只落告警"
             return False
         decision = policy.decide(

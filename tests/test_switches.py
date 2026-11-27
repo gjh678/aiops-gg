@@ -211,3 +211,18 @@ def test_switches_endpoint_reports_execution_host(monkeypatch):
 
     assert data["execution"]["ssh_host"] == "47.99.2.222"
     assert "AIOPS_SSH_HOST" not in str(data) or data["execution"]["ssh_host"]
+
+
+def test_runtime_autodiagnose_switch_without_env(monkeypatch, tmp_path):
+    """自动诊断也要能在工作台开关，不必改 .env、不重启服务。"""
+    sw_mod, path, audit = _override(tmp_path, monkeypatch)
+    _set(monkeypatch, AIOPS_AUTODIAGNOSE="off")
+    assert effective_switches().autodiagnose is False
+
+    state = sw_mod.set_autodiagnose_switch(True, actor="workbench")
+    assert state["autodiagnose"] is True
+    assert path.exists() and audit.exists()
+    assert effective_switches().autodiagnose is True
+
+    sw_mod.set_autodiagnose_switch(False, actor="workbench")
+    assert effective_switches().autodiagnose is False

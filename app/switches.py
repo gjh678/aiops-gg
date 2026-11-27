@@ -118,6 +118,23 @@ def set_execution_switch(enabled: bool, actor: str = "ui") -> dict[str, Any]:
     return after
 
 
+def set_autodiagnose_switch(enabled: bool, actor: str = "ui") -> dict[str, Any]:
+    """开关「自动诊断」：只控制新告警是否自动进只读三岗，不涉及写权限。"""
+    patch = {"autodiagnose": bool(enabled)}
+    before = effective_switches().to_dict()
+    _write_override(patch)
+    after = effective_switches().to_dict()
+    _audit({
+        "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "actor": actor,
+        "action": "set_autodiagnose_switch",
+        "enabled": bool(enabled),
+        "before": {"autodiagnose": before["autodiagnose"]},
+        "after": {"autodiagnose": after["autodiagnose"]},
+    })
+    return after
+
+
 def effective_switches() -> Switches:
     s = get_settings()
     ov = read_override()
@@ -135,8 +152,13 @@ def effective_switches() -> Switches:
     if ov.get("auto_remediate") is False:
         auto_remediate = False
 
+    autodiagnose = str(s.aiops_autodiagnose).lower() == "on"
+    # 自动诊断只读，允许运行时双向切换；不影响执行开关
+    if isinstance(ov.get("autodiagnose"), bool):
+        autodiagnose = ov["autodiagnose"]
+
     return Switches(
-        autodiagnose=str(s.aiops_autodiagnose).lower() == "on",
+        autodiagnose=autodiagnose,
         execution_mode=mode,
         auto_remediate=auto_remediate,
         allow_execute=allow_execute,

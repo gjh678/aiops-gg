@@ -2728,34 +2728,57 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
 </div>
 
 <div id="ctlBar" class="ctl-bar">
-  <b>控制状态</b><span id="ctlAuto">自动诊断：-</span><span id="ctlExec">执行链：-</span><span id="ctlRemed">免审批修复：-</span>
-  <button id="ctlExecToggle" class="ctl-switch" type="button" aria-pressed="false">自动修复开关</button>
-  <span id="ctlWorker">自动诊断进程：-</span><span id="ctlBudget">预算：-</span><span id="ctlWarn"></span>
+  <b>运行开关</b><span id="ctlAuto">自动诊断（只读）：-</span><span id="ctlExec">执行链：-</span><span id="ctlRemed">免审批修复：-</span>
+  <button id="ctlAutoToggle" class="ctl-switch" type="button" aria-pressed="false">自动诊断</button>
+  <button id="ctlExecToggle" class="ctl-switch" type="button" aria-pressed="false">审批后执行</button>
+  <button id="ctlSettings" class="ctl-switch" type="button" aria-haspopup="dialog">设置</button>
+  <span id="ctlWorker">自动诊断进程：-</span><span id="ctlBudget">预算：-</span><span id="ctlHint"></span><span id="ctlWarn"></span>
 </div>
 <script>
 (async function(){
+  let swState={},wkState={},budgetState={};
   const t=localStorage.getItem("aiops_token")||new URLSearchParams(location.search).get("token")||"";
   try{
     const r=await fetch("/api/system/switches",{headers:t?{"X-Access-Token":t}:{}});
     if(!r.ok) throw new Error("HTTP "+r.status);
     const d=await r.json(), sw=d.switches||{}, wk=d.worker||{}, b=d.budget||{};
+    swState=sw; wkState=wk; budgetState=b;
     const on=(v)=>v?"<span class='state-on'>开启</span>":"<span class='state-off'>关闭</span>";
-    document.getElementById("ctlAuto").innerHTML="自动诊断："+on(sw.autodiagnose);
-    document.getElementById("ctlExec").innerHTML="执行链："+(sw.execution_mode==="approval_required"?"<span class='state-warn'>允许执行</span>":"<span class='state-on'>dry-run</span>");
-    document.getElementById("ctlRemed").innerHTML="免审批修复："+on(sw.auto_remediate);
-    document.getElementById("ctlWorker").textContent="自动诊断进程："+(wk.running?"运行中":"停止");
+    const execText=(s)=>s.can_execute?"<span class='state-warn'>审批后执行（需人工）</span>":"<span class='state-on'>演练模式（不执行）</span>";
+    const remedText=(s)=>s.auto_remediate?"<span class='state-warn'>开启（风险）</span>":"<span class='state-off'>固定关闭（安全基线）</span>";
+    document.getElementById("ctlAuto").innerHTML="自动诊断（只读）："+on(sw.autodiagnose);
+    document.getElementById("ctlExec").innerHTML="执行链："+execText(sw);
+    document.getElementById("ctlRemed").innerHTML="免审批修复："+remedText(sw);
+    let autoOn=!!sw.autodiagnose;
+    const autoBtn=document.getElementById("ctlAutoToggle");
+    const workerText=()=>autoOn?(wkState.running?"运行中":"停止"):"待命（开关关闭）";
+    const paintAuto=()=>{
+      autoBtn.classList.toggle("is-on",autoOn);
+      autoBtn.setAttribute("aria-pressed",autoOn?"true":"false");
+      autoBtn.innerHTML="<span class='dot'></span>自动诊断："+(autoOn?"已开启":"已关闭");
+      autoBtn.title=autoOn?"点击关闭：只停止新告警自动开案，不杀正在跑的诊断":"点击开启：新告警自动进入只读三岗；不会执行任何写操作";
+    };
+    paintAuto();
+    const updateHint=()=>{
+      const h=document.getElementById("ctlHint");if(!h)return;
+      if(autoOn){h.textContent="";h.className="";return;}
+      h.textContent="软提示：自动诊断关闭，不会自动开案；执行链只作用于你手动诊断并审批的工单。";
+      h.className="state-warn";
+    };
+    updateHint();
+    document.getElementById("ctlWorker").textContent="自动诊断进程："+workerText();
     document.getElementById("ctlBudget").textContent="预算：单次 $"+((b.per_run_usd||0))+" / 日 $"+((b.per_day_usd||0));
     document.getElementById("ctlWarn").textContent=(sw.warnings||[]).join("；");
     document.getElementById("ctlWarn").className=(sw.warnings||[]).length?"state-warn":"";
 
-    // —— 自动修复开关：运行时生效，不重启服务 ——
+    // —— 唯一可点的执行开关：只允许「人工审批后执行」，不是免审批修复 ——
     const btn=document.getElementById("ctlExecToggle");
-    let execOn=!!(sw.allow_execute&&sw.execution_mode==="approval_required");
+    let execOn=!!sw.can_execute;
     const paint=()=>{
       btn.classList.toggle("is-on",execOn);
       btn.setAttribute("aria-pressed",execOn?"true":"false");
-      btn.innerHTML="<span class='dot'></span>自动处置："+(execOn?"已开启":"已关闭");
-      btn.title=execOn?"点击关闭：关闭后机器人不能执行处置，只会回复需人工开启":"点击开启：允许平台执行白名单处置（docker restart/start/stop）";
+      btn.innerHTML="<span class='dot'></span>审批后执行："+(execOn?"已开启":"已关闭");
+      btn.title=execOn?"点击关闭：回到演练模式，平台不执行任何写命令":"点击开启：允许你在工作台逐单审批后执行白名单动作；平台仍不会无审批自动执行";
     };
     paint();
     btn.addEventListener("click",async()=>{
@@ -2771,9 +2794,10 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
         const dd=await rr.json();
         if(!rr.ok) throw new Error(dd.detail||("HTTP "+rr.status));
         const ns=dd.switches||{};
-        execOn=!!(ns.allow_execute&&ns.execution_mode==="approval_required");
-        document.getElementById("ctlExec").innerHTML="执行链："+(ns.execution_mode==="approval_required"?"<span class='state-warn'>允许执行</span>":"<span class='state-on'>dry-run</span>");
-        document.getElementById("ctlRemed").innerHTML="免审批修复："+(ns.auto_remediate?"<span class='state-warn'>开启</span>":"<span class='state-off'>关闭</span>");
+        swState=ns;
+        execOn=!!ns.can_execute;
+        document.getElementById("ctlExec").innerHTML="执行链："+execText(ns);
+        document.getElementById("ctlRemed").innerHTML="免审批修复："+remedText(ns);
         document.getElementById("ctlWarn").textContent=(ns.warnings||[]).join("；");
         document.getElementById("ctlWarn").className=(ns.warnings||[]).length?"state-warn":"";
       }catch(err){
@@ -2783,6 +2807,53 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
         btn.disabled=false;
         paint();
       }
+    });
+    autoBtn.addEventListener("click",async()=>{
+      const want=!autoOn;
+      autoBtn.disabled=true;
+      autoBtn.innerHTML="<span class='dot'></span>正在"+(want?"开启":"关闭")+"…";
+      try{
+        const rr=await fetch("/api/system/switches/autodiagnose",{
+          method:"POST",
+          headers:Object.assign({"Content-Type":"application/json"},t?{"X-Access-Token":t}:{}),
+          body:JSON.stringify({enabled:want,actor:"workbench"})
+        });
+        const dd=await rr.json();
+        if(!rr.ok) throw new Error(dd.detail||("HTTP "+rr.status));
+        const ns=dd.switches||{};
+        swState=ns;
+        autoOn=!!ns.autodiagnose;
+        document.getElementById("ctlAuto").innerHTML="自动诊断（只读）："+on(ns.autodiagnose);
+        document.getElementById("ctlWorker").textContent="自动诊断进程："+workerText();
+        document.getElementById("ctlWarn").textContent=(ns.warnings||[]).join("；");
+        document.getElementById("ctlWarn").className=(ns.warnings||[]).length?"state-warn":"";
+      }catch(err){
+        document.getElementById("ctlWarn").textContent="自动诊断开关切换失败："+err.message;
+        document.getElementById("ctlWarn").className="state-warn";
+      }finally{
+        autoBtn.disabled=false;
+        paintAuto();
+        updateHint();
+      }
+    });
+    document.getElementById("ctlSettings").addEventListener("click",function(){
+      const s=swState||{}, w=wkState||{}, b=budgetState||{};
+      const html='<div class="block"><h4>三个独立维度</h4>'+
+        '<p><b>自动诊断（只读）</b>：'+(s.autodiagnose?"<span class='state-on'>开启</span>":"<span class='state-off'>关闭</span>")+'；只自动开案和只读取证，不产生写操作。</p>'+
+        '<p><b>审批后执行（执行链）</b>：'+(s.can_execute?"<span class='state-warn'>已开启</span>":"<span class='state-on'>演练模式（不执行）</span>")+'；开启后仍需你在工作台逐单审批，平台才会执行白名单命令。</p>'+
+        '<p><b>免审批修复</b>：<span class="state-off">固定关闭（安全基线）</span>；平台不允许无人工审批的写操作，不提供开启入口。</p>'+
+        '<p><b>企业微信批量/自动处置</b>：<span class="state-off">赛前已关闭</span>；通知能力保留，正式演示只走工作台人工审批。</p>'+
+        '<p><b>自动诊断进程</b>：'+(s.autodiagnose?(w.running?"运行中":"停止"):"待命（开关关闭）")+'；<b>预算</b>：单次 $'+(b.per_run_usd||0)+' / 日 $'+(b.per_day_usd||0)+'。</p>'+
+        '<p class="note">底部「自动诊断」和「审批后执行」两个按钮分别切换第一/第二项；免审批修复固定关闭，不可开启。</p>'+
+        '<p class="note">'+(s.autodiagnose?"自动诊断开启：新告警自动开案；仍需工作台审批后才会执行。":"<span class='state-warn'>自动诊断关闭：不会自动开案；执行链只作用于你手动诊断并审批的工单。</span>")+'</p></div>';
+      if(typeof openDrawer==="function"){openDrawer("运行开关设置",html);return;}
+      const drawer=document.getElementById("drawer"),title=document.getElementById("drawerTitle"),body=document.getElementById("drawerBody"),mask=document.getElementById("mask");
+      if(drawer&&title&&body){
+        title.textContent="运行开关设置";body.innerHTML=html;
+        drawer.classList.add("show");drawer.setAttribute("aria-hidden","false");
+        if(mask)mask.classList.add("show");
+        const close=document.getElementById("drawerClose");if(close)close.focus();
+      }else alert("自动诊断 "+(s.autodiagnose?"开":"关")+"；审批后执行 "+(s.can_execute?"开":"关")+"；免审批修复 固定关闭");
     });
   }catch(e){document.getElementById("ctlWarn").textContent="控制状态不可用："+e.message;document.getElementById("ctlWarn").className="state-warn";}
 })();

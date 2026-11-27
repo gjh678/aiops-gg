@@ -27,6 +27,7 @@ from app.auth import require_access
 from app.config import get_settings
 from app.events import EventStore
 from app.logging import get_logger
+from app.switches import effective_switches
 
 router = APIRouter(
     prefix="/api/alerts", tags=["alerts"], dependencies=[Depends(require_access)],
@@ -55,7 +56,7 @@ async def post_webhook(payload: dict[str, Any]) -> dict:
     # W2：合规告警入持久化队列（开关关闭时只落库，不烧模型）
     auto = {"enabled": False, "queued": 0, "skipped": []}
     settings = get_settings()
-    if settings.aiops_autodiagnose == "on":
+    if effective_switches().autodiagnose:
         auto["enabled"] = True
         store = EventStore(settings.event_db_path)
         stored = {a.get("fingerprint"): a.get("id", "") for a in recent(200)}
