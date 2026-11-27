@@ -147,6 +147,65 @@ async def test_max_steps_terminates():
     assert any("步数上限" in n for n in result.notes)
 
 
+async def test_budget_reserve_allows_forced_conclusion():
+    """工具循环耗到上限时，必须留出预算给无工具 JSON 收口。"""
+
+    class BudgetedLedger:
+        def __init__(self, budget: float) -> None:
+            self.budget_per_run_usd = budget
+            self.run_usd = 0.0
+
+        def record(self, cost: float) -> None:
+            self.run_usd += cost
+
+        def reset_run(self) -> None:
+            self.run_usd = 0.0
+
+    class BudgetedLLM:
+        model = "fake-model"
+
+        def __init__(self) -> None:
+            self.ledger = BudgetedLedger(0.20)
+            self.step_cost = 0.01
+            self.final_cost = 0.005
+            self.final_calls = 0
+
+        async def chat(self, messages, *, tools=None, **kwargs):
+            cost = self.final_cost if tools is None else self.step_cost
+            if self.ledger.run_usd + cost > self.ledger.budget_per_run_usd:
+                raise LLMBudgetExceeded(
+                    f"已用 ${self.ledger.run_usd:.4f} + 预估 ${cost:.4f} > 上限 "
+                    f"${self.ledger.budget_per_run_usd:.4f}"
+                )
+            self.ledger.record(cost)
+            if tools is None:
+                self.final_calls += 1
+                completion = answer_completion(
+                    {"root_cause": "预算预留后成功收口", "confidence": 0.7}
+                )
+            else:
+                completion = tool_call_completion("query_metrics", {"promql": "a"})
+            completion.cost_usd = cost
+            return completion
+
+    llm = BudgetedLLM()
+    agent = ReactAgent(
+        llm,
+        ToolRegistry().register(FakeTool()),
+        max_steps=20,
+        max_repeats=999,
+    )
+
+    result = await agent.run("q")
+
+    assert result.status == "answered"
+    assert any("预留预算" in n for n in result.notes)
+    assert not any("原地打转" in n for n in result.notes)
+    assert llm.final_calls == 1
+    assert result.diagnosis.root_cause == "预算预留后成功收口"
+    assert result.total_cost_usd <= 0.20
+
+
 async def test_repeated_action_triggers_no_progress():
     same = tool_call_completion("query_metrics", {"promql": "same"})
     agent = make_agent([same], max_steps=10, max_repeats=2)

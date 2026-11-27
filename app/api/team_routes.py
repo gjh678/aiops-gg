@@ -29,7 +29,6 @@ router = APIRouter(
 )
 logger = get_logger(__name__)
 
-_orchestrator: Orchestrator | None = None
 _cases: dict[str, TeamCase] = {}
 _MAX_CACHED_CASES = 50
 
@@ -49,27 +48,21 @@ class ApproveRequest(BaseModel):
 
 
 def get_orchestrator() -> Orchestrator:
-    """进程内单例；测试通过 dependency_overrides 注入假执行器。"""
-    global _orchestrator
-    if _orchestrator is None:
-        settings = get_settings()
-        runtime = get_runtime()
-        if not runtime.key_configured():
-            raise HTTPException(
-                status_code=503,
-                detail="未配置当前模型档位的 Key：三岗各要调用一次模型，无法运行",
-            )
-        _orchestrator = Orchestrator(
-            ReactRoleRunner.build(runtime.build_client(), build_default_registry(), event_sink=jobs.emit),
-            event_sink=jobs.emit
+    """每次请求/任务创建独立实例；测试通过 dependency_overrides 注入假执行器。
+
+    三岗任务的单次预算账本挂在 LLM client 上。若复用进程级实例，并发 run
+    会把彼此的花费累加到同一账本，导致正常工单被误判“预算超限”。
+    """
+    runtime = get_runtime()
+    if not runtime.key_configured():
+        raise HTTPException(
+            status_code=503,
+            detail="未配置当前模型档位的 Key：三岗各要调用一次模型，无法运行",
         )
-    return _orchestrator
-
-
-def reset_orchestrator() -> None:
-    """模型切换后清掉旧 orchestrator，下一次三岗任务用新 profile。"""
-    global _orchestrator
-    _orchestrator = None
+    return Orchestrator(
+        ReactRoleRunner.build(runtime.build_client(), build_default_registry(), event_sink=jobs.emit),
+        event_sink=jobs.emit,
+    )
 
 
 def get_store() -> TicketStore:

@@ -31,6 +31,11 @@ from tools.registry import ToolRegistry
 
 StepCallback = Callable[[Step], Awaitable[None] | None]
 
+# 强制 JSON 收口也要花钱：给最终一次调用留出预算，避免工具循环把 $0.20 用干后
+# 兜底总结自己被预算闸门拒绝，工单最终以 max_steps/budget 中止。
+_FINALIZE_RESERVE_RATIO = 0.10
+_FINALIZE_RESERVE_MIN_USD = 0.005
+
 
 def _extract_tool_call(tc: dict[str, Any]) -> tuple[str, dict[str, Any], str]:
     """从 OpenAI 格式的 tool_call 里取出 (name, args, id)。"""
@@ -142,6 +147,7 @@ class ReactAgent:
         total_tokens = 0
         model_name = getattr(self.llm, "model", "")
         notes: list[str] = []
+        reserve_stop = False
 
         seen_actions: set[str] = set()
         repeat_count = 0
@@ -154,6 +160,10 @@ class ReactAgent:
         error_payload: dict | None = None
 
         for index in range(1, limit + 1):
+            if self._finalize_reserve_hit():
+                reserve_stop = True
+                notes.append("为最终 JSON 收口预留预算，提前停止工具调用")
+                break
             try:
                 completion = await self.llm.chat(
                     messages,
@@ -283,6 +293,7 @@ class ReactAgent:
         # 之前只兜底了 max_steps，no_progress 会直接返回空 root_cause，
         # 对上游来说等于“跑完了但什么也没说”。
         if status in {"max_steps", "no_progress"} and not diagnosis.root_cause:
+            fallback_reason = status
             try:
                 final = await self.llm.chat(
                     [*messages, Message(role="user", content=FORCE_CONCLUDE)],
@@ -296,8 +307,11 @@ class ReactAgent:
                 if diagnosis.parsed:
                     status = "answered"
                     notes.append("兜底总结已给出可解析结论")
-                if status == "max_steps":
-                    notes.append(f"达到步数上限 {limit}，已触发兜底总结")
+                if fallback_reason == "max_steps":
+                    if reserve_stop:
+                        notes.append("预算预留后已触发兜底总结")
+                    else:
+                        notes.append(f"达到步数上限 {limit}，已触发兜底总结")
                 else:
                     notes.append("判定为原地打转，已触发兜底总结")
             except Exception as exc:  # 兜底失败不能把整个运行搞崩
@@ -329,3 +343,16 @@ class ReactAgent:
         result = emit(step)
         if inspect.isawaitable(result):
             await result
+
+    def _finalize_reserve_hit(self) -> bool:
+        ledger = getattr(self.llm, "ledger", None)
+        budget = getattr(ledger, "budget_per_run_usd", None)
+        if budget is None:
+            return False
+        try:
+            budget = float(budget)
+            spent = float(getattr(ledger, "run_usd", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            return False
+        reserve = max(_FINALIZE_RESERVE_MIN_USD, budget * _FINALIZE_RESERVE_RATIO)
+        return budget - spent <= reserve

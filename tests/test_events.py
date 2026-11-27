@@ -169,6 +169,32 @@ class TestWorker:
         assert "host-a" in q and "只读诊断" in q
 
 
+class TestAbortedCase:
+    async def test_aborted_case_is_saved_and_not_retried(self, store, tmp_path):
+        class Aborted:
+            async def start(self, query, alert_id=""):
+                return types.SimpleNamespace(
+                    case_id="C-BUDGET",
+                    status=types.SimpleNamespace(value="aborted"),
+                    stop_reason="role_failed:diagnosis:budget",
+                    role_runs=[types.SimpleNamespace(cost_usd=0.0342)],
+                )
+
+        saved = []
+        w = DiagnosisWorker(store, lambda: Aborted(), interval_s=0.01, timeout_s=5,
+                            tickets_dir=str(tmp_path / "tickets"))
+        w.tickets = types.SimpleNamespace(save=lambda case: saved.append(case))
+        ev, _ = store.enqueue(_alert())
+
+        assert await w.tick() == 1
+        row = store.get(ev["id"])
+        assert row["status"] == "failed"
+        assert row["case_id"] == "C-BUDGET"
+        assert row["cost_usd"] == pytest.approx(0.0342)
+        assert saved and saved[0].case_id == "C-BUDGET"
+        assert store.claim_next() is None
+
+
 class TestBudgetGuard:
     async def test_worker_pauses_when_daily_budget_exhausted(self, store, tmp_path, monkeypatch):
         import app.worker as worker_mod

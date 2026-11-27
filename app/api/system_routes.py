@@ -140,10 +140,8 @@ async def llm_switch(req: SwitchRequest) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-    # 清掉旧 Agent/Orchestrator，下一次请求用新 client。
+    # 单 Agent 仍是进程内实例；三岗执行器每次请求自建，天然使用新 profile。
     from app.api.routes import reset_agent
-    from app.api.team_routes import reset_orchestrator
 
     reset_agent()
-    reset_orchestrator()
     return {"status": status, "probe": probe_result}

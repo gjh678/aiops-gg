@@ -109,7 +109,16 @@ class DiagnosisWorker:
                 timeout=self.timeout_s,
             )
             if case.status.value == "aborted":
-                raise RuntimeError(f"三岗中止：{case.stop_reason}")
+                self.tickets.save(case)
+                if event.get("alert_id"):
+                    alerts.link_case(event["alert_id"], case.case_id)
+                cost = sum(float(getattr(r, "cost_usd", 0) or 0) for r in getattr(case, "role_runs", []))
+                self.store.add_cost(event["id"], cost)
+                reason = f"三岗中止：{case.stop_reason}"
+                self.last_error = reason
+                self.store.fail_terminal(event["id"], reason, case.case_id)
+                logger.warning("event %s aborted → failed: %s", event["id"], reason)
+                return 1
             self.tickets.save(case)
             if event.get("alert_id"):
                 alerts.link_case(event["alert_id"], case.case_id)

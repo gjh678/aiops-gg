@@ -154,6 +154,15 @@ class EventStore:
             )
             return "queued"
 
+    def fail_terminal(self, event_id: str, error: str, case_id: str = "") -> str:
+        """已生成工单后的失败不再重试，避免同一告警重复开案。"""
+        with self._conn() as c:
+            c.execute(
+                "UPDATE events SET status='failed', case_id=?, last_error=?, updated_at=? WHERE id=?",
+                (case_id, error[:1000], _now_iso(), event_id),
+            )
+        return "failed"
+
     def recover_stale(self, stale_s: int = 900) -> int:
         """服务重启/worker 崩溃后，把卡在 running 的事件放回队列。"""
         cutoff = time.time() - stale_s
