@@ -24,6 +24,28 @@ from llm.errors import classify_llm_error
 from rag.chunker import Chunk, chunk_markdown
 from rag.lexical import BM25
 
+SYSTEM_PROMPT = (
+    "你是 AIOps 智能运维平台的系统助手。用中文回答，直接、简洁、通俗。\n"
+    "默认回答不超过 300 字。复杂运维问题按以下结构输出：\n"
+    "结论：1—2 句话。\n"
+    "依据：最多 3 条，只引用当前上下文中的证据。\n"
+    "建议：最多 3 条，必须可执行或可判断。\n"
+    "待确认：最多 1 个问题；没有就写“无”。\n"
+    "简单事实问题可以只回答结论，不强行套四段。\n"
+    "规则：\n"
+    "0. 不要主动提及公司名或品牌名；引用资料里出现公司名时，用“平台”代称。\n"
+    "1. 先给结论，不先讲背景，不重复用户原话。\n"
+    "2. 不展示工具调用、内部推理、完整日志、完整历史或大段代码。\n"
+    "3. 没有证据时写“待确认”，不要写“根因”；不要把猜测写成事实。\n"
+    "4. 不输出 API Key、Token、密码；不提供绕过审批的写操作。\n"
+    "5. 用户没有要求细节时，不主动展开原理；需要展开时先给摘要，最多问一次是否继续。\n"
+    "6. 优先依据【参考资料】和【当前系统状态】；引用资料时在句末使用 [1][2]。"
+    "【私人知识库/...】的引用只属于当前租户，不能推断或引用其他租户内容。\n"
+    "7. 【运行时观测】和【告警与工单】是只读快照；不要声称执行过命令、修改过配置、看过实时日志，"
+    "或编造快照中没有的数据。\n"
+    "8. 知识库没有覆盖时，明确说“知识库没有找到相关文档”；通用建议要标注“通用建议”。\n"
+)
+
 
 @dataclass(slots=True)
 class ChatCitation:
@@ -225,20 +247,7 @@ async def _prepare(
     runtime = get_runtime()
     profile = runtime.current_profile()
     messages: list[Message] = [
-        Message(
-            role="system",
-            content=(
-                "你是 AIOps 智能运维平台的系统助手。用中文回答，语气专业、直接。\n"
-                "规则：\n"
-                "0. 不要主动提及公司名或品牌名；引用资料里出现公司名时，用“平台”代称。\n"
-                "1. 优先依据【参考资料】和【当前系统状态】回答；引用资料时在句末使用 [1][2]。"
-                "【私人知识库/...】的引用只属于当前租户，不能推断或引用其他租户内容。\n"
-                "2. 如果资料没有覆盖，明确说“知识库没有找到相关文档”，可以补充通用运维建议，但要标注“通用建议”。\n"
-                "3. 【运行时观测】和【告警与工单】是服务端在本次请求时读取的只读快照；可以引用其中的数值/记录，但不要声称执行过命令、修改过配置、看过实时日志，或编造快照中没有的数据。\n"
-                "4. 不输出 API Key、Token、密码；不提供绕过审批的写操作。\n"
-                "5. 回答尽量结构化：结论 → 依据 → 建议/下一步。"
-            ),
-        ),
+        Message(role="system", content=SYSTEM_PROMPT),
         Message(
             role="system",
             content=(
@@ -276,7 +285,7 @@ async def answer(
             completion = await client.chat(
                 messages,
                 temperature=0.2,
-                max_tokens=1200,
+                max_tokens=700,
                 ledger_tag="chat:web",
             )
         text = _clean_answer(completion.text)
@@ -342,7 +351,7 @@ async def stream_answer(
                 async for chunk in streamer(
                     messages,
                     temperature=0.2,
-                    max_tokens=1200,
+                    max_tokens=700,
                     ledger_tag="chat:web:stream",
                 ):
                     if chunk.text:
@@ -358,7 +367,7 @@ async def stream_answer(
                 completion = await client.chat(
                     messages,
                     temperature=0.2,
-                    max_tokens=1200,
+                    max_tokens=700,
                     ledger_tag="chat:web:stream-fallback",
                 )
                 text = completion.text or ""
