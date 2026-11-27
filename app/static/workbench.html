@@ -1100,13 +1100,11 @@ function renderChatMessages(){
   if(!list.length&&!chatState.typing){box.innerHTML=chatEmptyHtml();bindChatPrompts();return;}
   var html=list.map(function(m){
     var user=m.role==="user";
-    var tools=(m.tool_calls||[]).map(function(t){return esc(t.name||"tool")+(t.ok===false?" 失败":"")+(t.elapsed_ms!==undefined?" "+Number(t.elapsed_ms)+"ms":"");}).join(" · ");
     var streaming=m===chatState.streamingMessage;
     return '<div class="chat-msg '+(user?"chat-msg--user":"")+(streaming?" chat-msg--stream":"")+'"'+(streaming?' data-chat-stream="1"':"")+'>'+
       '<div class="chat-avatar'+(user?"":" chat-avatar--bot")+'">'+(user?"你":'<img src="/static/chatbot-mascot.jpeg" alt="AI" width="28" height="28" style="width:28px;height:28px;object-fit:cover;display:block">')+'</div>'+
       '<div class="chat-bubble-wrap"><div class="chat-bubble">'+chatMd(m.content||"")+'</div>'+
-      '<div class="chat-meta">'+chatMetaHtml(m)+'</div>'+
-      (tools?'<div class="chat-tools">工具：'+tools+'</div>':"")+'</div></div>';
+      '<div class="chat-meta">'+chatMetaHtml(m)+'</div></div></div>';
   }).join("");
   if(chatState.typing)html+='<div class="chat-msg"><div class="chat-avatar chat-avatar--bot"><img src="/static/chatbot-mascot.jpeg" alt="AI" width="28" height="28" style="width:28px;height:28px;object-fit:cover;display:block"></div><div class="chat-bubble chat-typing">正在检索资料并思考…</div></div>';
   var stick=box.scrollHeight-box.scrollTop-box.clientHeight<80;
@@ -1121,15 +1119,6 @@ function updateChatStream(m){
   if(bubble)bubble.innerHTML=chatMd(m.content||"");
   var meta=wrap.querySelector(".chat-meta");
   if(meta)meta.innerHTML=chatMetaHtml(m);
-  var toolsEl=wrap.querySelector(".chat-tools");
-  var tools=(m.tool_calls||[]).map(function(t){return esc(t.name||"tool")+(t.ok===false?" 失败":"")+(t.elapsed_ms!==undefined?" "+Number(t.elapsed_ms)+"ms":"");}).join(" · ");
-  if(toolsEl){
-    if(tools)toolsEl.innerHTML="工具："+tools;
-    else toolsEl.remove();
-  }else if(tools){
-    var extra=document.createElement("div");extra.className="chat-tools";extra.innerHTML="工具："+tools;
-    var wrapBox=wrap.querySelector(".chat-bubble-wrap");if(wrapBox)wrapBox.appendChild(extra);
-  }
   var typing=box.querySelector(".chat-typing");
   if(typing){var typingWrap=typing.closest(".chat-msg");if(typingWrap)typingWrap.remove();}
   if(stick)box.scrollTop=box.scrollHeight;
@@ -1787,20 +1776,54 @@ function rootCauseText(dg){
   // 诊断岗在「判定无故障」时会把 root_cause 写成字面量 none，真正结论在 summary
   var rc=(dg&&dg.root_cause?String(dg.root_cause):"").trim();
   if(!rc||["none","null","n/a","-","undefined"].indexOf(rc.toLowerCase())>=0){
-    return (dg&&dg.summary)||"未发现故障（模型未给出根因字段）";
+    return (dg&&dg.summary)||"未发现明确故障";
   }
   return rc;
 }
+var ALERT_CN={
+  InstanceDown:"实例不可用",
+  TargetDown:"采集目标不可用",
+  PrometheusTargetDown:"采集目标不可用",
+  ScrapeTargetSlow:"采集响应慢",
+  MicroserviceDown:"不可用",
+  MicroserviceDependencyDown:"依赖异常",
+  MicroserviceHighErrorRate:"错误率过高",
+  MicroserviceHighLatency:"响应过慢",
+  HighErrorRate:"错误率过高",
+  HighLatency:"响应过慢",
+  CpuHigh:"CPU 使用率过高",
+  MemoryHigh:"内存使用率过高",
+  DiskUsageHigh:"磁盘使用率过高",
+  DiskFull:"磁盘空间不足"
+};
+var SVC_CN={"ms-carts":"购物车服务","ms-orders":"订单服务","ms-frontend":"前端服务","ms-payments":"支付服务","ms-inventory":"库存服务","ms-users":"用户服务","ms-gateway":"网关服务"};
+function alertParts(c){
+  var raw=String(c.query||c.alert||"").replace(/\r/g,"").trim();
+  var one=raw.replace(/\s+/g," ");
+  var name=(one.match(/【告警】([^（(（]+?)(?:（|\()/)||[])[1] || (one.match(/【告警】([^\s（(]+)/)||[])[1] || "";
+  var inst=((raw.match(/实例[:：]\s*([^\r\n，；]+)/)||[])[1]||"").trim();
+  var sum=(one.match(/摘要[:：]\s*([^。]*)/)||[])[1] || "";
+  return {raw:raw,name:name,inst:inst,sum:sum};
+}
+function alertRaw(c){
+  var p=alertParts(c);
+  return p.raw || "-";
+}
 function plainAlert(c){
-  var raw = String(c.query||c.alert||"").replace(/\s+/g," ").trim();
-  var name = (raw.match(/【告警】([^（(（]+?)(?:（|\()/)||[])[1] || (raw.match(/【告警】([^\s（(]+)/)||[])[1] || "";
-  var inst = (raw.match(/实例[:：]\s*([^\s，；]+)/)||[])[1] || "";
-  var sum  = (raw.match(/摘要[:：]\s*([^。]*)/)||[])[1] || "";
-  if(name){
-    var t = name + (inst ? " · " + inst : "");
-    return sum ? t + "：" + sum.trim() : t;
+  var p=alertParts(c);
+  if(!p.name) return p.raw ? (p.raw.length>120?p.raw.slice(0,120)+"…":p.raw) : "未记录告警内容";
+  var cn=ALERT_CN[p.name]||"";
+  var ids=String(p.inst||"").match(/ms-[a-z0-9-]+/ig)||[];
+  // 依赖类告警的实例是「上游 → 下游」，取最后一个才是真正出问题的服务
+  var sid=(/Dependency/i.test(p.name)&&ids.length>1)?ids[ids.length-1]:(ids[0]||"");
+  var scn=sid?(SVC_CN[sid.toLowerCase()]||""):"";
+  if(sid){
+    return (scn||p.name)+(cn||"")+" · "+sid;
   }
-  return raw.length > 120 ? raw.slice(0,120) + "…" : raw;
+  var head=cn||p.name;
+  if(p.inst) head+=" · "+p.inst;
+  if(p.sum) head+="："+p.sum.trim();
+  return head;
 }
 function stepPlain(s){
   var cmd = String((s && s.command) || "").trim();
@@ -1813,12 +1836,24 @@ function execPlain(r){
   if(r.exit_code === null || r.exit_code === undefined) return "没有返回结果";
   return "执行失败（返回码 " + r.exit_code + "）";
 }
+function execSourceText(c){
+  var v=c.verification||{}, ev=v.evidence||{}, rm=c.remediation||{};
+  var src=v.execution_source||ev.execution_source||"";
+  if(src==="platform") return "平台执行";
+  if(src==="external_manual") return "人工修复（外部）";
+  var recs=rm.execution_records||[];
+  if(recs.length){
+    for(var i=0;i<recs.length;i++){ if(!recs[i].dry_run) return "平台执行"; }
+    return "未执行（只有演练记录）";
+  }
+  return "未记录";
+}
 function renderTrace(c){
   var dg = c.diagnosis || {}, rm = c.remediation || {};
   var html = '<div class="block"><div class="kv" style="grid-template-columns:64px minmax(0,1fr)">'+
     '<div class="k">状态</div><div>'+caseTag(c)+'</div>'+
     '<div class="k">时间</div><div>'+esc(fmtTime(c.updated_at||c.created_at||c.started_at))+'</div>'+
-    '<div class="k">问题</div><div>'+esc(plainAlert(c))+'</div>'+
+    '<div class="k">问题</div><div class="txt" style="white-space:pre-wrap">'+esc(alertRaw(c))+'</div>'+
     '</div></div>';
 
   var cause = rootCauseText(dg);
@@ -1856,6 +1891,8 @@ function renderTrace(c){
       (vv.passed ? "故障已恢复，可以关单" : "还没恢复，暂时不能关单")+'</div></div>';
   }
 
+  html += '<div class="block"><h4>处置来源</h4><div class="txt">'+esc(execSourceText(c))+'</div></div>';
+
   var more = '';
   var runs = c.role_runs || [];
   if(runs.length){
@@ -1871,9 +1908,11 @@ function renderTrace(c){
   if(ev.length){
     more += '<details><summary>依据（'+ev.length+' 条）</summary><div style="margin-top:6px">';
     ev.forEach(function(e){
-      var val = (e.value==null||e.value==="") ? "-" : e.value;
-      more += '<div class="sm">· '+esc(e.metric||e.tool||"指标")+'：'+esc(val)+
-        (e.unit&&e.unit!=="未知"?" "+esc(e.unit):"")+'</div>';
+      var val = (e.value==null||e.value==="") ? "" : String(e.value);
+      var label = e.metric||e.tool||"";
+      var line = e.summary ? String(e.summary) : (label ? label+(val?"："+val:"") : (val||"已采证，无文字摘要"));
+      more += '<div class="sm">· '+esc(line)+
+        (e.unit&&e.unit!=="未知"&&!e.summary?" "+esc(e.unit):"")+'</div>';
     });
     more += '</div></details>';
   }

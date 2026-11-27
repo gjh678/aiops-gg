@@ -73,7 +73,7 @@
   <section class="panel">
     <div class="row"><div class="grow"><b>当前日报</b><div class="hint" id="reportMeta">尚未加载</div></div></div>
     <div style="overflow:auto;margin-top:10px">
-      <table><thead><tr><th>检查</th><th>资产</th><th>状态</th><th>详情</th><th>证据</th></tr></thead><tbody id="checks"></tbody></table>
+      <table><thead><tr><th>检查</th><th>资产</th><th>状态</th><th>通俗说明</th><th>详情</th><th>证据</th></tr></thead><tbody id="checks"></tbody></table>
     </div>
   </section>
   <section class="panel">
@@ -115,7 +115,7 @@ function render(report) {
     ["模型", report.model_status || "-"]
   ].map(x => '<div class="card"><div class="k">' + esc(x[0]) + '</div><div class="v ' + (x[0] === "异常" && Number(x[1]) ? "bad" : x[0] === "观测缺失" && Number(x[1]) ? "warn" : "") + '">' + esc(x[1]) + '</div></div>').join("");
   $("reportMeta").textContent = "任务 " + (report.task_id || "-") + " · 第 " + (report.attempt || "-") + " 次尝试 · " + (report.generated_at || "-") + " · " + (report.summary || "");
-  $("checks").innerHTML = (report.checks || []).map(c => '<tr><td class="mono">' + esc(c.id) + '</td><td>' + esc(c.asset) + '</td><td class="' + statusClass(c.status) + '"><b>' + esc(c.status) + '</b></td><td>' + esc(c.detail) + '</td><td class="mono">' + esc(c.evidence_id) + '</td></tr>').join("") || '<tr><td colspan="5" class="muted">暂无检查明细</td></tr>';
+  $("checks").innerHTML = (report.checks || []).map(c => '<tr><td class="mono">' + esc(c.id) + '</td><td>' + esc(c.asset) + '</td><td class="' + statusClass(c.status) + '"><b>' + esc(c.status) + '</b></td><td>' + esc(c.plain || '—') + '</td><td>' + esc(c.detail) + '</td><td class="mono">' + esc(c.evidence_id) + '</td></tr>').join("") || '<tr><td colspan="6" class="muted">暂无检查明细</td></tr>';
 }
 async function load() {
   showErr("");

@@ -186,6 +186,37 @@ def _evidence_id(scope_id: str, check_id: str, observed_at: str, result: ProbeRe
     return "ev-" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
+def _plain_explanation(check: dict[str, Any], result: ProbeResult) -> str:
+    """把检查结果翻译成值班人员能直接理解的一句话，不做根因推断。"""
+    kind = str(check.get("type"))
+    asset = str(check.get("asset") or check["id"])
+
+    if kind == "prometheus":
+        if result.status == "healthy":
+            return f"监控已采集到 {asset}，服务可见"
+        if result.status == "anomaly":
+            return f"{asset} 的监控指标异常"
+        return f"监控里没有 {asset} 的数据，无法判断"
+
+    if kind == "http":
+        if result.status == "healthy":
+            return f"{asset} 的 HTTP 入口能打开，不代表业务功能一定正常"
+        if result.status == "anomaly":
+            if "HTTP 5" in result.detail:
+                return f"{asset} 的接口报错，页面或请求可能失败"
+            return f"{asset} 的接口打不开或返回异常"
+        return f"没有拿到 {asset} 的 HTTP 结果，无法判断"
+
+    if kind == "docker":
+        if result.status == "healthy":
+            return f"{asset} 容器正在运行"
+        if result.status == "anomaly":
+            return f"{asset} 容器存在，但没有运行"
+        return f"没找到 {asset} 容器，无法判断"
+
+    return f"{asset} 检查结果：{result.detail}"
+
+
 def _build_report(
     *,
     scope: dict[str, Any],
@@ -247,12 +278,13 @@ def _report_markdown(report: dict[str, Any]) -> str:
         "",
         "## 检查明细",
         "",
-        "| 检查 | 资产 | 状态 | 详情 | 证据 |",
-        "|---|---|---|---|---|",
+        "| 检查 | 资产 | 状态 | 通俗说明 | 详情 | 证据 |",
+        "|---|---|---|---|---|---|",
     ]
     for c in report["checks"]:
         lines.append(
             f"| {c['id']} | {c.get('asset') or '-'} | {c['status']} | "
+            f"{str(c.get('plain') or '-').replace('|', '/')[:180]} | "
             f"{str(c['detail']).replace('|', '/')[:180]} | `{c['evidence_id']}` |"
         )
     if report["unobservable_assets"]:
@@ -478,6 +510,7 @@ def run_inspection(
                 "observed_at": observed,
                 "status": result.status,
                 "detail": result.detail,
+                "plain": _plain_explanation(check, result),
                 "duration_ms": result.duration_ms,
                 "evidence_id": _evidence_id(scope_id, str(check["id"]), observed, result),
             })
