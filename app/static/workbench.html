@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" data-page-node-id="JJsyCjoq6srQtfbO9uzcwv">
 <title>AIOps 控制台</title>
 <meta name="description" content="状态总览、告警接入、多岗与单岗诊断、人工审批执行、轨迹回放，全部在单页内完成。" data-page-node-id="cDVa3qbyok5gpjaSq8N7T4">
-  <link rel="stylesheet" href="/static/wb-theme.css?v=64">
-  <link rel="stylesheet" href="/static/mobile.css?v=10">
+  <link rel="stylesheet" href="/static/wb-theme.css?v=65">
+  <link rel="stylesheet" href="/static/mobile.css?v=12">
 
 <style>/* 页面特有覆盖：其余样式见 wb-theme.css */</style>
 <script>
@@ -2729,9 +2729,11 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
 
 <div id="ctlBar" class="ctl-bar">
   <b>运行开关</b><span id="ctlAuto">自动诊断（只读）：-</span><span id="ctlExec">执行链：-</span><span id="ctlRemed">免审批修复：-</span>
-  <button id="ctlAutoToggle" class="ctl-switch" type="button" aria-pressed="false">自动诊断</button>
-  <button id="ctlExecToggle" class="ctl-switch" type="button" aria-pressed="false">审批后执行</button>
-  <button id="ctlSettings" class="ctl-switch" type="button" aria-haspopup="dialog">设置</button>
+  <div id="ctlActions">
+    <button id="ctlAutoToggle" class="ctl-switch" type="button" aria-pressed="false">自动诊断</button>
+    <button id="ctlExecToggle" class="ctl-switch" type="button" aria-pressed="false">审批后执行</button>
+    <button id="ctlSettings" class="ctl-switch" type="button" aria-haspopup="dialog">设置</button>
+  </div>
   <span id="ctlWorker">自动诊断进程：-</span><span id="ctlBudget">预算：-</span><span id="ctlHint"></span><span id="ctlWarn"></span>
 </div>
 <script>
@@ -2755,7 +2757,7 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
     const paintAuto=()=>{
       autoBtn.classList.toggle("is-on",autoOn);
       autoBtn.setAttribute("aria-pressed",autoOn?"true":"false");
-      autoBtn.innerHTML="<span class='dot'></span>自动诊断："+(autoOn?"已开启":"已关闭");
+      autoBtn.innerHTML="<span class='dot'></span>自动诊断："+(autoOn?"开":"关");
       autoBtn.title=autoOn?"点击关闭：只停止新告警自动开案，不杀正在跑的诊断":"点击开启：新告警自动进入只读三岗；不会执行任何写操作";
     };
     paintAuto();
@@ -2777,7 +2779,7 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
     const paint=()=>{
       btn.classList.toggle("is-on",execOn);
       btn.setAttribute("aria-pressed",execOn?"true":"false");
-      btn.innerHTML="<span class='dot'></span>审批后执行："+(execOn?"已开启":"已关闭");
+      btn.innerHTML="<span class='dot'></span>审批后执行："+(execOn?"开":"关");
       btn.title=execOn?"点击关闭：回到演练模式，平台不执行任何写命令":"点击开启：允许你在工作台逐单审批后执行白名单动作；平台仍不会无审批自动执行";
     };
     paint();

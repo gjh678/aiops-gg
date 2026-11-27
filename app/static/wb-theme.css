@@ -238,6 +238,7 @@ a:hover { color: var(--primary-hover); }
 }
 .ctl-switch.is-on:hover { background: #45a715; border-color: #45a715; color: #fff; }
 .ctl-switch .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .85; }
+#ctlActions { display: flex; align-items: center; gap: 8px; }
 
 .body { display: grid; grid-template-columns: var(--sider) minmax(0, 1fr); align-items: start; }
 
