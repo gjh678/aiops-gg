@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -52,6 +53,7 @@ def switches(request: Request) -> dict[str, Any]:
         "worker": worker.status() if worker else {"running": False},
         "budget": {"per_run_usd": s.budget_usd_per_run, "per_day_usd": s.budget_usd_per_day},
         "targets": {"prometheus": s.prometheus_url, "loki": s.loki_url},
+        "execution": {"ssh_host": os.environ.get("AIOPS_SSH_HOST", "").strip()},
         "event_db": s.event_db_path,
         "assets": s.assets_path,
     }

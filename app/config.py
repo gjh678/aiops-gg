@@ -98,6 +98,14 @@ class Settings(BaseSettings):
     # 连续 N 次满足期望区间才算恢复；间隔不要小于 Prometheus 的抓取间隔。
     recovery_interval_s: float = Field(default=10.0, gt=0)
     recovery_max_wait_s: float = Field(default=120.0, gt=0)
+    # 业务级恢复探针：HTTP + JSON 断言，优先级高于 PromQL 探针
+    business_probes_path: str = "ops/probes/business.json"
+    # 业务探针 worker：周期性探测，连续失败生成标准告警（默认关闭，部署时显式开启）
+    business_probe_enabled: bool = False
+    business_probe_interval_s: float = Field(default=5.0, ge=0.5)
+    business_probe_fail_threshold: int = Field(default=3, ge=1)
+    business_probe_recover_threshold: int = Field(default=3, ge=1)
+    business_probe_state_path: str = "ops/state/business_probe_state.json"
 
     # ---------- 自动关单（高置信度误报） ----------
     # 只对「root_cause=none + 置信度达标 + 零处置步骤 + 证据引用完整」的工单生效。

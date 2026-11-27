@@ -41,9 +41,11 @@ def _record(path: str, code: int, seconds: float) -> None:
 def _check_http(url: str, timeout: float) -> tuple[bool, float]:
     started = time.perf_counter()
     try:
-        with urllib.request.urlopen(url.rstrip("/") + "/health", timeout=timeout) as resp:
+        # 必须验下游的业务端点：/health 永远 200，redis 挂了也看不出来。
+        # /work 会继续向下游递归，整条链路可用才返回 200。
+        with urllib.request.urlopen(url.rstrip("/") + "/work", timeout=timeout) as resp:
             resp.read(256)
-        ok = True
+        ok = resp.status == 200
     except Exception:
         ok = False
     return ok, (time.perf_counter() - started) * 1000

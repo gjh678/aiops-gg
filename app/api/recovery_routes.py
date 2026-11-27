@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from app.auth import require_access
+from app.business_probe import business_probe_catalog
 from app.config import get_settings
 from app.recovery import RecoveryChecker, probe_catalog
 from tools.prometheus import PrometheusClient
@@ -31,7 +32,7 @@ class CheckRequest(BaseModel):
 
 @router.get("/probes")
 async def list_probes() -> dict[str, Any]:
-    probes = probe_catalog()
+    probes = probe_catalog() + business_probe_catalog()
     return {"count": len(probes), "probes": probes}
 
 

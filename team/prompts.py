@@ -37,6 +37,8 @@ DIAGNOSIS_SCHEMA = """\
   "observed_symptoms": ["已观察到的事实，不推断影响范围"],
   "root_cause_hypothesis": "待证实根因；没有足够证据时不要写成确定结论",
   "open_questions": ["仍需核对的事项"],
+  "excluded_candidates": [{"candidate": "被排除的候选组件", "reason": "排除依据",
+                           "evidence_refs": ["E1"]}],
   "proposed_actions": [{"target": "目标名称", "runtime_type": "docker|systemd|unknown",
                         "preconditions": ["执行前必须核对的条件"]}],
   "action_risks": ["建议动作的风险"],
@@ -76,6 +78,8 @@ _ROLE_RULES = {
         "你可以使用只读工具取证（Prometheus 指标/抓取目标/告警、容器与日志、主机进程/磁盘/内存、运维知识库）。先取证再下结论；"
         "若证据显示没有故障，root_cause 填 none，summary 以「未发现故障」开头并给出反证；"
         "每条 finding 必须引用 evidence 的 id，未证实的假设放进 unverified。"
+        "对每个未选中的可疑组件，必须写入 excluded_candidates，并给出排除依据与证据引用；"
+        "没有排除任何候选时留空数组。"
         "把观察到的现象、根因假设与待确认项分开；探针不可达不能直接断言重启即可恢复。"
         "建议动作必须给出目标运行时类型、前置条件与风险；未知类型不要建议可执行命令。\n"
         "## 证据标签（强制）\n"

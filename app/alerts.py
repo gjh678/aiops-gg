@@ -328,14 +328,22 @@ def stats(items: list[dict[str, Any]] | None = None) -> dict[str, int]:
     return out
 
 
-def resolve_by_fingerprint(fingerprint: str, note: str = "Alertmanager 已恢复") -> int:
-    """收到 resolved 事件时，按 fingerprint 把之前的 firing 记录收掉。"""
+def resolve_by_fingerprint(
+    fingerprint: str,
+    note: str = "Alertmanager 已恢复",
+    *,
+    resolved_by: str = "alertmanager",
+) -> int:
+    """收到 resolved 事件时，按 fingerprint 把之前的 firing 记录收掉。
+
+    resolved_by 必须如实传：业务探针自己恢复的告警不能记成 Alertmanager 收的。
+    """
     if not fingerprint:
         return 0
     return _patch(
         lambda a: a.get("fingerprint") == fingerprint and a.get("state") != STATE_RESOLVED,
         {"state": STATE_RESOLVED, "status": "resolved",
-         "resolved_at": _now(), "resolved_by": "alertmanager", "resolution": note},
+         "resolved_at": _now(), "resolved_by": resolved_by, "resolution": note},
     )
 
 

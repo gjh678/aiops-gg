@@ -640,8 +640,10 @@ async def _approve_and_execute_locked(
     workflow.record(case, TeamStatus.VERIFYING, actor=req.actor, action="execute",
                     detail="命令执行成功，开始自动采证", result=record)
     verdict = await _recovery_verdict(alert_name, instance, fallback_gap=15.0)
+    basis = ("自动采证（业务探针）" if verdict.get("mode") == "business_probe"
+             else "自动采证（Prometheus 告警/目标/实例 up）")
     case.verification = {
-        "basis": "自动采证（Prometheus 告警/目标/实例 up）",
+        "basis": basis,
         "result": "；".join(verdict.get("reasons", [])[:8]),
         "checked_by": "系统",
         "checked_at": workflow._now(),
@@ -710,7 +712,7 @@ async def _recovery_verdict(alert_name: str, instance: str, *, fallback_gap: flo
     return {
         "passed": check.passed,
         "conclusive": True,
-        "mode": "probe",
+        "mode": check.mode,
         "reasons": [check.reason],
         "before": None,
         "after": check.to_dict(),
@@ -752,7 +754,8 @@ async def _close_on_evidence(
     """
     if verdict.get("passed") and verdict.get("conclusive") and _platform_execution(case):
         case.verification = {
-            "basis": "自动采证（Prometheus 告警/抓取目标/实例 up）",
+            "basis": ("自动采证（业务探针）" if verdict.get("mode") == "business_probe"
+                      else "自动采证（Prometheus 告警/抓取目标/实例 up）"),
             "result": "；".join(verdict.get("reasons", [])[:8]),
             "checked_by": "系统",
             "checked_at": workflow._now(),
@@ -779,7 +782,8 @@ async def _close_on_evidence(
             return True
         return False
     case.verification = {
-        "basis": "自动采证（Prometheus 告警/抓取目标/实例 up）",
+        "basis": ("自动采证（业务探针）" if verdict.get("mode") == "business_probe"
+                  else "自动采证（Prometheus 告警/抓取目标/实例 up）"),
         "result": "；".join(verdict.get("reasons", [])[:8]) or "采证数据不足，不判通过",
         "checked_by": "系统",
         "checked_at": workflow._now(),

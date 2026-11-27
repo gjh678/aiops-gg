@@ -44,48 +44,58 @@
     {
       "service_id": "svc-frontend",
       "name": "frontend",
-      "asset_id": "host-vm-01",
+      "asset_id": "host-cloud-01",
       "port": 8081,
       "depends_on": [
         "svc-carts",
         "svc-catalogue",
         "svc-orders"
       ],
-      "metrics_target": "ms-frontend:8081"
+      "metrics_target": "ms-frontend:8081",
+      "runtime_type": "docker",
+      "runtime_id": "ms-frontend"
     },
     {
       "service_id": "svc-carts",
       "name": "carts",
-      "asset_id": "host-vm-01",
+      "asset_id": "host-cloud-01",
       "port": 8082,
       "depends_on": [
         "svc-redis"
       ],
-      "metrics_target": "ms-carts:8082"
+      "metrics_target": "ms-carts:8082",
+      "runtime_type": "docker",
+      "runtime_id": "ms-carts"
     },
     {
       "service_id": "svc-catalogue",
       "name": "catalogue",
-      "asset_id": "host-vm-01",
+      "asset_id": "host-cloud-01",
       "port": 8083,
-      "metrics_target": "ms-catalogue:8083"
+      "metrics_target": "ms-catalogue:8083",
+      "runtime_type": "docker",
+      "runtime_id": "ms-catalogue"
     },
     {
       "service_id": "svc-orders",
       "name": "orders",
-      "asset_id": "host-vm-01",
+      "asset_id": "host-cloud-01",
       "port": 8084,
       "depends_on": [
         "svc-carts",
         "svc-redis"
       ],
-      "metrics_target": "ms-orders:8084"
+      "metrics_target": "ms-orders:8084",
+      "runtime_type": "docker",
+      "runtime_id": "ms-orders"
     },
     {
       "service_id": "svc-redis",
       "name": "redis",
-      "asset_id": "host-vm-01",
-      "port": 0
+      "asset_id": "host-cloud-01",
+      "port": 0,
+      "runtime_type": "docker",
+      "runtime_id": "ms-redis"
     }
   ]
 }

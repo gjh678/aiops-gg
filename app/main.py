@@ -50,6 +50,7 @@ async def lifespan(app: FastAPI):
     )
     worker = None
     inspection_scheduler = None
+    business_probe_worker = None
     if settings.aiops_autodiagnose == "on" and get_runtime().key_configured():
         try:
             from app.api.team_routes import get_orchestrator
@@ -86,6 +87,27 @@ async def lifespan(app: FastAPI):
         except Exception as exc:  # noqa: BLE001 - 巡检起不来不能拖垮平台
             logger.error("P0 inspection scheduler failed to start: %s", exc)
     app.state.inspection_scheduler = inspection_scheduler
+    if settings.business_probe_enabled:
+        try:
+            from app.business_probe import load_business_probes
+            from app.business_probe_worker import BusinessProbeWorker
+
+            probes = load_business_probes(settings.business_probes_path)
+            if probes:
+                business_probe_worker = BusinessProbeWorker(
+                    probes,
+                    interval_s=settings.business_probe_interval_s,
+                    fail_threshold=settings.business_probe_fail_threshold,
+                    recover_threshold=settings.business_probe_recover_threshold,
+                    state_path=settings.business_probe_state_path,
+                )
+                await business_probe_worker.start()
+                logger.info("business probe worker started: %s", ",".join(sorted(probes)))
+            else:
+                logger.warning("business probe enabled but no probes loaded")
+        except Exception as exc:  # noqa: BLE001 - 探针起不来不能拖垮平台
+            logger.error("business probe worker failed to start: %s", exc)
+    app.state.business_probe_worker = business_probe_worker
     try:
         # Mount 不会自动执行子应用的 lifespan；MCP 的 session manager 必须
         # 在主应用 lifespan 内显式启动，否则请求会报 Task group not initialized。
@@ -100,6 +122,8 @@ async def lifespan(app: FastAPI):
             await worker.stop()
         if inspection_scheduler is not None:
             await inspection_scheduler.stop()
+        if business_probe_worker is not None:
+            await business_probe_worker.stop()
         logger.info("service stopping")
 
 

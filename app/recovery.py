@@ -44,6 +44,9 @@ import time
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
+from app import business_probe as business_probes_module
+from app.config import get_settings
+
 # --------------------------------------------------------------------------
 # 探针定义
 # --------------------------------------------------------------------------
@@ -322,9 +325,10 @@ class RecoveryResult:
     attempts: int = 0
     elapsed_s: float = 0.0
     samples: list[float | None] = field(default_factory=list)
+    business: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out = {
             "passed": self.passed,
             "alertname": self.alertname,
             "mode": self.mode,
@@ -337,6 +341,9 @@ class RecoveryResult:
             "elapsed_s": round(self.elapsed_s, 2),
             "samples": self.samples,
         }
+        if self.business is not None:
+            out["business"] = self.business
+        return out
 
 
 def _numeric_samples(payload: dict[str, Any]) -> list[float]:
@@ -389,11 +396,22 @@ class RecoveryChecker:
         interval_s: float = 10.0,
         max_wait_s: float = 120.0,
         probes: dict[str, Probe] | None = None,
+        business_probes: dict[str, business_probes_module.BusinessProbe] | None = None,
+        business_fetch: Any | None = None,
     ) -> None:
         self.client = client
         self.interval_s = interval_s
         self.max_wait_s = max_wait_s
         self.probes = probes if probes is not None else load_overrides()
+        self.business_probes = (
+            business_probes
+            if business_probes is not None
+            else business_probes_module.load_business_probes(
+                get_settings().business_probes_path
+            )
+        )
+        # 测试可注入同步 fetch；默认在调用时取模块属性，方便 monkeypatch
+        self.business_fetch = business_fetch
         # 从规则解析出来的阈值缓存：同一个告警只查一次 /api/v1/rules
         self._resolved: dict[str, Probe] = {}
 
@@ -433,11 +451,97 @@ class RecoveryChecker:
         max_wait_s: float | None = None,
         interval_s: float | None = None,
     ) -> RecoveryResult:
-        """症状探针优先；没有探针才回退到告警状态。"""
+        """业务探针优先 → PromQL 症状探针 → 告警状态兜底。"""
+        business = self.business_probes.get(alertname)
+        if business is not None:
+            return await self._business_loop(business, max_wait_s, interval_s)
+
         probe = await self._resolved_probe(alertname)
         if probe is not None:
             return await self._probe_loop(alertname, probe, max_wait_s, interval_s)
         return await self._alert_state_loop(alertname, max_wait_s, interval_s)
+
+    async def _business_loop(
+        self,
+        probe: business_probes_module.BusinessProbe,
+        max_wait_s: float | None,
+        interval_s: float | None,
+    ) -> RecoveryResult:
+        """连续 N 次业务断言通过才算恢复；HTTP 200 但业务失败不计入。"""
+        budget = probe.max_wait_s if max_wait_s is None else max_wait_s
+        step = probe.interval_s if interval_s is None else interval_s
+        fetch = self.business_fetch or business_probes_module.run_sample
+        started = time.monotonic()
+        deadline = started + budget
+        samples: list[float | None] = []
+        details: list[dict[str, Any]] = []
+        good = 0
+        attempts = 0
+        last_reason = ""
+
+        while True:
+            attempts += 1
+            try:
+                sample = await asyncio.to_thread(fetch, probe)
+            except Exception as exc:  # 探针自身失败不能当成恢复
+                sample = business_probes_module.BusinessSample(
+                    ok=False,
+                    reason=f"业务探针执行失败：{type(exc).__name__}: {exc}",
+                )
+            last_reason = "" if sample.ok else sample.reason
+            samples.append(1.0 if sample.ok else 0.0)
+            details.append(sample.to_dict())
+
+            good = good + 1 if sample.ok else 0
+            if good >= probe.min_samples:
+                return RecoveryResult(
+                    passed=True,
+                    alertname=probe.alertname,
+                    mode="business_probe",
+                    reason=(
+                        f"业务探针连续 {good} 次通过"
+                        f"（{probe.name or probe.url}，{sample.reason}）"
+                    ),
+                    probe=probe.url,
+                    observed=1.0,
+                    threshold=1.0,
+                    unit="业务通过",
+                    attempts=attempts,
+                    elapsed_s=time.monotonic() - started,
+                    samples=samples,
+                    business={
+                        "url": probe.url,
+                        "consecutive_required": probe.min_samples,
+                        "samples": details[-10:],
+                    },
+                )
+
+            if time.monotonic() + step > deadline:
+                break
+            await asyncio.sleep(step)
+
+        base = (
+            f"等待 {budget:.0f}s 业务仍未恢复"
+            f"（需连续 {probe.min_samples} 次通过，当前连续 {good} 次）"
+        )
+        return RecoveryResult(
+            passed=False,
+            alertname=probe.alertname,
+            mode="business_probe",
+            reason=f"{base}：{last_reason}" if last_reason else base,
+            probe=probe.url,
+            observed=samples[-1] if samples else None,
+            threshold=1.0,
+            unit="业务通过",
+            attempts=attempts,
+            elapsed_s=time.monotonic() - started,
+            samples=samples,
+            business={
+                "url": probe.url,
+                "consecutive_required": probe.min_samples,
+                "samples": details[-10:],
+            },
+        )
 
     async def _probe_loop(
         self,

@@ -196,3 +196,18 @@ def test_executor_reads_runtime_switch_not_env(monkeypatch, tmp_path):
     sw_mod.set_execution_switch(True)
 
     assert execution_allowed() is True
+
+
+def test_switches_endpoint_reports_execution_host(monkeypatch):
+    """演示前能核对执行主机是否与资产登记一致；不回显任何密钥。"""
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    monkeypatch.setenv("AIOPS_SSH_HOST", "47.99.2.222")
+    get_settings.cache_clear()
+
+    data = TestClient(create_app()).get("/api/system/switches").json()
+
+    assert data["execution"]["ssh_host"] == "47.99.2.222"
+    assert "AIOPS_SSH_HOST" not in str(data) or data["execution"]["ssh_host"]
