@@ -313,6 +313,9 @@ function isStatusCommand(text) {
 
 // 自动处置：由系统身份触发「批准 + 执行 + 采证」，工单记为系统操作而非人工修复。
 const BOT_ACTOR = (process.env.WECOM_BOT_ACTOR || "aiops-agent").trim();
+// 赛前默认关闭：比赛要求工作台人工审批，禁止机器人代批/批量开案。
+const BATCH_ENABLED = String(process.env.WECOM_BATCH_ENABLED || "off").toLowerCase() === "on";
+const AUTO_DISPOSE_ENABLED = String(process.env.WECOM_AUTO_DISPOSE || "off").toLowerCase() === "on";
 
 function isAutoRemedyCommand(text) {
   return /^(?:请|帮我|给我)?\s*(?:自动处置|自动处理|自动修复|一键处置|批准执行|执行处置|执行方案)\s*(?:[A-Za-z0-9_-]{6,})?\s*$/i.test(
@@ -321,6 +324,10 @@ function isAutoRemedyCommand(text) {
 }
 
 async function runAutoRemedy(chat, explicitCaseId = "") {
+  if (!AUTO_DISPOSE_ENABLED) {
+    await sendTextToLastChat(chat, "⛔ **自动处置已在赛前关闭**\n> 比赛演示只允许在工作台人工审批执行。");
+    return;
+  }
   const caseId = String(explicitCaseId || (teamJob && teamJob.caseId) || "").trim();
   if (!caseId) {
     await sendTextToLastChat(chat, "没有可处置的工单：请先回复「处理」启动多岗协同，或回复「自动处置 <工单号>」。");
@@ -571,6 +578,10 @@ async function waitJobDone(caseId) {
 }
 
 async function runBatchTeam(chat, frame, onlyUnhandled) {
+  if (!BATCH_ENABLED) {
+    await sendTextToLastChat(chat, "⛔ **批量诊断已在赛前关闭**\n> 请在工作台逐条诊断，或让业务探针自动开案。");
+    return;
+  }
   if (teamJob && !teamJob.done) {
     await sendTextToLastChat(chat, `已有诊断任务运行中：${teamJob.caseId}，请等它结束后再批量。`);
     return;
@@ -626,6 +637,10 @@ async function runBatchTeam(chat, frame, onlyUnhandled) {
 }
 
 async function runBatchRemedy(chat, actor) {
+  if (!BATCH_ENABLED || !AUTO_DISPOSE_ENABLED) {
+    await sendTextToLastChat(chat, "⛔ **批量自动处置已在赛前关闭**\n> 比赛演示只允许在工作台人工审批执行。");
+    return;
+  }
   let cases = [];
   try {
     const r = await fetch(`${BASE}/api/team/cases?limit=50`, { headers: headers() });

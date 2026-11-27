@@ -116,6 +116,18 @@ class TestPolicy:
     def test_tolerates_bad_timestamp(self):
         assert decide(_alert(starts_at="not-a-time"))["action"] == "enqueue"
 
+    def test_alert_allowlist_filters_non_business_alerts(self, monkeypatch):
+        from app.config import get_settings
+
+        monkeypatch.setenv("AUTODIAGNOSE_ALERT_ALLOWLIST", "OrderBusinessDown")
+        get_settings.cache_clear()
+
+        skipped = decide(_alert(alertname="InstanceDown"))
+        assert skipped["action"] == "skip" and "白名单" in skipped["reason"]
+
+        allowed = decide(_alert(alertname="OrderBusinessDown"))
+        assert allowed["action"] == "enqueue"
+
 
 class TestWorker:
     async def test_tick_creates_case(self, store, tmp_path):

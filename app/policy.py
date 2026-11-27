@@ -58,6 +58,19 @@ def decide(
                 "priority": "P3"}
 
     labels = alert.get("labels") or {}
+    allowlist = {
+        item.strip()
+        for item in str(get_settings().autodiagnose_alert_allowlist or "").split(",")
+        if item.strip()
+    }
+    if allowlist:
+        name = str(alert.get("alertname") or labels.get("alertname") or "").strip()
+        if name not in allowlist:
+            return {
+                "action": "skip",
+                "reason": f"alertname={name or '未知'} 不在自动开案白名单（{','.join(sorted(allowlist))}）",
+                "priority": "P3",
+            }
     asset_id = str(labels.get("asset_id") or alert.get("asset_id") or "").strip()
     if not asset_id:
         return {"action": "skip", "reason": "缺少 asset_id 标签，无法定位资产（进入标签治理）", "priority": "P2"}

@@ -40,9 +40,9 @@ class Settings(BaseSettings):
     llm_max_tokens: int = Field(default=2048, gt=0)
 
     # ---------- 预算闸门（护栏层雏形） ----------
-    # 单次运行 $0.10：实测一次"三岗 + 16 次工具调用"的诊断约 $0.06，
-    # 原来设 $0.05 会在诊断中途被闸门掐断（报 role_failed:diagnosis:budget），演示会随机失败。
-    budget_usd_per_run: float = Field(default=0.10, gt=0)
+    # 单次运行 $0.20：2026-11-27 演练实测一轮三岗诊断约 $0.10，
+    # 0.10 会让第二张工单直接 role_failed:diagnosis:budget；留出重试与复盘余量。
+    budget_usd_per_run: float = Field(default=0.20, gt=0)
     budget_usd_per_day: float = Field(default=1.0, gt=0)
 
     # ---------- 访问控制 ----------
@@ -140,6 +140,8 @@ class Settings(BaseSettings):
     chat_probe_timeout_s: float = Field(default=1.2, gt=0, le=5)
     autodiagnose_min_severity: str = "critical"
     autodiagnose_min_age_s: int = 60
+    # 赛事期间只让业务级告警自动开案；空 = 不限制（保持原有行为）
+    autodiagnose_alert_allowlist: str = ""
     # 常驻故障演示靶子（demo-unreachable）不自动开案，避免持续烧预算；
     # 需要演示自动开案时把它置空。
     autodiagnose_skip_services: str = "demo-unreachable"

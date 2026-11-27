@@ -141,6 +141,36 @@ async def _auto_close_if_false_positive(case: TeamCase, orchestrator: Orchestrat
         alerts.resolve_for_case(case.case_id, "系统:高置信度误报", "高置信度误报自动关单")
 
 
+_JOB_TERMINAL = {
+    TeamStatus.CLOSED, TeamStatus.REJECTED, TeamStatus.CANCELLED, TeamStatus.ABORTED,
+}
+
+
+def check_alert_job_guard(alert_id: str, store: TicketStore) -> None:
+    """同一告警已有活动工单或已恢复时，禁止再开新案。
+
+    自动开案白名单只能约束 webhook；企业微信批量/人工点击仍可能对同一告警
+    再开一张。这里做统一入口护栏，避免重复诊断、预算被耗光。
+    """
+    if not alert_id:
+        return
+    alert = next((a for a in alerts.load_all() if a.get("id") == alert_id), None)
+    if alert is None:
+        return
+    state = str(alert.get("state") or "").lower()
+    status = str(alert.get("status") or "").lower()
+    if state in {"resolved", "ignored"} or status == "resolved":
+        raise HTTPException(status_code=409, detail="告警已恢复或已忽略，不再开案；请刷新告警列表")
+    case_id = str(alert.get("case_id") or "")
+    if case_id:
+        existing = store.load(case_id)
+        if existing is not None and existing.status not in _JOB_TERMINAL:
+            raise HTTPException(
+                status_code=409,
+                detail=f"该告警已有处理工单 {case_id}，请直接打开该工单",
+            )
+
+
 async def _run_job(case_id, req, orchestrator, store):
     try:
         case = await orchestrator.start(req.query, case_id=case_id, alert_id=req.alert_id)
@@ -163,6 +193,7 @@ async def start_job(
 ) -> dict:
     if any(not task.done() for task in _tasks):
         raise HTTPException(status_code=409, detail="已有诊断任务运行中，请等待完成")
+    check_alert_job_guard(req.alert_id, store)
     case_id = new_case_id()
     snapshot = jobs.create(case_id, req.query, alert_id=req.alert_id, source=req.source)
     task = asyncio.create_task(_run_job(case_id, req, orchestrator, store))
@@ -200,6 +231,7 @@ async def run_team(
     store: TicketStore = Depends(get_store),
 ) -> dict:
     """跑完整三岗（调度 → 诊断 → 处置），停在待人工审批，绝不自行动手。"""
+    check_alert_job_guard(req.alert_id, store)
     case = await orchestrator.start(req.query, alert_id=req.alert_id)
     if req.alert_id:
         alerts.link_case(req.alert_id, case.case_id)

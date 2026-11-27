@@ -83,13 +83,13 @@ def test_records_are_auditable():
 def test_default_run_budget_fits_a_real_three_role_case():
     """护栏不能把正常业务掐死。
 
-    实测：一次三岗 + 16 次工具调用的诊断约 $0.06。单次上限若仍设 $0.05，
-    诊断会在中途触发 LLMBudgetExceeded → 事件 failed（role_failed:diagnosis:budget），
-    演示会随机失败。这里把"上限必须能覆盖一次完整诊断"钉成回归测试。
+    2026-11-27 演练实测：一轮三岗诊断约 $0.10，设 $0.10 时第二张工单
+    直接 role_failed:diagnosis:budget。单次上限必须覆盖一次完整诊断并留余量，
+    这里钉成 >= $0.20 的回归测试。
     """
     from app.config import get_settings
 
     get_settings.cache_clear()
     settings = get_settings()
-    assert settings.budget_usd_per_run >= 0.08
+    assert settings.budget_usd_per_run >= 0.20
     assert settings.budget_usd_per_run < settings.budget_usd_per_day

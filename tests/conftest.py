@@ -16,6 +16,8 @@ def _isolate_env(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_API_KEY", "")
     # 清掉访问令牌，否则所有接口都会 401（需要令牌的测试会自己设置）
     monkeypatch.setenv("ACCESS_TOKEN", "")
+    # 线上 .env 可能配置了赛事白名单；测试默认清空，白名单专项测试自己设置。
+    monkeypatch.setenv("AUTODIAGNOSE_ALERT_ALLOWLIST", "")
     # 隔离值班台运行时开关：线上 ops/state/switches.json 可能开着自动修复，
     # 不能让它改变测试对默认开关的断言。
     from app import switches as switches_mod

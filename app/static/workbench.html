@@ -487,14 +487,14 @@ function api(path,opt){
   var o=opt||{},headers={};
   for(var k in (o.headers||{}))headers[k]=o.headers[k];
   if(TOKEN)headers["X-Access-Token"]=TOKEN;
-  /* 10 秒超时：不给超时的话，请求一旦挂住，界面就永远停在「加载中」，
-     用户完全看不出是网络问题还是代码问题 */
+  /* 60 秒超时：审批执行要跑 SSH + 采证，10 秒会在服务器完成前误报超时，
+     用户会重复点击并看到「已关单」；普通查询也留足余量。 */
   var ctrl=null,tid=null;
   try{ctrl=new AbortController();}catch(e){}
   var opts={method:o.method||"GET",headers:headers,body:o.body};
   if(ctrl){
     opts.signal=ctrl.signal;
-    tid=setTimeout(function(){try{ctrl.abort();}catch(e){}},10000);
+    tid=setTimeout(function(){try{ctrl.abort();}catch(e){}},60000);
   }
   function done(){if(tid)clearTimeout(tid);}
   return fetch(path,opts).then(function(r){
@@ -522,7 +522,7 @@ function api(path,opt){
     });
   }).catch(function(e){
     done();
-    if(e && (e.name==="AbortError"||/abort/i.test(e.message||"")))throw new Error("请求超时（10 秒无响应）："+path);
+    if(e && (e.name==="AbortError"||/abort/i.test(e.message||"")))throw new Error("请求超时（60 秒无响应）："+path);
     throw e;
   });
 }

@@ -278,13 +278,25 @@ def unsilence(alert_id: str) -> int:
 
 
 def link_case(alert_id: str, case_id: str) -> int:
-    """从告警发起诊断：告警进入「处理中」。"""
+    """从告警发起诊断：告警进入「处理中」。
+
+    已 resolved / ignored 的告警不能被迟到的工单翻回处理中；
+    否则会出现「业务已恢复、告警还挂在 investigating」的假活动告警。
+    """
     if not alert_id:
         return 0
-    return _patch(
-        lambda a: a.get("id") == alert_id,
-        {"state": STATE_INVESTIGATING, "case_id": case_id, "linked_at": _now()},
-    )
+    items = load_all()
+    hit = 0
+    for item in items:
+        if item.get("id") != alert_id:
+            continue
+        if item.get("state") not in (STATE_OPEN, STATE_INVESTIGATING):
+            continue
+        item.update({"state": STATE_INVESTIGATING, "case_id": case_id, "linked_at": _now()})
+        hit += 1
+    if hit:
+        _rewrite(items)
+    return hit
 
 
 def resolve_for_case(case_id: str, actor: str = "", reason: str = "") -> int:
