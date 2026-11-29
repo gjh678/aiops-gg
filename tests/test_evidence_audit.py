@@ -87,6 +87,7 @@ DIAG_FP = {
          "support_evidence_refs": ["E1"], "confidence": 0.95}
     ],
     "evidence": [FULL_EVIDENCE],
+    "excluded_candidates": [],
     "unverified": [],
 }
 REM_FP = {
@@ -135,6 +136,22 @@ def test_audit_marks_complete_when_all_tags_present():
     assert out["evidence_quality"]["complete"] == 1
     assert out["evidence_quality"]["complete_ratio"] == 1.0
     assert out["findings"][0]["support_evidence_refs"] == ["E1"]
+
+
+def test_audit_uses_observed_at_when_evidence_time_is_missing():
+    stamp = "2026-11-29T13:05:00+08:00"
+    out = audit_diagnosis({
+        "root_cause": "none",
+        "confidence": 0.95,
+        "findings": [{"claim": "抓取正常", "support_evidence_refs": ["E1"]}],
+        "evidence": [{
+            "id": "E1", "tool": "query_metrics", "metric": "up",
+            "value": 1, "unit": "状态", "source": "prometheus",
+        }],
+    }, observed_at=stamp)
+    assert out["evidence"][0]["at"] == stamp
+    assert out["evidence"][0]["complete"] is True
+    assert out["evidence_quality"]["complete_ratio"] == 1.0
 
 
 def test_finding_without_valid_ref_is_moved_to_unverified():
@@ -218,3 +235,38 @@ async def test_orchestrator_does_not_auto_close_when_steps_exist():
     case = await orchestrator.start("CPU 使用率告警")
     assert await orchestrator.auto_close_false_positive(case, min_confidence=0.9) is False
     assert case.status is TeamStatus.AWAITING_APPROVAL
+
+
+async def test_orchestrator_repairs_incomplete_diagnosis():
+    incomplete = {
+        "root_cause": "ms-carts",
+        "confidence": 0.8,
+        "summary": "ms-carts 探针失败",
+        "findings": [],
+        "evidence": [{"id": "E1", "tool": "query_metrics", "summary": "ms-carts up=0"}],
+        "excluded_candidates": None,
+    }
+    repaired = {
+        "root_cause": "ms-carts",
+        "confidence": 0.9,
+        "summary": "ms-carts 不可达，ms-orders 正常",
+        "findings": [
+            {"id": "F1", "claim": "ms-carts up=0", "support_evidence_refs": ["E1"], "confidence": 0.9}
+        ],
+        "evidence": [dict(FULL_EVIDENCE)],
+        "excluded_candidates": [
+            {"candidate": "ms-orders", "reason": "ms-orders 自身健康", "evidence_refs": ["E1"]}
+        ],
+    }
+    rem = {"summary": "重启 ms-carts", "steps": [
+        {"id": "S1", "title": "重启", "command": "docker restart ms-carts"}
+    ], "requires_approval": True}
+    script = [payload_completion(x) for x in (INTAKE, incomplete, repaired, rem)]
+    orchestrator = Orchestrator(ReactRoleRunner.build(ScriptedLLM(script), stub_registry()))
+
+    case = await orchestrator.start("订单业务异常")
+
+    assert case.diagnosis["root_cause"] == "ms-carts"
+    assert case.diagnosis["evidence_quality"]["complete"] == 1
+    assert case.diagnosis["excluded_candidates"][0]["candidate"] == "ms-orders"
+    assert any("契约修复" in note for note in case.role_runs[1].notes)

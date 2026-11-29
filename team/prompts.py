@@ -78,6 +78,8 @@ _ROLE_RULES = {
         "你可以使用只读工具取证（Prometheus 指标/抓取目标/告警、容器与日志、主机进程/磁盘/内存、运维知识库）。先取证再下结论；"
         "若证据显示没有故障，root_cause 填 none，summary 以「未发现故障」开头并给出反证；"
         "每条 finding 必须引用 evidence 的 id，未证实的假设放进 unverified。"
+        "若证据已经定位到具体组件，root_cause 填该组件标识；容器退出码/进程内部原因等未证实细节写入 "
+        "root_cause_hypothesis 与 open_questions，不要因为底层原因未证实就把已定位组件写成 unknown。"
         "对每个未选中的可疑组件，必须写入 excluded_candidates，并给出排除依据与证据引用；"
         "没有排除任何候选时留空数组。"
         "把观察到的现象、根因假设与待确认项分开；探针不可达不能直接断言重启即可恢复。"

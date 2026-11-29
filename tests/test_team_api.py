@@ -59,7 +59,23 @@ def stub_registry() -> ToolRegistry:
 
 
 INTAKE = {"priority": "P1", "affected_services": ["catalogue"], "summary": "接口 5xx 抬头"}
-DIAG = {"root_cause": "catalogue-db 连接池耗尽", "confidence": 0.86, "summary": "连接池打满"}
+DIAG = {
+    "root_cause": "catalogue-db 连接池耗尽",
+    "confidence": 0.86,
+    "summary": "连接池打满",
+    "findings": [
+        {"id": "F1", "claim": "连接池耗尽", "support_evidence_refs": ["E1"], "confidence": 0.86}
+    ],
+    "evidence": [
+        {"id": "E1", "tool": "query_metrics", "metric": "pool_wait",
+         "value": 12, "unit": "个", "source": "prometheus",
+         "at": "2026-11-04T15:40:00+08:00", "summary": "连接池等待升高"}
+    ],
+    "excluded_candidates": [
+        {"candidate": "catalogue", "reason": "应用实例自身指标正常",
+         "evidence_refs": ["E1"]}
+    ],
+}
 REM = {"summary": "扩容连接池", "steps": [{"id": "S1", "title": "扩容连接池"}], "requires_approval": True}
 CLOSE = {"report": "复盘：扩容后恢复", "knowledge_candidate": {"title": "连接池耗尽"}}
 
@@ -180,6 +196,7 @@ FP_DIAG = {
         "value": 8.7, "unit": "%", "source": "prometheus",
         "at": "2026-11-04T15:40:00+08:00", "summary": "CPU 使用率 8.7%",
     }],
+    "excluded_candidates": [],
     "unverified": [],
 }
 FP_REM = {"summary": "无需处置", "steps": [], "requires_approval": False}

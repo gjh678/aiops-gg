@@ -36,7 +36,20 @@ from tools.registry import ToolRegistry
 # --------------------------------------------------------------------------
 
 INTAKE = {"priority": "P1", "affected_services": ["carts"], "summary": "接口 5xx"}
-DIAG = {"root_cause": "carts-db", "confidence": 0.9, "summary": "连接池打满"}
+DIAG = {
+    "root_cause": "carts-db",
+    "confidence": 0.9,
+    "summary": "连接池打满",
+    "findings": [
+        {"id": "F1", "claim": "连接池打满", "support_evidence_refs": ["E1"], "confidence": 0.9}
+    ],
+    "evidence": [
+        {"id": "E1", "tool": "query_metrics", "metric": "pool_wait",
+         "value": 12, "unit": "个", "source": "prometheus",
+         "at": "2026-11-04T15:40:00+08:00", "summary": "连接池等待升高"}
+    ],
+    "excluded_candidates": [],
+}
 REM = {
     "summary": "重启 carts",
     "steps": [{"id": "S1", "title": "重启", "command": "docker restart carts"}],

@@ -16,9 +16,11 @@ import re
 from typing import Callable, Mapping
 
 from agent.core import ReactAgent
+from llm.base import Message
 from llm.errors import classify_llm_error
 from tools.registry import ToolRegistry
 
+from .evidence_audit import diagnosis_contract_issues
 from .orchestrator import RoleRequest
 from .prompts import role_system_prompt
 from .roles import (
@@ -236,6 +238,40 @@ class ReactRoleRunner:
             return self._failed(request, result, "invalid_payload")
         payload = _normalize(payload)
 
+        notes = list(result.notes)
+        steps = _visible_steps(result)
+        total_cost = result.total_cost_usd
+        total_tokens = result.total_tokens
+        elapsed_ms = result.elapsed_ms
+        model = result.model
+        if request.role is Role.DIAGNOSIS:
+            affected = []
+            if isinstance(request.inputs.get("affected_services"), list):
+                affected = request.inputs["affected_services"]
+            issues = diagnosis_contract_issues(payload, affected_services=affected)
+            if issues:
+                repaired, repair_note, repair_meta = await self._repair_diagnosis(
+                    agent, request, payload, issues
+                )
+                notes.extend(repair_note)
+                if repaired is not None:
+                    payload = repaired
+                if repair_meta:
+                    total_cost += repair_meta["cost_usd"]
+                    total_tokens += repair_meta["tokens"]
+                    elapsed_ms += repair_meta["elapsed_ms"]
+                    model = repair_meta["model"] or model
+                    steps.append({
+                        "index": len(steps) + 1,
+                        "action": "contract_repair",
+                        "action_input": {},
+                        "observation_summary": "；".join(issues)[:300],
+                        "latency_ms": repair_meta["elapsed_ms"],
+                        "prompt_tokens": repair_meta["prompt_tokens"],
+                        "completion_tokens": repair_meta["completion_tokens"],
+                        "cost_usd": repair_meta["cost_usd"],
+                    })
+
         return RoleResult(
             role=request.role,
             run_id=request.run_id,
@@ -244,14 +280,71 @@ class ReactRoleRunner:
             summary=_summarize(payload),
             payload=payload,
             phase=request.phase,
-            elapsed_ms=result.elapsed_ms,
-            tokens=result.total_tokens,
-            cost_usd=result.total_cost_usd,
-            model=result.model,
+            elapsed_ms=elapsed_ms,
+            tokens=total_tokens,
+            cost_usd=total_cost,
+            model=model,
             input=_task_input(request),
-            steps=_visible_steps(result),
-            notes=list(result.notes),
+            steps=steps,
+            notes=notes,
         )
+
+    async def _repair_diagnosis(
+        self,
+        agent: ReactAgent,
+        request: RoleRequest,
+        payload: dict,
+        issues: list[str],
+    ) -> tuple[dict | None, list[str], dict | None]:
+        """诊断 JSON 不完整时，做一次无工具的定向修复；失败则保留原结果。"""
+        prompt = (
+            "上一轮诊断 JSON 未通过契约校验：\n- "
+            + "\n- ".join(issues)
+            + "\n\n请只输出修正后的 JSON，不要调用任何工具，不要编造观测。"
+            "\n必须满足：evidence 每条带 metric/value/unit/source/at；"
+            "有根因结论时 findings 必须引用真实 evidence id；"
+            "excluded_candidates 是数组，每项包含 candidate/reason/evidence_refs；"
+            "若证据已定位到具体组件，root_cause 填该组件标识；底层未证实原因写入 "
+            "root_cause_hypothesis/open_questions，不要因此把 root_cause 写成 unknown。"
+            "\n原诊断 JSON：\n"
+            + json.dumps(payload, ensure_ascii=False)
+        )
+        try:
+            completion = await agent.llm.chat(
+                [
+                    Message(role="system", content=role_system_prompt(Role.DIAGNOSIS)),
+                    Message(role="user", content=prompt),
+                ],
+                tools=None,
+                ledger_tag=f"run:{request.run_id}:contract-repair",
+                max_tokens=4096,
+            )
+        except Exception as exc:  # noqa: BLE001 - 修复失败要回退原诊断，不能拖垮整单
+            return None, [f"诊断契约修复失败：{type(exc).__name__}: {exc}"], None
+
+        repaired = parse_payload(completion.text)
+        if repaired is None:
+            return None, ["诊断契约修复失败：invalid_payload"], None
+        repaired = _normalize(repaired)
+        remaining = diagnosis_contract_issues(
+            repaired,
+            affected_services=(
+                request.inputs.get("affected_services")
+                if isinstance(request.inputs.get("affected_services"), list)
+                else []
+            ),
+        )
+        note = f"诊断契约修复：已修复 {len(issues)} 项"
+        if remaining:
+            note += f"，仍有 {len(remaining)} 项待观察"
+        return repaired, [note], {
+            "cost_usd": completion.cost_usd,
+            "tokens": completion.usage.total_tokens,
+            "elapsed_ms": completion.latency_ms,
+            "prompt_tokens": completion.usage.prompt_tokens,
+            "completion_tokens": completion.usage.completion_tokens,
+            "model": completion.model,
+        }
 
     @staticmethod
     def _failed(request: RoleRequest, result, reason: str) -> RoleResult:

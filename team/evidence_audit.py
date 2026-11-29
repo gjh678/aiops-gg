@@ -137,7 +137,9 @@ def _value_unit_of(item: dict[str, Any]) -> tuple[Any, str]:
     return None, unit or UNKNOWN
 
 
-def normalize_evidence(items: Any) -> tuple[list[dict[str, Any]], list[str]]:
+def normalize_evidence(
+    items: Any, *, observed_at: str | None = None
+) -> tuple[list[dict[str, Any]], list[str]]:
     """把模型给的 evidence 统一成固定标签结构，返回 (证据列表, 问题列表)。"""
     issues: list[str] = []
     if not isinstance(items, list):
@@ -168,6 +170,10 @@ def normalize_evidence(items: Any) -> tuple[list[dict[str, Any]], list[str]]:
         value, unit = _value_unit_of(item)
         at_raw = _timestamp_of(item)
         at, at_adjusted = _normalize_timestamp(at_raw)
+        if (not at or at == UNKNOWN) and observed_at:
+            at = observed_at
+            at_raw = observed_at
+            at_adjusted = False
         ev = {
             "id": eid,
             "by_role": _text(item.get("by_role") or "诊断岗"),
@@ -182,6 +188,8 @@ def normalize_evidence(items: Any) -> tuple[list[dict[str, Any]], list[str]]:
             "raw_ref": _text(item.get("raw_ref") or item.get("ref") or item.get("raw") or item.get("url")),
             "sha256": item.get("sha256"),
         }
+        if (not _text(raw.get("at")) and observed_at):
+            ev["at_source"] = "audit_fallback"
         if at_adjusted:
             ev["at_raw"] = at_raw
             ev["timestamp_adjusted"] = True
@@ -248,7 +256,9 @@ def normalize_findings(
     return kept, moved, dangling, len(findings)
 
 
-def audit_diagnosis(payload: dict[str, Any]) -> dict[str, Any]:
+def audit_diagnosis(
+    payload: dict[str, Any], *, observed_at: str | None = None
+) -> dict[str, Any]:
     """返回补齐标签、校验引用后的诊断 payload（不修改入参）。
 
     新增字段：
@@ -256,7 +266,7 @@ def audit_diagnosis(payload: dict[str, Any]) -> dict[str, Any]:
     - ``evidence_version``：结构版本，便于答辩时说明口径。
     """
     out = dict(payload or {})
-    evidence, issues = normalize_evidence(out.get("evidence"))
+    evidence, issues = normalize_evidence(out.get("evidence"), observed_at=observed_at)
     valid_ids = {item["id"] for item in evidence}
     findings, moved, dangling, findings_total = normalize_findings(out.get("findings"), valid_ids)
 
@@ -295,6 +305,59 @@ def audit_diagnosis(payload: dict[str, Any]) -> dict[str, Any]:
             out.setdefault("open_questions", [f"核对根因假设：{cause}"])
             out["root_cause"] = "unknown"
     return out
+
+
+def diagnosis_contract_issues(
+    payload: dict[str, Any],
+    *,
+    affected_services: list[str] | tuple[str, ...] = (),
+) -> list[str]:
+    """返回诊断 JSON 不满足比赛契约的原因；空列表表示可接受。
+
+    这里只做结构判断，不替模型补根因。真正修复由诊断岗再做一次
+    「无工具、只输出 JSON」的修正调用，避免把推断直接伪装成证据。
+    """
+    audited = audit_diagnosis(dict(payload or {}))
+    quality = audited.get("evidence_quality") or {}
+    issues: list[str] = []
+
+    root = _text(audited.get("root_cause"))
+    root_low = root.lower()
+    if not root:
+        issues.append("root_cause 不能为空")
+    if root_low in {"unknown", "未知"} and not _text(audited.get("root_cause_hypothesis")):
+        issues.append("根因未成立时必须写 root_cause_hypothesis")
+    if root_low and root_low not in _NONE_VALUES and root_low not in {"unknown", "未知"}:
+        if not audited.get("findings"):
+            issues.append("有根因结论但没有带有效证据引用的 finding")
+
+    total = int(quality.get("total") or 0)
+    complete = int(quality.get("complete") or 0)
+    if total <= 0:
+        issues.append("evidence 不能为空")
+    elif complete <= 0:
+        issues.append("没有一条证据同时具备 metric/value/unit/source/at 五标签")
+
+    excluded = audited.get("excluded_candidates")
+    if not isinstance(excluded, list):
+        issues.append("excluded_candidates 必须是数组")
+    else:
+        for index, item in enumerate(excluded, start=1):
+            if not isinstance(item, dict):
+                issues.append(f"excluded_candidates[{index}] 必须是对象")
+                continue
+            if not _text(item.get("candidate")):
+                issues.append(f"excluded_candidates[{index}] 缺少 candidate")
+            if not _text(item.get("reason")):
+                issues.append(f"excluded_candidates[{index}] 缺少 reason")
+            refs = item.get("evidence_refs")
+            if not isinstance(refs, list) or not [r for r in (_text(x) for x in refs) if r]:
+                issues.append(f"excluded_candidates[{index}] 缺少 evidence_refs")
+
+    if len(list(affected_services)) > 1 and not excluded:
+        issues.append("存在多个受影响服务，excluded_candidates 不能为空")
+
+    return issues
 
 
 def false_positive_verdict(

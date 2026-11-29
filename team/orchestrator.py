@@ -229,7 +229,10 @@ class Orchestrator:
             return case
         # 证据标签与引用校验：补齐 metric/value/unit/source/at，
         # 把引用不到真实证据的 finding 移入 unverified。校验结果随工单落盘。
-        case.diagnosis = audit_diagnosis(dict(diagnosis.payload))
+        case.diagnosis = audit_diagnosis(
+            dict(diagnosis.payload),
+            observed_at=case.updated_at or case.created_at,
+        )
         _attach_evidence_trace(case, diagnosis)
         diagnosis.payload = dict(case.diagnosis)
         h2 = self._handoff(

@@ -67,7 +67,13 @@ DIAG = {
         {"id": "F1", "claim": "连接池耗尽", "support_evidence_refs": ["E1"], "confidence": 0.86}
     ],
     "evidence": [
-        {"id": "E1", "tool": "query_metrics", "summary": "pool_wait 升高", "raw_ref": ""}
+        {"id": "E1", "tool": "query_metrics", "metric": "pool_wait",
+         "value": 12, "unit": "个", "source": "prometheus",
+         "at": "2026-11-04T15:40:00+08:00", "summary": "pool_wait 升高", "raw_ref": ""}
+    ],
+    "excluded_candidates": [
+        {"candidate": "catalogue", "reason": "应用实例自监控正常，连接池等待集中在数据库侧",
+         "evidence_refs": ["E1"]}
     ],
     "unverified": [],
 }
