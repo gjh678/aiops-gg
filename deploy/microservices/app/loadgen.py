@@ -33,6 +33,8 @@ def call(method: str, path: str, payload: dict | None = None,
 
 
 def browse_once() -> None:
+    # 每轮从空车开始：否则加购会累积，一次结算把库存成批买空
+    call("DELETE", "/api/cart")
     code, data = call("GET", "/api/products")
     products = [p for p in (data.get("products") or []) if int(p.get("stock") or 0) >= 3]
     if not products:
