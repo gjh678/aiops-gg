@@ -74,7 +74,12 @@ class ListContainersTool(BaseTool):
         not_running = [r for r in rows if r["state"] != "running"]
         return ToolResult(
             ok=True,
-            data={"total": len(rows), "not_running": len(not_running), "containers": rows},
+            data={
+                "total": len(rows),
+                "not_running": len(not_running),
+                "not_running_names": [str(r["name"]) for r in not_running],
+                "containers": rows,
+            },
         )
 
 

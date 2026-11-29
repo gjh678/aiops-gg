@@ -166,9 +166,10 @@ async def test_budget_reserve_allows_forced_conclusion():
 
         def __init__(self) -> None:
             self.ledger = BudgetedLedger(0.20)
-            self.step_cost = 0.01
-            self.final_cost = 0.005
+            self.step_cost = 0.02
+            self.final_cost = 0.03
             self.final_calls = 0
+            self.final_kwargs: dict = {}
 
         async def chat(self, messages, *, tools=None, **kwargs):
             cost = self.final_cost if tools is None else self.step_cost
@@ -180,6 +181,7 @@ async def test_budget_reserve_allows_forced_conclusion():
             self.ledger.record(cost)
             if tools is None:
                 self.final_calls += 1
+                self.final_kwargs = dict(kwargs)
                 completion = answer_completion(
                     {"root_cause": "预算预留后成功收口", "confidence": 0.7}
                 )
@@ -202,6 +204,7 @@ async def test_budget_reserve_allows_forced_conclusion():
     assert any("预留预算" in n for n in result.notes)
     assert not any("原地打转" in n for n in result.notes)
     assert llm.final_calls == 1
+    assert llm.final_kwargs.get("max_tokens") == 4096
     assert result.diagnosis.root_cause == "预算预留后成功收口"
     assert result.total_cost_usd <= 0.20
 

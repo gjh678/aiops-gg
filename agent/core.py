@@ -33,8 +33,8 @@ StepCallback = Callable[[Step], Awaitable[None] | None]
 
 # 强制 JSON 收口也要花钱：给最终一次调用留出预算，避免工具循环把 $0.20 用干后
 # 兜底总结自己被预算闸门拒绝，工单最终以 max_steps/budget 中止。
-_FINALIZE_RESERVE_RATIO = 0.10
-_FINALIZE_RESERVE_MIN_USD = 0.005
+_FINALIZE_RESERVE_RATIO = 0.25
+_FINALIZE_RESERVE_MIN_USD = 0.01
 
 
 def _extract_tool_call(tc: dict[str, Any]) -> tuple[str, dict[str, Any], str]:
@@ -299,6 +299,7 @@ class ReactAgent:
                     [*messages, Message(role="user", content=FORCE_CONCLUDE)],
                     tools=None,
                     ledger_tag=f"run:{run_id}:conclude",
+                    max_tokens=4096,
                 )
                 total_cost += final.cost_usd
                 total_tokens += final.usage.total_tokens

@@ -1,5 +1,7 @@
 """工具层：schema 契约、截断行为、错误降级。"""
 
+import json
+
 import pytest
 
 from tools.cgroup_tools import CgroupMemoryTool
@@ -171,6 +173,23 @@ async def test_docker_tool_degrades_when_docker_missing(monkeypatch):
 
     assert result.ok is False
     assert "docker" in result.error.lower()
+
+
+async def test_list_containers_exposes_stopped_container_names(monkeypatch):
+    rows = [
+        {"Names": "ms-orders", "State": "running", "Status": "Up", "Image": "python", "Ports": ""},
+        {"Names": "ms-redis", "State": "exited", "Status": "Exited (0)", "Image": "redis", "Ports": ""},
+    ]
+    sample = "\n".join(json.dumps(row) for row in rows)
+
+    async def fake_run_cmd(args, timeout_s=20.0):
+        return 0, sample, ""
+
+    monkeypatch.setattr("tools.docker_tools._run_cmd", fake_run_cmd)
+    result = await ListContainersTool().run(include_stopped=True)
+
+    assert result.data["not_running"] == 1
+    assert result.data["not_running_names"] == ["ms-redis"]
 
 
 async def test_list_processes_parses_ps_output(monkeypatch):

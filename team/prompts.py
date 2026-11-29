@@ -76,6 +76,8 @@ _ROLE_RULES = {
         "你只读告警与已知信息，判定优先级、圈定受影响服务并说明排查方向。你没有任何工具。",
     (Role.DIAGNOSIS, None):
         "你可以使用只读工具取证（Prometheus 指标/抓取目标/告警、容器与日志、主机进程/磁盘/内存、运维知识库）。先取证再下结论；"
+        "必须先调用 list_containers(include_stopped=True)；若返回 not_running > 0，必须逐个检查这些容器的状态与日志，"
+        "并结合 ms_dependency_up、依赖延迟和 get_targets 还原完整依赖链；不能只凭第一个异常中间服务下结论。"
         "若证据显示没有故障，root_cause 填 none，summary 以「未发现故障」开头并给出反证；"
         "每条 finding 必须引用 evidence 的 id，未证实的假设放进 unverified。"
         "若证据已经定位到具体组件，root_cause 填该组件标识；容器退出码/进程内部原因等未证实细节写入 "

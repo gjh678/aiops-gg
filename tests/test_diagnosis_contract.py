@@ -21,3 +21,9 @@ def test_excluded_candidates_requires_evidence_refs():
     prompt = role_system_prompt(Role.DIAGNOSIS)
     assert "evidence_refs" in prompt
     assert "candidate" in prompt
+
+
+def test_diagnosis_prompt_requires_stopped_containers_and_dependency_chain():
+    prompt = role_system_prompt(Role.DIAGNOSIS)
+    assert "not_running" in prompt
+    assert "依赖链" in prompt
