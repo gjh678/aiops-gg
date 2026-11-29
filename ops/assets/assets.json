@@ -61,6 +61,7 @@
       "asset_id": "host-cloud-01",
       "port": 8082,
       "depends_on": [
+        "svc-catalogue",
         "svc-redis"
       ],
       "metrics_target": "ms-carts:8082",
@@ -83,6 +84,7 @@
       "port": 8084,
       "depends_on": [
         "svc-carts",
+        "svc-catalogue",
         "svc-redis"
       ],
       "metrics_target": "ms-orders:8084",

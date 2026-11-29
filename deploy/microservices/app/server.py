@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import socket
+import sys
 import threading
 import time
 import urllib.error
@@ -15,6 +16,11 @@ import urllib.request
 from collections import defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
+
+# 兼容按文件路径加载（测试）和容器内直接运行两种方式
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import shop  # noqa: E402
+import shop_ui  # noqa: E402
 
 SERVICE = os.environ.get("SERVICE_NAME", "ms-service")
 PORT = int(os.environ.get("PORT", "8080"))
@@ -118,12 +124,37 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         return
 
-    def _send(self, code: int, body: bytes, content_type: str = "application/json"):
+    def _send(self, code: int, body: bytes, content_type: str = "application/json",
+              extra: dict[str, str] | None = None):
         self.send_response(code)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
+        for key, value in (extra or {}).items():
+            self.send_header(key, value)
         self.end_headers()
         self.wfile.write(body)
+
+    def _serve_shop(self, method: str, started: float):
+        """购物闭环路由；/work 不经过这里，保证旧回归不变。"""
+        parsed = urlparse(self.path)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        raw = self.rfile.read(length) if length else b""
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else None
+        except ValueError:
+            self._send(400, json.dumps({"error": "请求体不是合法 JSON"}, ensure_ascii=False).encode("utf-8"))
+            _record(parsed.path, 400, time.perf_counter() - started)
+            return
+        headers = {key: value for key, value in self.headers.items()}
+        code, payload, extra = shop.dispatch(
+            SERVICE, method, parsed.path, parsed.query, headers, body
+        )
+        self._send(code, json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                   "application/json; charset=utf-8", extra)
+        _record(parsed.path, code, time.perf_counter() - started)
 
     def do_GET(self):
         started = time.perf_counter()
@@ -148,10 +179,29 @@ class Handler(BaseHTTPRequestHandler):
             STATE["fail"] = qs.get("on", ["0"])[0] == "1"
             self._send(200, json.dumps({"fail": STATE["fail"]}).encode())
             return
+        if parsed.path == "/shop" and SERVICE == "ms-frontend":
+            self._send(200, shop_ui.page().encode("utf-8"), "text/html; charset=utf-8")
+            return
+        if (parsed.path.startswith(("/api/", "/shop/", "/internal/"))
+                or parsed.path.startswith("/admin/shop-")):
+            self._serve_shop("GET", started)
+            return
         if parsed.path in {"/", "/work"}:
             self._handle_work(started)
             return
         self._send(404, b'{"error":"not found"}')
+
+    def do_POST(self):
+        started = time.perf_counter()
+        self._serve_shop("POST", started)
+
+    def do_PATCH(self):
+        started = time.perf_counter()
+        self._serve_shop("PATCH", started)
+
+    def do_DELETE(self):
+        started = time.perf_counter()
+        self._serve_shop("DELETE", started)
 
     def _handle_work(self, started: float):
         if STATE["fail"]:
@@ -181,6 +231,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    try:
+        shop.ensure_schema()
+    except Exception as exc:  # noqa: BLE001 - 数据卷未挂好时仍保留 /work 演示
+        print(f"shop schema init skipped: {exc}", flush=True)
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     print(f"{SERVICE} listening on :{PORT}, deps={DEPS}", flush=True)
     server.serve_forever()

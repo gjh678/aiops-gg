@@ -3,8 +3,8 @@
     {
       "alertname": "OrderBusinessDown",
       "name": "order_create",
-      "description": "下单业务链路：请求订单服务并校验业务结果与依赖状态；HTTP 200 但 status=degraded 仍判失败",
-      "url": "http://127.0.0.1:8084/work",
+      "description": "真实下单链路：加购→结算→创建订单→模拟支付；HTTP 200 但 status=degraded 仍判失败",
+      "url": "http://127.0.0.1:8084/shop/probe",
       "labels": {
         "asset_id": "host-cloud-01",
         "service": "ms-orders",
@@ -14,10 +14,11 @@
       "alert_description": "业务探针在连续采样中均未通过（HTTP 200 不作为成功依据），请只读排查根因。",
       "expect": {
         "service": "ms-orders",
-        "status": "ok"
+        "status": "ok",
+        "payment_status": "paid"
       },
-      "require_nonempty": ["deps"],
-      "all_true": ["deps.*.ok"],
+      "require_nonempty": ["order_id"],
+      "all_true": [],
       "min_samples": 3,
       "interval_s": 5,
       "max_wait_s": 60,
