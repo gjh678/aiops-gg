@@ -12,7 +12,6 @@ import urllib.request
 
 BASE = "http://ms-frontend:8081"
 SID = "load-" + str(int(time.time()))
-SKUS = ("SKU-1001", "SKU-1002", "SKU-1003", "SKU-1004")
 
 
 def call(method: str, path: str, payload: dict | None = None,
@@ -34,12 +33,16 @@ def call(method: str, path: str, payload: dict | None = None,
 
 
 def browse_once() -> None:
-    call("GET", "/api/products")
-    sku = random.choice(SKUS)
+    code, data = call("GET", "/api/products")
+    products = [p for p in (data.get("products") or []) if int(p.get("stock") or 0) >= 3]
+    if not products:
+        return
+    sku = random.choice(products)["sku"]
     call("GET", "/api/products/" + sku)
-    call("POST", "/api/cart/items", {"sku": sku, "quantity": random.randint(1, 2)})
+    call("POST", "/api/cart/items", {"sku": sku, "quantity": 1})
     call("GET", "/api/cart")
-    if random.random() < 0.65:
+    # 压低真实下单频率，避免演示库存被压测流量耗尽；库存 <3 时只浏览不下单
+    if random.random() < 0.2:
         key = "load-" + str(int(time.time() * 1000))
         code, data = call("POST", "/api/orders", {}, {"Idempotency-Key": key})
         order = (data or {}).get("order") or {}
@@ -58,4 +61,4 @@ while True:
         browse_once()
     except Exception:
         pass
-    time.sleep(2)
+    time.sleep(10)
