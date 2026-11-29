@@ -177,7 +177,7 @@ def test_default_config_contains_order_business_probe():
     probes = load_business_probes()
     assert "OrderBusinessDown" in probes
     probe = probes["OrderBusinessDown"]
-    assert probe.url.endswith(":8084/work")
+    assert probe.url.endswith(":8084/shop/probe")
     assert probe.min_samples == 3
 
 

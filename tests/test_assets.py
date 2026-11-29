@@ -219,7 +219,7 @@ class TestAPI:
     def test_get_service(self, client):
         r = client.get("/api/assets/services/svc-orders")
         assert r.status_code == 200
-        assert r.json()["depends_on"] == ["svc-carts", "svc-redis"]
+        assert r.json()["depends_on"] == ["svc-carts", "svc-catalogue", "svc-redis"]
 
     def test_unknown_returns_404(self, client):
         assert client.get("/api/assets/host-zzz").status_code == 404

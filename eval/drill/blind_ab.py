@@ -154,9 +154,14 @@ def _access_token() -> str:
         if not candidate:
             continue
         env_file = Path(candidate)
-        if not env_file.exists():
+        try:
+            if not env_file.exists():
+                continue
+            text = env_file.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            # CI / 无权限环境里 /root/aiops 不可读，跳过即可，不能阻断测试收集
             continue
-        for line in env_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+        for line in text.splitlines():
             key, _, value = line.partition("=")
             if key.strip() == "ACCESS_TOKEN":
                 return value.strip().strip('"').strip("'")

@@ -18,8 +18,10 @@ services:
       SERVICE_NAME: ms-catalogue
       PORT: "8083"
       DEPENDENCIES: "redis://ms-redis:6379"
+      SHOP_DATA_DIR: "/data"
     volumes:
       - ./app:/app:ro
+      - shop-catalogue:/data
     mem_limit: 64m
     ports:
       - "127.0.0.1:8083:8083"
@@ -56,14 +58,18 @@ services:
     environment:
       SERVICE_NAME: ms-orders
       PORT: "8084"
-      DEPENDENCIES: "http://ms-carts:8082"
+      DEPENDENCIES: "http://ms-carts:8082,http://ms-catalogue:8083"
+      SHOP_DATA_DIR: "/data"
     volumes:
       - ./app:/app:ro
+      - shop-orders:/data
     mem_limit: 64m
     ports:
       - "127.0.0.1:8084:8084"
     depends_on:
       - ms-carts
+      - ms-catalogue
+      - ms-redis
     networks:
       - monitoring
     restart: unless-stopped
@@ -84,6 +90,7 @@ services:
     depends_on:
       - ms-carts
       - ms-catalogue
+      - ms-orders
     networks:
       - monitoring
     restart: unless-stopped
@@ -101,6 +108,10 @@ services:
     networks:
       - monitoring
     restart: unless-stopped
+
+volumes:
+  shop-catalogue:
+  shop-orders:
 
 networks:
   monitoring:
