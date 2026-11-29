@@ -74,11 +74,27 @@ curl "http://127.0.0.1:8083/admin/shop-reset?confirm=1"   # 重置商品与库�
 | PATCH | `/api/cart/items/{sku}` | 改数量 `{quantity}` |
 | DELETE | `/api/cart/items/{sku}` | 删除一项 |
 | DELETE | `/api/cart` | 清空 |
-| POST | `/api/orders` | 结算，支持 `Idempotency-Key` |
-| GET | `/api/orders/{order_id}` | 订单状态（仅当前访客可见） |
+| POST | `/api/orders/draft` | 创建待支付订单（扣库存，支持 `Idempotency-Key`） |
+| POST | `/api/orders/{id}/pay` | 付款页确认支付 `{method: balance/card/cod}` |
+| POST | `/api/orders/{id}/cancel` | 取消待支付订单并回滚库存 |
+| GET | `/api/orders` | 我的订单（当前访客，含付款记录） |
+| GET | `/api/orders/{order_id}` | 订单详情（仅当前访客可见） |
+| POST | `/api/orders` | 一键下单+支付（兼容探针 / loadgen） |
 | GET | `/shop/probe` | 业务探针（GET，`Cache-Control: no-store`） |
 
 购物车 key 为 `cart:{shop_sid}`，TTL 7 天；访客 cookie 首次访问自动下发。
+
+## 页面
+
+| 位置 | 内容 |
+|---|---|
+| `/shop` | 商品列表、商品详情、购物车 |
+| 购物车「去结算」 | 付款页：订单摘要、支付方式（余额/银行卡/货到付款）、确认支付 |
+| 支付后 | 结果页：成功/失败、订单号、金额、订单状态、支付状态 |
+| 顶部「我的订单」 | 当前访客的订单列表，展开可看商品快照与每笔付款记录 |
+
+付款记录存在 `orders.db` 的 `payments` 表：一笔订单可以有成功、超时、拒绝等多次尝试；
+支付失败会立即回滚库存，取消待支付订单同样回滚。全程不接真实支付。
 
 ## 业务探针
 

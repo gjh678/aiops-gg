@@ -206,6 +206,7 @@ def test_probe_cleans_order_and_restores_stock(shop, cart_state, fake_backend):
     assert payload["order_id"] not in {
         row["order_id"] for row in shop_orders(shop)
     }
+    assert shop.payments_for(payload["order_id"]) == []
     assert _stock(shop, shop.PROBE_SKU) == before
     assert cart_state == {}
 
@@ -213,6 +214,74 @@ def test_probe_cleans_order_and_restores_stock(shop, cart_state, fake_backend):
 def shop_orders(shop):
     with shop._connect(shop.ORDERS_DB) as conn:
         return [dict(row) for row in conn.execute("SELECT * FROM orders").fetchall()]
+
+
+def test_draft_then_pay_success(shop, cart_state, fake_backend):
+    shop.ROLE = "ms-orders"
+    cart_state["SKU-1003"] = 1
+    before = _stock(shop, "SKU-1003")
+
+    code, draft = shop.create_draft("g-10", "draft-10")
+    assert code == 200 and draft["status"] == "pending_payment"
+    assert draft["order"]["payment_status"] == "pending"
+    assert _stock(shop, "SKU-1003") == before - 1
+
+    code, paid = shop.pay_order(draft["order"]["order_id"], "g-10", "card")
+    assert code == 200 and paid["status"] == "ok"
+    assert paid["order"]["status"] == "paid"
+    assert paid["order"]["payment_method"] == "card"
+    assert paid["order"]["paid_at"]
+    assert len(paid["order"]["payments"]) == 1
+    assert paid["order"]["payments"][0]["status"] == "success"
+
+
+def test_pay_timeout_rolls_back_and_keeps_payment_record(shop, cart_state, fake_backend):
+    shop.ROLE = "ms-orders"
+    shop.STATE["fault"] = "payment_timeout"
+    cart_state["SKU-1001"] = 1
+    before = _stock(shop, "SKU-1001")
+
+    code, draft = shop.create_draft("g-11", "draft-11")
+    code, result = shop.pay_order(draft["order"]["order_id"], "g-11", "balance")
+    assert result["status"] == "degraded"
+    assert result["order"]["status"] == "payment_failed"
+    assert result["order"]["payments"][-1]["status"] == "timeout"
+    assert _stock(shop, "SKU-1001") == before
+
+
+def test_cancel_draft_restores_stock(shop, cart_state, fake_backend):
+    shop.ROLE = "ms-orders"
+    cart_state["SKU-1002"] = 1
+    before = _stock(shop, "SKU-1002")
+
+    code, draft = shop.create_draft("g-12", "draft-12")
+    code, result = shop.cancel_order(draft["order"]["order_id"], "g-12")
+    assert result["order"]["status"] == "cancelled"
+    assert _stock(shop, "SKU-1002") == before
+
+
+def test_order_list_only_returns_current_guest(shop, cart_state, fake_backend):
+    shop.ROLE = "ms-orders"
+    cart_state["SKU-1003"] = 1
+    shop.checkout("g-a", "list-a")
+    cart_state["SKU-1003"] = 1
+    shop.checkout("g-b", "list-b")
+
+    assert len(shop.list_orders("g-a")) == 1
+    assert shop.list_orders("g-a")[0]["guest_id"] == "g-a"
+    assert len(shop.list_orders("g-b")) == 1
+
+
+def test_pay_is_idempotent(shop, cart_state, fake_backend):
+    shop.ROLE = "ms-orders"
+    cart_state["SKU-1003"] = 1
+    code, draft = shop.create_draft("g-13", "draft-13")
+    order_id = draft["order"]["order_id"]
+
+    shop.pay_order(order_id, "g-13", "balance")
+    code, again = shop.pay_order(order_id, "g-13", "balance")
+    assert again["idempotent"] is True
+    assert len(again["order"]["payments"]) == 1
 
 
 def test_probe_reports_degraded_without_leaking_fault(shop, cart_state, fake_backend):

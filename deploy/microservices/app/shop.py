@@ -141,6 +141,21 @@ def ensure_schema() -> None:
                 "total_cents INTEGER NOT NULL, status TEXT NOT NULL, payment_status TEXT NOT NULL, "
                 "idempotency_key TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, is_probe INTEGER NOT NULL DEFAULT 0)"
             )
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(orders)")}
+            for name, ddl in (
+                ("payment_method", "TEXT NOT NULL DEFAULT ''"),
+                ("paid_at", "TEXT NOT NULL DEFAULT ''"),
+                ("updated_at", "TEXT NOT NULL DEFAULT ''"),
+                ("stock_released", "INTEGER NOT NULL DEFAULT 0"),
+            ):
+                if name not in columns:
+                    conn.execute(f"ALTER TABLE orders ADD COLUMN {name} {ddl}")
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS payments ("
+                "payment_id TEXT PRIMARY KEY, order_id TEXT NOT NULL, amount_cents INTEGER NOT NULL, "
+                "method TEXT NOT NULL, status TEXT NOT NULL, message TEXT NOT NULL, created_at TEXT NOT NULL)"
+            )
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_payments_order ON payments(order_id)")
 
 
 def reset_data() -> None:
@@ -249,6 +264,7 @@ def _order_dict(row: sqlite3.Row) -> dict[str, Any]:
     data = dict(row)
     data["items"] = json.loads(data["items"])
     data["is_probe"] = bool(data["is_probe"])
+    data["stock_released"] = bool(data.get("stock_released"))
     return data
 
 
@@ -256,15 +272,64 @@ def order_insert(order: dict[str, Any]) -> None:
     with _connect(ORDERS_DB) as conn:
         conn.execute(
             "INSERT OR IGNORE INTO orders(order_id,guest_id,items,total_cents,status,"
-            "payment_status,idempotency_key,created_at,is_probe) VALUES(?,?,?,?,?,?,?,?,?)",
+            "payment_status,idempotency_key,created_at,is_probe,payment_method,paid_at,"
+            "updated_at,stock_released) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (order["order_id"], order["guest_id"], json.dumps(order["items"]),
              order["total_cents"], order["status"], order["payment_status"],
-             order["idempotency_key"], order["created_at"], int(order["is_probe"])),
+             order["idempotency_key"], order["created_at"], int(order["is_probe"]),
+             order.get("payment_method", ""), order.get("paid_at", ""),
+             order.get("updated_at", order["created_at"]), int(order.get("stock_released", False))),
         )
 
 
-def order_remove(order_id: str) -> None:
+def order_update(order_id: str, **fields: Any) -> None:
+    allowed = {"status", "payment_status", "payment_method", "paid_at",
+               "updated_at", "stock_released"}
+    updates = {k: v for k, v in fields.items() if k in allowed}
+    if not updates:
+        return
+    sql = "UPDATE orders SET " + ", ".join(f"{k}=?" for k in updates) + " WHERE order_id=?"
     with _connect(ORDERS_DB) as conn:
+        conn.execute(sql, (*updates.values(), order_id))
+
+
+def payment_insert(payment: dict[str, Any]) -> None:
+    with _connect(ORDERS_DB) as conn:
+        conn.execute(
+            "INSERT INTO payments(payment_id,order_id,amount_cents,method,status,message,created_at) "
+            "VALUES(?,?,?,?,?,?,?)",
+            (payment["payment_id"], payment["order_id"], payment["amount_cents"],
+             payment["method"], payment["status"], payment["message"], payment["created_at"]),
+        )
+
+
+def payments_for(order_id: str) -> list[dict[str, Any]]:
+    with _connect(ORDERS_DB) as conn:
+        rows = conn.execute(
+            "SELECT * FROM payments WHERE order_id=? ORDER BY created_at, payment_id", (order_id,)
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def _with_payments(order: dict[str, Any]) -> dict[str, Any]:
+    order["payments"] = payments_for(order["order_id"])
+    return order
+
+
+def list_orders(guest_id: str, limit: int = 20) -> list[dict[str, Any]]:
+    limit = max(1, min(int(limit), 100))
+    with _connect(ORDERS_DB) as conn:
+        rows = conn.execute(
+            "SELECT * FROM orders WHERE guest_id=? AND is_probe=0 "
+            "ORDER BY created_at DESC, order_id DESC LIMIT ?", (guest_id, limit)
+        ).fetchall()
+    return [_with_payments(_order_dict(row)) for row in rows]
+
+
+def order_remove(order_id: str) -> None:
+    """探针清理：订单和付款记录一起删，避免 payments 表膨胀。"""
+    with _connect(ORDERS_DB) as conn:
+        conn.execute("DELETE FROM payments WHERE order_id=?", (order_id,))
         conn.execute("DELETE FROM orders WHERE order_id=?", (order_id,))
 
 
@@ -313,12 +378,16 @@ def call_service(base: str, method: str, path: str, payload: dict | None = None,
 # --------------------------------------------------------------------------
 # 结算：读购物车 → 校验/扣库存 → 建单 → 模拟支付 → 失败回滚
 # --------------------------------------------------------------------------
-def checkout(sid: str, idem_key: str, is_probe: bool = False,
-             items_override: dict[str, int] | None = None) -> tuple[int, dict[str, Any]]:
+PAY_METHODS = {"balance", "card", "cod"}
+
+
+def create_draft(sid: str, idem_key: str, is_probe: bool = False,
+                 items_override: dict[str, int] | None = None) -> tuple[int, dict[str, Any]]:
+    """创建待支付订单：扣库存、落订单，但先不支付，等付款页确认。"""
     existing = order_find_by_idem(idem_key)
     if existing:
-        return 200, {"status": "ok" if existing["status"] == "paid" else "degraded",
-                     "order": existing, "idempotent": True}
+        return 200, {"status": existing["status"], "order": _with_payments(existing),
+                     "idempotent": True, "stock_held": existing["status"] == "pending_payment"}
 
     if STATE["fault"] == "order_500":
         return 500, {"status": "degraded", "error": FAULT_TEXT["order_500"]}
@@ -341,34 +410,105 @@ def checkout(sid: str, idem_key: str, is_probe: bool = False,
     if not ok:
         return 409, {"status": "degraded", "error": reason, "stock_held": False}
     total = sum(x["price_cents"] * x["quantity"] for x in snapshot)
-
-    status, payment_status, paid = simulate_payment()
+    now = _now()
     order = {
         "order_id": "ORD-" + uuid.uuid4().hex[:12].upper(),
         "guest_id": sid,
         "items": snapshot,
         "total_cents": total,
-        "status": status,
-        "payment_status": payment_status,
+        "status": "pending_payment",
+        "payment_status": "pending",
+        "payment_method": "",
         "idempotency_key": idem_key,
-        "created_at": _now(),
+        "created_at": now,
+        "updated_at": now,
+        "paid_at": "",
         "is_probe": bool(is_probe),
+        "stock_released": False,
     }
     order_insert(order)
-    if not paid:
-        # 支付未成功：立即回滚库存，避免 payment_timeout 永久占用库存
-        call_stock("release", snapshot)
-        order_cancel(order["order_id"], "payment_failed")
-        order["status"] = "payment_failed"
-        return 200, {"status": "degraded", "order": order, "stock_held": False,
-                     "payment_status": payment_status,
-                     "error": FAULT_TEXT.get(STATE["fault"], "支付未完成，订单未生效")}
+    return 200, {"status": "pending_payment", "order": _with_payments(order), "stock_held": True}
 
-    # 下单成功后清空购物车（真实购物行为）
-    if items_override is None:
-        call_service(CARTS_URL, "DELETE", "/api/cart", headers={"Cookie": cookie})
-    return 200, {"status": "ok", "order": order, "payment_status": "paid",
-                 "service": "ms-orders", "stock_held": True}
+
+def pay_order(order_id: str, sid: str, method: str = "balance") -> tuple[int, dict[str, Any]]:
+    """付款页确认支付：模拟支付三态；失败回滚库存，成功清空购物车。"""
+    method = method if method in PAY_METHODS else "balance"
+    order = order_get(order_id, sid)
+    if not order:
+        return 404, {"status": "not_found", "error": "订单不存在"}
+    if order["status"] == "paid":
+        payments = payments_for(order_id)
+        return 200, {"status": "ok", "order": _with_payments(order),
+                     "payment": payments[-1] if payments else None,
+                     "idempotent": True, "stock_held": True}
+    if order["status"] == "cancelled":
+        return 409, {"status": "cancelled", "error": "订单已取消，不能支付"}
+    if order["status"] == "payment_failed":
+        return 409, {"status": "payment_failed", "error": "订单支付已失败，请重新下单"}
+
+    status, payment_status, paid = simulate_payment()
+    now = _now()
+    payment = {
+        "payment_id": "PAY-" + uuid.uuid4().hex[:12].upper(),
+        "order_id": order_id,
+        "amount_cents": order["total_cents"],
+        "method": method,
+        "status": "success" if paid else payment_status,
+        "message": "" if paid else FAULT_TEXT.get(STATE["fault"], "支付未完成，订单未生效"),
+        "created_at": now,
+    }
+    payment_insert(payment)
+
+    if paid:
+        order_update(order_id, status="paid", payment_status="paid", payment_method=method,
+                     paid_at=now, updated_at=now)
+        if not order["is_probe"]:
+            call_service(CARTS_URL, "DELETE", "/api/cart",
+                         headers={"Cookie": f"{COOKIE_NAME}={sid}"})
+        return 200, {"status": "ok", "order": _with_payments(order_get(order_id, sid) or order),
+                     "payment": payment, "payment_status": "paid",
+                     "service": "ms-orders", "stock_held": True}
+
+    if not order["stock_released"]:
+        call_stock("release", order["items"])
+    order_update(order_id, status="payment_failed", payment_status=payment_status,
+                 payment_method=method, updated_at=now, stock_released=1)
+    updated = order_get(order_id, sid) or order
+    return 200, {"status": "degraded", "order": _with_payments(updated), "payment": payment,
+                 "payment_status": payment_status, "stock_held": False,
+                 "error": payment["message"]}
+
+
+def cancel_order(order_id: str, sid: str) -> tuple[int, dict[str, Any]]:
+    order = order_get(order_id, sid)
+    if not order:
+        return 404, {"status": "not_found", "error": "订单不存在"}
+    if order["status"] == "paid":
+        return 409, {"status": "paid", "error": "订单已支付，不能取消"}
+    if order["status"] != "cancelled":
+        if not order["stock_released"]:
+            call_stock("release", order["items"])
+        order_update(order_id, status="cancelled", payment_status="cancelled",
+                     updated_at=_now(), stock_released=1)
+    return 200, {"status": "cancelled", "order": _with_payments(order_get(order_id, sid) or order)}
+
+
+def checkout(sid: str, idem_key: str, is_probe: bool = False,
+             items_override: dict[str, int] | None = None) -> tuple[int, dict[str, Any]]:
+    """兼容旧调用：创建待支付订单 + 立即用余额支付（探针 / loadgen 使用）。"""
+    code, draft = create_draft(sid, idem_key, is_probe=is_probe, items_override=items_override)
+    if code != 200:
+        return code, draft
+    order = draft.get("order") or {}
+    if draft.get("idempotent") and order.get("status") == "paid":
+        return 200, {"status": "ok", "order": order, "payment_status": "paid",
+                     "service": "ms-orders", "stock_held": True}
+    if order.get("status") != "pending_payment":
+        return 200, {"status": "degraded", "order": order,
+                     "payment_status": order.get("payment_status", ""), "stock_held": False}
+    code, result = pay_order(order["order_id"], sid, "balance")
+    result.setdefault("payment_status", (result.get("order") or {}).get("payment_status", ""))
+    return code, result
 
 
 def call_stock(action: str, payload: Any) -> tuple[bool, list[dict[str, Any]], str]:
@@ -513,12 +653,26 @@ def dispatch(role: str, method: str, path: str, query: str,
         if route == "/shop/probe" and method == "GET":
             extra["Cache-Control"] = "no-store"
             return 200, shop_probe(), extra
+        if route == "/api/orders" and method == "GET":
+            raw_limit = parse_qs(query).get("limit", ["20"])[0]
+            return 200, {"orders": list_orders(sid, int(raw_limit) if raw_limit.isdigit() else 20)}, extra
         if route == "/api/orders" and method == "POST":
             key = headers.get("Idempotency-Key") or ("auto-" + uuid.uuid4().hex)
             return (*checkout(sid, key), extra)
+        if route == "/api/orders/draft" and method == "POST":
+            key = headers.get("Idempotency-Key") or ("draft-" + uuid.uuid4().hex)
+            return (*create_draft(sid, key), extra)
+        if route.startswith("/api/orders/") and route.endswith("/pay") and method == "POST":
+            order_id = route.split("/")[-2]
+            method_name = str((body or {}).get("method") or "balance")
+            return (*pay_order(order_id, sid, method_name), extra)
+        if route.startswith("/api/orders/") and route.endswith("/cancel") and method == "POST":
+            order_id = route.split("/")[-2]
+            return (*cancel_order(order_id, sid), extra)
         if route.startswith("/api/orders/") and method == "GET":
             order = order_get(route.rsplit("/", 1)[-1], sid)
-            return (200, {"order": order}, extra) if order else (404, {"error": "订单不存在"}, extra)
+            return (200, {"order": _with_payments(order)}, extra) if order else (
+                404, {"error": "订单不存在"}, extra)
 
     # ---- 前端代理 ----
     if role == "ms-frontend" and route.startswith("/api/"):
