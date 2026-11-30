@@ -2766,13 +2766,13 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
 </div>
 
 <div id="ctlBar" class="ctl-bar">
-  <b>运行开关</b><span id="ctlAuto">自动诊断：-</span><span id="ctlExec">执行链：-</span><span id="ctlRemed">免审批修复：-</span><span id="ctlWorker">诊断进程：-</span><span id="ctlBudget">预算：-</span><span id="ctlWarn"></span>
+  <b>运行开关</b><span id="ctlAuto">自动诊断（只读）：-</span><span id="ctlExec">执行链：-</span><span id="ctlRemed">免审批修复：-</span>
   <div id="ctlActions">
     <button id="ctlAutoToggle" class="ctl-switch" type="button" aria-pressed="false">自动诊断</button>
     <button id="ctlExecToggle" class="ctl-switch" type="button" aria-pressed="false">审批后执行</button>
     <button id="ctlSettings" class="ctl-switch" type="button" aria-haspopup="dialog">设置</button>
   </div>
-  <span id="ctlHint"></span>
+  <span id="ctlWorker">自动诊断进程：-</span><span id="ctlBudget">预算：-</span><span id="ctlHint"></span><span id="ctlWarn"></span>
 </div>
 <script>
 (async function(){
@@ -2784,9 +2784,9 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
     const d=await r.json(), sw=d.switches||{}, wk=d.worker||{}, b=d.budget||{};
     swState=sw; wkState=wk; budgetState=b;
     const on=(v)=>v?"<span class='state-on'>开启</span>":"<span class='state-off'>关闭</span>";
-    const execText=(s)=>s.can_execute?"<span class='state-warn'>审批后执行</span>":"<span class='state-on'>演练</span>";
-    const remedText=(s)=>s.auto_remediate?"<span class='state-warn'>开启（风险）</span>":"<span class='state-off'>固定关闭</span>";
-    document.getElementById("ctlAuto").innerHTML="自动诊断："+on(sw.autodiagnose);
+    const execText=(s)=>s.can_execute?"<span class='state-warn'>审批后执行（需人工）</span>":"<span class='state-on'>演练模式（不执行）</span>";
+    const remedText=(s)=>s.auto_remediate?"<span class='state-warn'>开启（风险）</span>":"<span class='state-off'>固定关闭（安全基线）</span>";
+    document.getElementById("ctlAuto").innerHTML="自动诊断（只读）："+on(sw.autodiagnose);
     document.getElementById("ctlExec").innerHTML="执行链："+execText(sw);
     document.getElementById("ctlRemed").innerHTML="免审批修复："+remedText(sw);
     let autoOn=!!sw.autodiagnose;
@@ -2801,12 +2801,12 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
     paintAuto();
     const updateHint=()=>{
       const h=document.getElementById("ctlHint");if(!h)return;
-      if(autoOn||(swState.warnings||[]).length){h.textContent="";h.className="";return;}
+      if(autoOn){h.textContent="";h.className="";return;}
       h.textContent="软提示：自动诊断关闭，不会自动开案；执行链只作用于你手动诊断并审批的工单。";
       h.className="state-warn";
     };
     updateHint();
-    document.getElementById("ctlWorker").textContent="诊断进程："+workerText();
+    document.getElementById("ctlWorker").textContent="自动诊断进程："+workerText();
     document.getElementById("ctlBudget").textContent="预算：单次 $"+((b.per_run_usd||0))+" / 日 $"+((b.per_day_usd||0));
     document.getElementById("ctlWarn").textContent=(sw.warnings||[]).join("；");
     document.getElementById("ctlWarn").className=(sw.warnings||[]).length?"state-warn":"";
@@ -2840,8 +2840,6 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
         document.getElementById("ctlRemed").innerHTML="免审批修复："+remedText(ns);
         document.getElementById("ctlWarn").textContent=(ns.warnings||[]).join("；");
         document.getElementById("ctlWarn").className=(ns.warnings||[]).length?"state-warn":"";
-        const hint=document.getElementById("ctlHint");
-        if(hint && (ns.warnings||[]).length){hint.textContent="";hint.className="";}
       }catch(err){
         document.getElementById("ctlWarn").textContent="开关切换失败："+err.message;
         document.getElementById("ctlWarn").className="state-warn";
@@ -2865,8 +2863,8 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
         const ns=dd.switches||{};
         swState=ns;
         autoOn=!!ns.autodiagnose;
-        document.getElementById("ctlAuto").innerHTML="自动诊断："+on(ns.autodiagnose);
-        document.getElementById("ctlWorker").textContent="诊断进程："+workerText();
+        document.getElementById("ctlAuto").innerHTML="自动诊断（只读）："+on(ns.autodiagnose);
+        document.getElementById("ctlWorker").textContent="自动诊断进程："+workerText();
         document.getElementById("ctlWarn").textContent=(ns.warnings||[]).join("；");
         document.getElementById("ctlWarn").className=(ns.warnings||[]).length?"state-warn":"";
       }catch(err){
