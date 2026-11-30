@@ -2409,7 +2409,7 @@ function renderOverview(){
   var targetsUp=(t.total==null)?null:(t.total-(t.down||0));
   html+='<div class="group-label" style="margin-top:18px">平台状态</div><div class="stats">'+
     metric("在线主机",hsTotal?(hsUp+" / "+hsTotal):"—",hsTotal?(hsUp===hsTotal?"全部在线":(hsTotal-hsUp)+" 台失联"):"无采集")+
-    metric("采集目标",(t.total==null?"—":(targetsUp+" / "+t.total+" up")),t.total===0?"Prometheus 无目标":(t.down>0?(t.down+" 个失联"):"含 Prometheus 自身"),null,'data-targets-card="1" style="cursor:pointer" title="点击查看当前采集对象"')+
+    metric("采集目标",(t.total==null?"—":(targetsUp+" / "+t.total+" 正常")),t.total===0?"暂无采集目标":(t.down>0?(t.down+" 个失联 · 点击查看"):("共 "+t.total+" 个 · 点击查看")),null,'data-targets-card="1" style="cursor:pointer" title="点击查看当前采集对象"')+
     metric("规则告警",d.alerts_available===false?"未知":alerts.filter(function(a){return a.state==="firing";}).length+" 条","Prometheus 规则触发")+
     metric("今日诊断",todayCases+" 次","三岗 + 单岗工单合计")+
     '</div>';
@@ -2434,6 +2434,11 @@ function renderOverview(){
 }
 
 function showTargets(items){
+  var JOB_CN={
+    microservices:"微服务",node:"主机指标",prometheus:"Prometheus 自身",
+    "aiops-platform":"AIOps 平台","demo-unreachable":"演练靶子","slow-probe":"慢探针靶子"
+  };
+  var HEALTH_CN={up:"正常",down:"失联",unknown:"未知"};
   var fmtScrape=function(s){
     if(!s)return "-";
     var d=new Date(s);
@@ -2441,16 +2446,19 @@ function showTargets(items){
   };
   var rows=items.length?items.map(function(x){
     var ok=x.health==="up";
-    return '<tr><td>'+esc(x.job||"-")+'</td><td class="mono">'+esc(x.instance||"-")+'</td>'+
-      '<td class="nowrap"><span class="tag '+(ok?"tag--success":"tag--error")+'">'+esc(x.health||"-")+'</span></td>'+
+    var cls=ok?"tag--success":(x.health==="down"?"tag--error":"");
+    return '<tr><td>'+esc(JOB_CN[x.job]||x.job||"-")+
+      '<div style="font-size:10px;color:#94a3b8">'+esc(x.job||"")+'</div></td>'+
+      '<td class="mono">'+esc(x.instance||"-")+'</td>'+
+      '<td class="nowrap"><span class="tag '+cls+'">'+esc(HEALTH_CN[x.health]||x.health||"未知")+'</span></td>'+
       '<td class="mono" style="font-size:11px">'+esc(x.scrape_url||"-")+'</td>'+
       '<td class="nowrap" style="font-size:11px">'+esc(fmtScrape(x.last_scrape))+'</td>'+
       '<td class="mono" style="font-size:11px">'+esc(x.last_error||"-")+'</td></tr>';
   }).join(""):'<tr><td colspan="6" style="text-align:center;color:#94a3b8">当前没有采集目标</td></tr>';
-  openDrawer("采集目标（"+items.length+"）",
-    '<div class="note">来源：Prometheus activeTargets。health=up 只代表 /metrics 抓取成功，不代表业务可用。</div>'+
-    '<div class="table-wrap" style="margin-top:10px"><table><thead><tr><th>job</th><th>instance</th><th>health</th>'+
-    '<th>scrape URL</th><th>最后抓取</th><th>错误</th></tr></thead><tbody>'+rows+'</tbody></table></div>');
+  openDrawer("采集目标（"+items.length+" 个）",
+    '<div class="note">来源：Prometheus activeTargets。“正常”只代表 /metrics 抓取成功，不代表业务可用。</div>'+
+    '<div class="table-wrap" style="margin-top:10px"><table><thead><tr><th>任务</th><th>实例</th><th>状态</th>'+
+    '<th>抓取地址</th><th>最后抓取</th><th>错误</th></tr></thead><tbody>'+rows+'</tbody></table></div>');
 }
 
 /* ---------- 白名单 ---------- */
