@@ -2438,6 +2438,13 @@ function showTargets(items){
     microservices:"微服务",node:"主机指标",prometheus:"Prometheus 自身",
     "aiops-platform":"AIOps 平台","demo-unreachable":"演练靶子","slow-probe":"慢探针靶子"
   };
+  var INSTANCE_CN={
+    "ms-frontend:8081":"商城前端","ms-carts:8082":"购物车",
+    "ms-catalogue:8083":"商品目录","ms-orders:8084":"订单服务",
+    "ms-redis:6379":"缓存服务","node-exporter:9100":"主机指标",
+    "localhost:9090":"Prometheus 自身","172.18.0.1:8000":"AIOps 平台",
+    "demo-unreachable:9999":"演练靶子","172.18.0.1:18080":"慢探针靶子"
+  };
   var HEALTH_CN={up:"正常",down:"失联",unknown:"未知"};
   var fmtScrape=function(s){
     if(!s)return "-";
@@ -2447,7 +2454,8 @@ function showTargets(items){
   var rows=items.length?items.map(function(x){
     var ok=x.health==="up";
     var cls=ok?"tag--success":(x.health==="down"?"tag--error":"");
-    return '<tr><td>'+esc(JOB_CN[x.job]||x.job||"-")+
+    var name=INSTANCE_CN[x.instance]||JOB_CN[x.job]||x.job||"-";
+    return '<tr><td>'+esc(name)+
       '<div style="font-size:10px;color:#94a3b8">'+esc(x.job||"")+'</div></td>'+
       '<td class="mono">'+esc(x.instance||"-")+'</td>'+
       '<td class="nowrap"><span class="tag '+cls+'">'+esc(HEALTH_CN[x.health]||x.health||"未知")+'</span></td>'+
