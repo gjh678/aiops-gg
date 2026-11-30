@@ -191,8 +191,10 @@ a:hover { color: var(--primary-hover); }
 .header .usage-pill b { color: var(--text); font-weight: 600; }
 
 .ctl-bar {
-  position: sticky;
-  top: 0;
+  position: fixed;
+  bottom: 0;
+  left: var(--sider);
+  right: 0;
   z-index: 30;
   display: flex;
   gap: 10px;
@@ -200,7 +202,6 @@ a:hover { color: var(--primary-hover); }
   flex-wrap: nowrap;
   justify-content: flex-end;
   overflow-x: auto;
-  margin-left: var(--sider);
   padding: 8px 16px;
   background: transparent;
   color: var(--text-2);
@@ -208,6 +209,7 @@ a:hover { color: var(--primary-hover); }
   font-size: var(--fs-sm);
   transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
+body:has(#ctlBar) .content { padding-bottom: 52px; }
 .ctl-bar > * { white-space: nowrap; flex: 0 0 auto; }
 .ctl-bar #ctlWarn { max-width: 16vw; overflow: hidden; text-overflow: ellipsis; }
 .ctl-bar b { color: var(--text); }
