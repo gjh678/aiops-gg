@@ -9,6 +9,29 @@
 
 ---
 
+## 比赛新增内容（相对 v0.3.11）
+
+r8 相对稳定基线 v0.3.11 新增了以下比赛能力，提交范围 `1acab03..6d21e63`：
+
+| 新增能力 | 关键入口 / 文件 | 作用 |
+|---|---|---|
+| 真实购物闭环 `881a628` | `deploy/microservices/app/shop.py`、`shop_ui.py`、`server.py`；`/shop`、`/api/products`、`/api/cart`、`/api/orders` | 用可操作的购物业务替代纯 `/work` 演示 |
+| 结算、付款页、我的订单 `20eb6fa` | `/api/orders/draft`、`/{id}/pay`、`/{id}/cancel`；`payments` 表 | 付款成功/失败/取消，订单列表可展开商品与付款记录 |
+| 业务探针 `1acab03` | `/shop/probe`、`ops/probes/business.json`、`app/business_probe.py`、`app/business_probe_worker.py` | 真实加购→结算→支付；连续 3 次通过，`degraded` 仍判失败 |
+| 业务恢复判定接入 | `app/recovery.py`、`app/api/recovery_routes.py` | 业务探针结果参与工单恢复判定，不只依赖容器/告警状态 |
+| 应用层故障开关 | `/admin/shop-fault` | `payment_timeout`、`payment_declined`、`order_500`、`stock_conflict`、`carts_latency`，容器保持在线 |
+| 盲测与反例护栏 `1acab03`、`650ee22` | `tests/test_blind_ab.py`、一故障一工单、预算与审批超时 | 同症状不同根因的盲测，以及失败不关单的反例 |
+| 真实流量与库存保护 `ecabac6`、`6d21e63` | `deploy/microservices/app/loadgen.py` | 浏览/加购/低频下单；每轮清空购物车，避免买空库存 |
+| 运行开关与移动端 `e2489c7`、`0939b0a` | 工作台、移动端样式 | 分层运行开关、自动诊断按钮与移动端布局 |
+
+配套回归包括 `tests/test_shop_flow.py`、`test_business_probe.py`、
+`test_business_probe_worker.py`、`test_blind_ab.py`、`test_microservice_bench.py` 等。
+
+> 这些是 r8 的代码新增，不是本次文档提交。稳定主线后续也合并了其中部分能力；
+> 比赛以 r8 标签和 `competition/r8` 分支为准。
+
+---
+
 ## 一、作品定义
 
 比赛不是把现有系统演示一遍，而是新增并验证一项能力：
