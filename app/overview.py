@@ -208,6 +208,24 @@ async def build_overview() -> dict[str, Any]:
                 {"job": t.get("labels", {}).get("job"), "instance": t.get("labels", {}).get("instance")}
                 for t in down_targets
             ],
+            # 状态总览卡片点开用：完整 activeTargets，按 job/instance 排序
+            "items": [
+                {
+                    "job": t.get("labels", {}).get("job", ""),
+                    "instance": t.get("labels", {}).get("instance", ""),
+                    "health": t.get("health", "unknown"),
+                    "scrape_url": t.get("scrapeUrl", ""),
+                    "last_scrape": t.get("lastScrape", ""),
+                    "last_error": str(t.get("lastError") or "")[:200],
+                }
+                for t in sorted(
+                    targets_raw,
+                    key=lambda x: (
+                        str(x.get("labels", {}).get("job", "")),
+                        str(x.get("labels", {}).get("instance", "")),
+                    ),
+                )
+            ],
         },
         "alerts": alerts,
         "sources": {
