@@ -350,13 +350,14 @@
     display: none !important;
   }
 
-  #ctlWarn {
+  .ctl-bar #ctlWarn {
     position: fixed;
     left: 10px;
     right: 10px;
     bottom: calc(118px + env(safe-area-inset-bottom, 0px));
     z-index: 60;
     margin: 0;
+    max-width: none;
     padding: 6px 10px;
     border-radius: 8px;
     background: #fff7e6;

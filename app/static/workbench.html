@@ -624,7 +624,7 @@ function loadLlmStatus(){
       $("todayUsage").onclick=function(){ if(window.setView)window.setView("cost"); };
     }
     var b=d.budget||{};
-    if($("ctlBudget"))$("ctlBudget").textContent="预算：单次 $"+Number(b.per_run_usd||0).toFixed(2)+" / 日 $"+Number(b.per_day_usd||0).toFixed(2);
+    if($("ctlBudget"))$("ctlBudget").textContent="预算：$"+Number(b.per_run_usd||0).toFixed(2)+"/次";
     if(d.last_error&&$("ctlWarn")){
       $("ctlWarn").textContent=(d.last_error.message||d.last_error.title||"");
       $("ctlWarn").className="state-warn";
@@ -2766,13 +2766,13 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
 </div>
 
 <div id="ctlBar" class="ctl-bar">
-  <b>运行开关</b><span id="ctlAuto">自动诊断（只读）：-</span><span id="ctlExec">执行链：-</span><span id="ctlRemed">免审批修复：-</span>
+  <b>运行开关</b><span id="ctlAuto">诊断：-</span><span id="ctlExec">执行：-</span><span id="ctlRemed">免审批：-</span>
   <div id="ctlActions">
-    <button id="ctlAutoToggle" class="ctl-switch" type="button" aria-pressed="false">自动诊断</button>
-    <button id="ctlExecToggle" class="ctl-switch" type="button" aria-pressed="false">审批后执行</button>
+    <button id="ctlAutoToggle" class="ctl-switch" type="button" aria-pressed="false">诊断</button>
+    <button id="ctlExecToggle" class="ctl-switch" type="button" aria-pressed="false">执行</button>
     <button id="ctlSettings" class="ctl-switch" type="button" aria-haspopup="dialog">设置</button>
   </div>
-  <span id="ctlWorker">自动诊断进程：-</span><span id="ctlBudget">预算：-</span><span id="ctlHint"></span><span id="ctlWarn"></span>
+  <span id="ctlWorker">进程：-</span><span id="ctlBudget">预算：-</span><span id="ctlHint"></span><span id="ctlWarn"></span>
 </div>
 <script>
 (async function(){
@@ -2784,30 +2784,30 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
     const d=await r.json(), sw=d.switches||{}, wk=d.worker||{}, b=d.budget||{};
     swState=sw; wkState=wk; budgetState=b;
     const on=(v)=>v?"<span class='state-on'>开启</span>":"<span class='state-off'>关闭</span>";
-    const execText=(s)=>s.can_execute?"<span class='state-warn'>审批后执行（需人工）</span>":"<span class='state-on'>演练模式（不执行）</span>";
-    const remedText=(s)=>s.auto_remediate?"<span class='state-warn'>开启（风险）</span>":"<span class='state-off'>固定关闭（安全基线）</span>";
-    document.getElementById("ctlAuto").innerHTML="自动诊断（只读）："+on(sw.autodiagnose);
-    document.getElementById("ctlExec").innerHTML="执行链："+execText(sw);
-    document.getElementById("ctlRemed").innerHTML="免审批修复："+remedText(sw);
+    const execText=(s)=>s.can_execute?"<span class='state-warn'>审批</span>":"<span class='state-on'>演练</span>";
+    const remedText=(s)=>s.auto_remediate?"<span class='state-warn'>开</span>":"<span class='state-off'>关</span>";
+    document.getElementById("ctlAuto").innerHTML="诊断："+on(sw.autodiagnose);
+    document.getElementById("ctlExec").innerHTML="执行："+execText(sw);
+    document.getElementById("ctlRemed").innerHTML="免审批："+remedText(sw);
     let autoOn=!!sw.autodiagnose;
     const autoBtn=document.getElementById("ctlAutoToggle");
-    const workerText=()=>autoOn?(wkState.running?"运行中":"停止"):"待命（开关关闭）";
+    const workerText=()=>autoOn?(wkState.running?"运行中":"停止"):"待命";
     const paintAuto=()=>{
       autoBtn.classList.toggle("is-on",autoOn);
       autoBtn.setAttribute("aria-pressed",autoOn?"true":"false");
-      autoBtn.innerHTML="<span class='dot'></span>自动诊断："+(autoOn?"开":"关");
+      autoBtn.innerHTML="<span class='dot'></span>诊断："+(autoOn?"开":"关");
       autoBtn.title=autoOn?"点击关闭：只停止新告警自动开案，不杀正在跑的诊断":"点击开启：新告警自动进入只读三岗；不会执行任何写操作";
     };
     paintAuto();
     const updateHint=()=>{
       const h=document.getElementById("ctlHint");if(!h)return;
       if(autoOn){h.textContent="";h.className="";return;}
-      h.textContent="软提示：自动诊断关闭，不会自动开案；执行链只作用于你手动诊断并审批的工单。";
+      h.textContent="诊断关，不自动开案";
       h.className="state-warn";
     };
     updateHint();
-    document.getElementById("ctlWorker").textContent="自动诊断进程："+workerText();
-    document.getElementById("ctlBudget").textContent="预算：单次 $"+((b.per_run_usd||0))+" / 日 $"+((b.per_day_usd||0));
+    document.getElementById("ctlWorker").textContent="进程："+workerText();
+    document.getElementById("ctlBudget").textContent="预算：$"+((b.per_run_usd||0))+"/次";
     document.getElementById("ctlWarn").textContent=(sw.warnings||[]).join("；");
     document.getElementById("ctlWarn").className=(sw.warnings||[]).length?"state-warn":"";
 
@@ -2817,7 +2817,7 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
     const paint=()=>{
       btn.classList.toggle("is-on",execOn);
       btn.setAttribute("aria-pressed",execOn?"true":"false");
-      btn.innerHTML="<span class='dot'></span>审批后执行："+(execOn?"开":"关");
+      btn.innerHTML="<span class='dot'></span>执行："+(execOn?"开":"关");
       btn.title=execOn?"点击关闭：回到演练模式，平台不执行任何写命令":"点击开启：允许你在工作台逐单审批后执行白名单动作；平台仍不会无审批自动执行";
     };
     paint();
@@ -2836,8 +2836,8 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
         const ns=dd.switches||{};
         swState=ns;
         execOn=!!ns.can_execute;
-        document.getElementById("ctlExec").innerHTML="执行链："+execText(ns);
-        document.getElementById("ctlRemed").innerHTML="免审批修复："+remedText(ns);
+        document.getElementById("ctlExec").innerHTML="执行："+execText(ns);
+        document.getElementById("ctlRemed").innerHTML="免审批："+remedText(ns);
         document.getElementById("ctlWarn").textContent=(ns.warnings||[]).join("；");
         document.getElementById("ctlWarn").className=(ns.warnings||[]).length?"state-warn":"";
       }catch(err){
@@ -2863,8 +2863,8 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
         const ns=dd.switches||{};
         swState=ns;
         autoOn=!!ns.autodiagnose;
-        document.getElementById("ctlAuto").innerHTML="自动诊断（只读）："+on(ns.autodiagnose);
-        document.getElementById("ctlWorker").textContent="自动诊断进程："+workerText();
+        document.getElementById("ctlAuto").innerHTML="诊断："+on(ns.autodiagnose);
+        document.getElementById("ctlWorker").textContent="进程："+workerText();
         document.getElementById("ctlWarn").textContent=(ns.warnings||[]).join("；");
         document.getElementById("ctlWarn").className=(ns.warnings||[]).length?"state-warn":"";
       }catch(err){
