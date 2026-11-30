@@ -2,11 +2,7 @@
 
 > 一个接在现有监控之上的**值班助手 + 工单系统**：诊断要带证据，处置要过审批，恢复要用业务请求证明。
 
-**当前应用版本：v0.3.11**（tag `v0.3.11` → `7a20cab`，2026-11-27）
-
-**赛前冻结基线：`pre-competition-20261129-r8`**（2026-11-29，提交 `b1e2f16`）。
-
-r8 在 v0.3.11 之后，包含真实购物闭环、付款页、购买记录与业务探针；主分支此后还包含工作台采集目标明细等更新。
+**当前版本：v0.3.11**（tag `v0.3.11` → `7a20cab`，2026-11-27）
 
 自研 ReAct 内核 + 三岗协同状态机 + 症状/业务探针 + 可插拔工具层，持续回答四个问题：
 
@@ -61,15 +57,10 @@ r8 在 v0.3.11 之后，包含真实购物闭环、付款页、购买记录与�
 
 ---
 
-## 可验证的受控恢复（RECOVER）
+## 购物服务与业务探针
 
-比赛和演示聚焦一个真实困境：**所有容器都在运行，用户却无法完成付款。**
-
-平台需要自己定位故障目标，经受控动作修复，再用独立业务请求证明恢复。
-
-### 演示环境
-
-团队自行实现的轻量 `ms-*` 购物系统，不是 Sock Shop：
+仓库包含一套轻量 `ms-*` 购物系统，用于验证“进程正常但业务失败”的恢复判断。
+六个容器保持不变，支付在 `ms-orders` 进程内模拟，不接真实支付。
 
 ```text
 ms-loadgen
@@ -87,18 +78,8 @@ ms-orders:8084
    └─ GET /shop/probe           业务探针：加购→结算→支付→清理
 ```
 
-购物闭环包含商品、购物车、结算、付款页、订单查询和付款记录。支付在 `ms-orders`
-进程内模拟，不接真实支付。
-
-### 业务探针，而不是容器状态
-
-业务探针配置在 `ops/probes/business.json`（`OrderBusinessDown`），指向：
-
-```text
-http://127.0.0.1:8084/shop/probe
-```
-
-探针使用专用访客走真实「加购 → 结算 → 支付」，下单后清理并回滚库存。判定条件：
+购物闭环包含商品、购物车、结算、付款页、订单查询和付款记录。业务探针
+（`OrderBusinessDown`）配置在 `ops/probes/business.json`，判定条件：
 
 ```text
 status=ok / payment_status=paid / order_id 非空
@@ -110,58 +91,38 @@ HTTP 200 但 status=degraded 仍判失败
 
 ### 应用层故障，容器全部在线
 
-用于验证“进程正常但业务失败”的场景：
-
 ```bash
-# 支付超时（ms-orders）
+# 支付超时（返回 504）
 curl "http://127.0.0.1:8084/admin/shop-fault?mode=payment_timeout&on=1"
-# 支付拒绝 / 下单 500 / 库存冲突（ms-orders）
+# 支付拒绝 / 下单 500 / 库存冲突
 curl "http://127.0.0.1:8084/admin/shop-fault?mode=order_500&on=1"
-# 购物车延迟（ms-carts）
+# 购物车延迟
 curl "http://127.0.0.1:8082/admin/shop-fault?mode=carts_latency&on=1"
 # 清除
 curl "http://127.0.0.1:8084/admin/shop-fault?mode=&on=0"
 ```
 
-故障开关只存在进程内存，`docker restart` 即清除。容器停止类场景仅用于盲测与录屏。
-
-### 处置与证据边界
-
-| 环节 | 当前做法 |
-|---|---|
-| 目标校验 | 资产台账是目标身份的唯一来源；动作目标必须与审批、预检绑定的目标一致 |
-| 执行 | 只允许 `docker restart/start/stop` 白名单动作；必须显式配置 `AIOPS_SSH_HOST` |
-| 审批 | 写操作默认需要人工审批；审批人与执行绑定 |
-| 关单 | 必须有与工单告警、目标、本次处置对应且新鲜的恢复证据 |
-| 来源 | 平台执行与人工修复分别留痕，不把人工恢复写成自动执行 |
-| 失败 | 动作成功但业务未恢复时保持工单打开，不自动重复执行 |
-
-关于真实执行：平台具备白名单执行与审批链路，线上曾验证过 `docker restart` 类动作。
-是否真正落盘执行由部署开关决定；演示与回归中的演练记录不能被表述为“平台已修复”。
+故障开关只存在进程内存，`docker restart` 即清除。详细拓扑、API、数据卷与重置方式见
+[`deploy/microservices/README.md`](deploy/microservices/README.md)。
 
 ---
 
 ## 快速开始
 
 ```bash
-# 1. 从冻结基线检出（不要复制含 .env、运行数据的本地目录）
-git clone https://github.com/gjh678/aiops-gg.git aiops
-cd aiops
-git switch -c competition-r8 pre-competition-20261129-r8
-
-# 2. 建环境
+# 1. 建环境
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv/Scripts/activate
 pip install -r requirements.txt
 
-# 3. 配置（.env 不入库）
+# 2. 配置（.env 不入库）
 cp .env.example .env
 # 填入 LLM_API_KEY；生成 ACCESS_TOKEN
 
-# 4. 起服务
+# 3. 起服务
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 
-# 5. 验证
+# 4. 验证
 curl http://127.0.0.1:8000/health
 ```
 
@@ -179,7 +140,7 @@ pytest -q
 
 以当前提交的实际测试结果为准，不在文档中固化历史通过数。
 
-### 启动购物演练环境
+### 启动购物环境
 
 ```bash
 cd deploy/microservices
@@ -190,8 +151,7 @@ open http://127.0.0.1:8081/shop          # 店面
 curl http://127.0.0.1:8084/shop/probe    # 业务探针
 ```
 
-容器端口只绑定 `127.0.0.1`。当前实验环境通过 Nginx + Basic Auth 暴露 `/shop`
-用于受控演示，仍是 HTTP；对外使用前必须换成 HTTPS 并改用正式访问控制。
+容器端口只绑定 `127.0.0.1`。对外访问应放在 HTTPS 与访问控制之后。
 
 重置演示数据：
 
@@ -199,9 +159,6 @@ curl http://127.0.0.1:8084/shop/probe    # 业务探针
 curl "http://127.0.0.1:8084/admin/shop-reset?confirm=1"   # 清空订单
 curl "http://127.0.0.1:8083/admin/shop-reset?confirm=1"   # 重置商品与库存
 ```
-
-详细拓扑、API、数据卷与故障开关见
-[`deploy/microservices/README.md`](deploy/microservices/README.md)。
 
 ---
 
@@ -239,7 +196,7 @@ tools/                 只读工具
 rag/                   知识库检索与评测
 mcp_servers/           MCP 封装
 deploy/monitoring/     Prometheus / Alertmanager / Grafana / node-exporter
-deploy/microservices/  轻量 6 服务真实购物闭环
+deploy/microservices/  轻量 6 服务购物系统
 deploy/archive/        旧版完整编排，仅历史参考
 eval/drill/            故障注入与演练驱动
 scripts/               安装、巡检、商城本地启动
@@ -280,7 +237,7 @@ metric / value / unit / source / at / raw_ref
 ### 4. 执行前预检与白名单
 
 - 资产台账登记运行时类型与目标；
-- 动作前校验目标存在、运行时匹配、前置换算；
+- 动作前校验目标存在、运行时匹配、前置条件；
 - 模型输出禁止 `||`、`&&`、`|`、`;` 和重定向；
 - 执行层必须显式配置主机，没有默认目标。
 
@@ -349,7 +306,7 @@ metric / value / unit / source / at / raw_ref
 
 | 项目 | 状态 |
 |---|---|
-| 代码基线 | v0.3.11，冻结标签 `pre-competition-20261129-r8` |
+| 应用版本 | v0.3.11 |
 | 购物闭环 | 商品、购物车、结算、付款页、订单与付款记录已实现 |
 | 业务探针 | `/shop/probe` + `OrderBusinessDown` 已接入恢复判定 |
 | 应用层故障 | 支付超时（返回 504）/ 下单 500 / 库存冲突 / 购物车延迟，容器保持在线 |
@@ -365,9 +322,8 @@ metric / value / unit / source / at / raw_ref
 1. **动作库较窄**：只支持 Docker 类白名单动作，主机级 `kill` / `sysctl` 仍需人工。
 2. **动作结果对账不完整**：平台在命令发出后、结果落库前中断时，可能只能标记“待确认”。
 3. **证据标签仍依赖模型填写**：完整度不稳定，需要继续做确定性回填。
-4. **演示数据需重置**：压测流量会消耗库存；演示前必须重置商品与订单。
-5. **比赛主链路待最终验收**：保持 `loadgen` 运行的条件下的付款恢复全链路，需在隔离环境完成最终验收。
-6. **不是生产验收**：当前结论来自受控实验环境，不宣称生产稳定性或准确率达标。
+4. **演示数据需重置**：压测流量会消耗库存，演示前应重置商品与订单。
+5. **不是生产验收**：当前结论来自受控实验环境，不宣称生产稳定性或准确率达标。
 
 ---
 
@@ -384,7 +340,7 @@ metric / value / unit / source / at / raw_ref
 ## 文档
 
 - [部署与使用手册](docs/13-部署与使用手册.md)
-- [购物演练环境](deploy/microservices/README.md)
+- [购物环境](deploy/microservices/README.md)
 - [监控栈配置](deploy/monitoring/README.md)
 - [恢复验证：症状探针](docs/恢复验证-症状探针.md)
 - [P0/P1：巡检日报与容量预测](docs/P0-P1-巡检与容量预测.md)
@@ -396,7 +352,7 @@ metric / value / unit / source / at / raw_ref
 
 ## 版本记录
 
-### 2026-11-29 · r8
+### 2026-11-29
 
 - 真实购物闭环：商品、购物车、结算、付款页、订单查询、付款记录；
 - `ms-loadgen` 改为真实购物流量，保留低频 `/work` 回归；
@@ -412,6 +368,10 @@ metric / value / unit / source / at / raw_ref
 ### 2026-11-23 · P0/P1 实验能力
 
 - P0 独立巡检、覆盖率与三态日报；P1 磁盘容量趋势预测。
+
+### v0.3.11 · 2026-11-27
+
+- 助手短回答契约；巡检日报「通俗说明」；工单详情总结与处置来源展示。
 
 ### v0.2.2 · 2026-11-11
 
