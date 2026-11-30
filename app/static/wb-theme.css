@@ -195,10 +195,12 @@ a:hover { color: var(--primary-hover); }
   top: 0;
   z-index: 30;
   display: flex;
-  gap: 14px;
+  gap: 10px;
   align-items: center;
-  flex-wrap: wrap;
-  padding: 8px 16px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 6px 16px;
   background: var(--surface-solid);
   color: var(--text-2);
   border-bottom: 1px solid var(--border);
@@ -206,6 +208,8 @@ a:hover { color: var(--primary-hover); }
   transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
 .ctl-bar b { color: var(--text); }
+.ctl-bar > span { white-space: nowrap; }
+#ctlActions { flex: 0 0 auto; }
 .state-on { color: var(--success); }
 .state-off { color: var(--text-3); }
 .state-warn { color: var(--warning); }
