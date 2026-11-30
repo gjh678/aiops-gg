@@ -153,7 +153,7 @@ def test_payment_timeout_rolls_back_stock(shop, cart_state, fake_backend):
     before = _stock(shop, "SKU-1001")
 
     code, result = shop.checkout("g-2", "idem-2")
-    assert code == 200
+    assert code == 504
     assert result["status"] == "degraded"
     assert result["order"]["payment_status"] == "timeout"
     assert result["order"]["status"] == "payment_failed"
@@ -243,6 +243,7 @@ def test_pay_timeout_rolls_back_and_keeps_payment_record(shop, cart_state, fake_
 
     code, draft = shop.create_draft("g-11", "draft-11")
     code, result = shop.pay_order(draft["order"]["order_id"], "g-11", "balance")
+    assert code == 504
     assert result["status"] == "degraded"
     assert result["order"]["status"] == "payment_failed"
     assert result["order"]["payments"][-1]["status"] == "timeout"

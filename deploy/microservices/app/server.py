@@ -37,6 +37,17 @@ DEP_UP: dict[str, int] = defaultdict(lambda: 1)
 DEP_LATENCY: dict[str, float] = defaultdict(float)
 
 
+def _metric_path(path: str) -> str:
+    """把订单 ID 归一化，避免 Prometheus 标签高基数。"""
+    parts = [p for p in path.strip("/").split("/") if p]
+    if len(parts) >= 3 and parts[0] == "api" and parts[1] == "orders":
+        if len(parts) >= 4 and parts[3] in {"pay", "cancel"}:
+            return f"/api/orders/:id/{parts[3]}"
+        if len(parts) == 3:
+            return "/api/orders/:id"
+    return path
+
+
 def _record(path: str, code: int, seconds: float) -> None:
     with LOCK:
         REQUESTS[(path, str(code))] += 1
@@ -154,7 +165,7 @@ class Handler(BaseHTTPRequestHandler):
         )
         self._send(code, json.dumps(payload, ensure_ascii=False).encode("utf-8"),
                    "application/json; charset=utf-8", extra)
-        _record(parsed.path, code, time.perf_counter() - started)
+        _record(_metric_path(parsed.path), code, time.perf_counter() - started)
 
     def do_GET(self):
         started = time.perf_counter()
