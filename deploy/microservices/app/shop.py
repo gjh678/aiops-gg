@@ -473,8 +473,11 @@ def pay_order(order_id: str, sid: str, method: str = "balance") -> tuple[int, di
         call_stock("release", order["items"])
     order_update(order_id, status="payment_failed", payment_status=payment_status,
                  payment_method=method, updated_at=now, stock_released=1)
+    # 诊断取证：让 5xx 指标和容器日志都能看到业务失败原因
+    print(f"shop payment failed order={order_id} reason={payment_status} "
+          f"method={method} amount={order['total_cents']}", flush=True)
     updated = order_get(order_id, sid) or order
-    return 200, {"status": "degraded", "order": _with_payments(updated), "payment": payment,
+    return 504, {"status": "degraded", "order": _with_payments(updated), "payment": payment,
                  "payment_status": payment_status, "stock_held": False,
                  "error": payment["message"]}
 
