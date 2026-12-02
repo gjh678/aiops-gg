@@ -382,6 +382,15 @@ def test_approve_exec_blocks_target_not_supported_by_diagnosis(tmp_path, fake_ex
     assert fake_execute["calls"] == 0
 
 
+def test_approve_exec_alternative_proposed_target_cannot_bypass_concrete_root(tmp_path, fake_execute, monkeypatch):
+    client, case = _binding_case(tmp_path, monkeypatch, "ms-carts", "docker restart ms-orders")
+    case.diagnosis["proposed_actions"] = [{"target": "ms-carts"}, {"target": "ms-orders"}]
+    fake_execute["exit_code"] = 1
+    r = client.post(f"/api/team/{case.case_id}/approve-execute", json={"actor": "值班长"})
+    assert r.status_code == 409
+    assert fake_execute["calls"] == 0
+
+
 def test_approve_exec_override_requires_reason(tmp_path, fake_execute, monkeypatch):
     client, case = _binding_case(tmp_path, monkeypatch, "ms-carts", "docker restart ms-orders")
     r = client.post(f"/api/team/{case.case_id}/approve-execute",

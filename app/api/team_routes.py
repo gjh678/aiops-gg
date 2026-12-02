@@ -621,11 +621,14 @@ def check_action_binding(case: TeamCase, target: str, *, override: bool, reason:
     }
     proposed.discard("")
     t = _norm_component(target)
-    supported = (t == rc) or (bool(rc) and t in rc) or (t in proposed)
+    supported = (t == rc) or (bool(rc) and t in rc)
+    unknown_roots = {"none", "unknown", "n/a", "na", "", "证据不足，无法确定根因", "未命名根因"}
+    if rc in unknown_roots:
+        supported = t in proposed
     if supported:
         return False
     if not override:
-        if rc in {"none", "unknown", "n/a", ""} and not proposed:
+        if rc in unknown_roots and not proposed:
             raise HTTPException(status_code=409, detail="诊断未定位根因组件，禁止一键写执行；如确需处置请人工 override 并填写理由")
         raise HTTPException(
             status_code=409,
