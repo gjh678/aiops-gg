@@ -206,6 +206,10 @@ def test_01_happy_path_three_step_closes(tmp_path, fake_execute):
     saved = store.load(cid)
     assert saved is not None and saved.status is TeamStatus.CLOSED
     assert [t["to"] for t in saved.transitions][-2:] == ["closing", "closed"]
+    approval = saved.approval or {}
+    assert approval.get("approval_id")
+    assert approval.get("expires_at")
+    assert saved.remediation["execution_records"][-1]["approval_id"] == approval["approval_id"]
 
 
 def test_02_dry_run_falls_back_to_approved(tmp_path, fake_execute):

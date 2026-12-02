@@ -394,11 +394,13 @@ class Orchestrator:
         if not approved_by or not verification:
             raise ValueError("approval 与 verification 均为必需输入")
 
+        previous_approval = dict(case.approval or {})
         case.approval = {
+            **previous_approval,
             "approved": True,
-            "approved_by": approved_by,
-            "at": datetime.now(timezone.utc).astimezone().isoformat(),
-            "note": note,
+            "approved_by": previous_approval.get("approved_by") or approved_by,
+            "at": previous_approval.get("at") or datetime.now(timezone.utc).astimezone().isoformat(),
+            "note": previous_approval.get("note") or note,
         }
         case.verification = dict(verification)
         case.status = TeamStatus.CLOSING
