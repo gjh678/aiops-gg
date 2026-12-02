@@ -114,6 +114,7 @@ def _clean_caches(tmp_path, monkeypatch):
     monkeypatch.setenv("AIOPS_SSH_HOST", "10.0.0.1")
     monkeypatch.setattr("app.preflight.target_exists", lambda *args, **kwargs: True)
     monkeypatch.setattr("app.actions.AUDIT_FILE", tmp_path / "actions.jsonl")
+    monkeypatch.setenv("ACTION_LEDGER_PATH", str(tmp_path / "action_ledger.jsonl"))
     get_settings.cache_clear()
     team_routes._cases.clear()
     team_routes._execution_locks.clear()

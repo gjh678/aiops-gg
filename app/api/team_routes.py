@@ -390,9 +390,6 @@ async def _execute_locked(case_id: str, req: ExecutionRequest, store: TicketStor
     case = _fetch(case_id, store)
     if case.status not in {TeamStatus.APPROVED, TeamStatus.FAILED}:
         raise HTTPException(status_code=409, detail=f"当前状态不可执行：{case.status.value}")
-    check_executor_binding(case, req.actor)
-    if case.status is TeamStatus.FAILED and action_ledger.has_unknown(case.case_id):
-        raise HTTPException(status_code=409, detail="存在结果未知的动作，禁止自动重试；请先人工对账")
     try:
         command, risk = build_command(req.action, req.params)
         ensure_executable()
@@ -420,19 +417,25 @@ async def _execute_locked(case_id: str, req: ExecutionRequest, store: TicketStor
     _remember(case)
     store.save(case)
 
-    ledger_context = {
-        "case_id": case.case_id,
-        "asset_id": asset_id,
-        "environment": get_settings().env,
-        "target_id": target_id,
-        "approval": case.approval or {},
-    }
+    can_execute = effective_switches().can_execute
+    ledger_action_id = ""
+    if can_execute and risk != "readonly":
+        check_approval_binding(case, req.actor)
+        if case.status is TeamStatus.FAILED and action_ledger.has_unknown(case.case_id):
+            raise HTTPException(status_code=409, detail="存在结果未知的动作，禁止自动重试；请先人工对账")
+        prepared = action_ledger.prepare(
+            case_id=case.case_id, asset_id=asset_id, environment=get_settings().env,
+            target_id=target_id, action=req.action, command=command,
+            approval=case.approval or {},
+        )
+        ledger_action_id = prepared["action_id"]
     record = await asyncio.to_thread(
         execute, req.action, req.params,
         case_id=case.case_id, approved_by=req.actor, note=req.note,
-        force_dry_run=not effective_switches().can_execute,
-        ledger_context=ledger_context,
+        force_dry_run=not can_execute,
     )
+    if ledger_action_id:
+        _record_ledger_result(record, ledger_action_id, str((case.approval or {}).get("approval_id") or ""))
     case.remediation.setdefault("execution_records", []).append(record)
 
     if record.get("dry_run"):
@@ -547,9 +550,21 @@ async def verify_step(
 
 
 def check_executor_binding(case: TeamCase, actor: str) -> None:
-    """已批准工单只能由记录的审批人执行，且审批必须带 approval_id 并在有效期内。"""
-    if case.status is TeamStatus.AWAITING_APPROVAL:
+    """已批准工单只能由记录的审批人执行，防止用请求体 actor 伪造审批。"""
+    if case.status is not TeamStatus.APPROVED:
         return
+    approver = str((case.approval or {}).get("approved_by") or "")
+    if not approver:
+        raise HTTPException(status_code=409, detail="工单缺少审批记录，不能执行")
+    if approver != actor:
+        raise HTTPException(
+            status_code=409,
+            detail=f"执行人与审批人不一致（审批人 {approver}），需重新审批",
+        )
+
+
+def check_approval_binding(case: TeamCase, actor: str) -> None:
+    """r9：写动作执行前必须存在带 approval_id 的有效审批，且执行人等于审批人。"""
     approval = case.approval or {}
     if not approval.get("approved"):
         raise HTTPException(status_code=409, detail="工单缺少审批记录，不能执行")
@@ -565,6 +580,25 @@ def check_executor_binding(case: TeamCase, actor: str) -> None:
         raise HTTPException(status_code=409, detail="审批缺少 approval_id 绑定，请重新审批")
     if action_ledger.approval_expired(approval):
         raise HTTPException(status_code=409, detail="审批已过期，请重新审批")
+
+
+def _record_ledger_result(record: dict[str, Any], action_id: str, approval_id: str) -> None:
+    """执行返回后补记账本回执；exit_code=-1 表示没有可靠回执，标记 unknown。"""
+    exit_code = record.get("exit_code")
+    unknown = exit_code == -1
+    result = "unknown" if unknown else ("success" if exit_code == 0 else "failed")
+    reason = (record.get("stderr") or "无可靠回执") if unknown else ""
+    action_ledger.complete(
+        action_id,
+        receipt={k: record.get(k) for k in ("id", "at", "exit_code", "stdout", "stderr", "elapsed_ms")},
+        result=result,
+        unknown_reason=reason,
+    )
+    record["action_id"] = action_id
+    record["approval_id"] = approval_id
+    record["ledger_result"] = result
+    if reason:
+        record["unknown_reason"] = reason
 
 
 class ApproveExecRequest(BaseModel):
@@ -625,7 +659,7 @@ async def _approve_and_execute_locked(
                 break
 
     try:
-        build_command(action, {"container": container})
+        _cmd, risk = build_command(action, {"container": container})
     except ActionError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -651,19 +685,23 @@ async def _approve_and_execute_locked(
     store.save(case)
 
     # 3) 执行
-    ledger_context = {
-        "case_id": case.case_id,
-        "asset_id": asset_id,
-        "environment": get_settings().env,
-        "target_id": target_id,
-        "approval": case.approval or {},
-    }
+    can_execute = effective_switches().can_execute
+    ledger_action_id = ""
+    if can_execute and risk != "readonly":
+        check_approval_binding(case, req.actor)
+        prepared = action_ledger.prepare(
+            case_id=case.case_id, asset_id=asset_id, environment=get_settings().env,
+            target_id=target_id, action=action, command=command,
+            approval=case.approval or {},
+        )
+        ledger_action_id = prepared["action_id"]
     record = await asyncio.to_thread(
         execute, action, {"container": container},
         case_id=case.case_id, approved_by=req.actor, note=req.note or "一键批准并执行",
-        force_dry_run=not effective_switches().can_execute,
-        ledger_context=ledger_context,
+        force_dry_run=not can_execute,
     )
+    if ledger_action_id:
+        _record_ledger_result(record, ledger_action_id, str((case.approval or {}).get("approval_id") or ""))
     case.remediation.setdefault("execution_records", []).append(record)
 
     if record.get("dry_run"):
