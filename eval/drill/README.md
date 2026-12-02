@@ -11,6 +11,9 @@
 | `run_case.py` | 单条闭环：注入 → 等告警 → 诊断 → 审批 → 执行 → 采证 → 关单 → 清理 |
 | `batch.py` | 批量跑一组场景，逐条落盘 JSON |
 | `paper_stats.py` | 从 results/*.json 汇总论文用的统计指标 |
+| `blind_ab.py` | 任务二：同症状不同根因盲测（orders/carts/redis 停止），评分目标选对/排除项/证据 |
+| `interrupt_reconcile.py` | 任务一/三 · 演示4：中断对账（隔离、确定性，不打 SSH/不停容器） |
+| `false_recovery.py` | 任务三 · 演示3：假恢复反例（真实诊断+执行+探针，命令成功但业务未恢复→不关单） |
 
 ## 依赖
 
@@ -57,3 +60,19 @@ python3 batch.py high
 | `oom_kill` | 上一轮卡住的 `increase[10m]` 采证 |
 
 原始 10 条低危 / 10 条高危的全量脚本仍是 `batch.py low|high`。
+
+## 赛时新增反例（r9 · 任务一/三）
+
+| 脚本 | 演示 | 是否动生产 | 用法 |
+|---|---|---|---|
+| `interrupt_reconcile.py` | 演示4 中断对账 | 否（隔离账本/工单，写在 `$DRILL_HOME`） | `python eval/drill/interrupt_reconcile.py` |
+| `false_recovery.py` | 演示3 假恢复不关单 | 是（真实注入/执行/探针，跑完自动清理） | `python eval/drill/false_recovery.py --actor 值班长` |
+
+- **中断对账**：prepared 落盘后故意不写回执，调用与 `app/main.py` 同一个
+  `reconcile_on_startup()`，断言动作转 `unknown`、工单 `executing→failed`、
+  `has_unknown` 命中禁重试；并分别展示「业务已恢复」与「动作归因待确认」。
+- **假恢复**：真实 `payment_timeout` 工单定位 `ms-orders`，额外停 `ms-redis`
+  造成持久下游故障；平台执行 `docker restart ms-orders` 命令成功（账本 success），
+  但业务探针仍失败 → 工单保持打开、不重试。受控反例，不计入目标选对率。
+- 回归测试：`tests/test_action_ledger.py`（账本/审批绑定/对账）、
+  `tests/test_workflow_paths.py::test_04b_unknown_result_blocks_auto_retry`（unknown 禁重试）。

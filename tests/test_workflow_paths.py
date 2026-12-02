@@ -264,6 +264,25 @@ def test_04_retry_is_limited_to_once(tmp_path, fake_execute):
     assert fake_execute["calls"] == 2
 
 
+def test_04b_unknown_result_blocks_auto_retry(tmp_path, fake_execute):
+    """动作结果未知（无可靠回执）时禁止自动重试，必须人工对账。"""
+    fake_execute["exit_code"] = -1
+    client, store = make_client(tmp_path)
+    case = client.post("/api/team/run", json={"query": "x"}).json()
+    cid = case["case_id"]
+    client.post(f"/api/team/{cid}/approval", json={"actor": "值班长"})
+
+    body = {"actor": "值班长", "action": "restart_container", "params": {"container": "carts"}}
+    first = client.post(f"/api/team/{cid}/execution", json=body).json()
+    assert first["status"] == "failed"
+    assert first["execution"]["ledger_result"] == "unknown"
+
+    retry = client.post(f"/api/team/{cid}/execution", json=body)
+    assert retry.status_code == 409
+    assert "未知" in retry.json()["detail"]
+    assert fake_execute["calls"] == 1
+
+
 def test_05_verification_failure_marks_failed(tmp_path):
     client, _ = make_client(tmp_path)
     case = client.post("/api/team/run", json={"query": "x"}).json()

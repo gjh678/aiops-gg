@@ -390,6 +390,7 @@ async def _execute_locked(case_id: str, req: ExecutionRequest, store: TicketStor
     case = _fetch(case_id, store)
     if case.status not in {TeamStatus.APPROVED, TeamStatus.FAILED}:
         raise HTTPException(status_code=409, detail=f"当前状态不可执行：{case.status.value}")
+    was_failed = case.status is TeamStatus.FAILED
     try:
         command, risk = build_command(req.action, req.params)
         ensure_executable()
@@ -407,6 +408,15 @@ async def _execute_locked(case_id: str, req: ExecutionRequest, store: TicketStor
     except PreflightError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    # 审批绑定与 unknown 禁重试必须在迁移到 executing 之前校验：
+    # 否则校验失败会把工单卡在 executing，且重试守卫读到的是已迁移的状态。
+    can_execute = effective_switches().can_execute
+    real_write = can_execute and risk != "readonly"
+    if real_write:
+        check_approval_binding(case, req.actor)
+        if was_failed and action_ledger.has_unknown(case.case_id):
+            raise HTTPException(status_code=409, detail="存在结果未知的动作，禁止自动重试；请先人工对账")
+
     try:
         workflow.record(case, TeamStatus.EXECUTING, actor=req.actor, action="execute",
                         detail=f"{req.action} · {command}")
@@ -417,12 +427,8 @@ async def _execute_locked(case_id: str, req: ExecutionRequest, store: TicketStor
     _remember(case)
     store.save(case)
 
-    can_execute = effective_switches().can_execute
     ledger_action_id = ""
-    if can_execute and risk != "readonly":
-        check_approval_binding(case, req.actor)
-        if case.status is TeamStatus.FAILED and action_ledger.has_unknown(case.case_id):
-            raise HTTPException(status_code=409, detail="存在结果未知的动作，禁止自动重试；请先人工对账")
+    if real_write:
         prepared = action_ledger.prepare(
             case_id=case.case_id, asset_id=asset_id, environment=get_settings().env,
             target_id=target_id, action=req.action, command=command,
