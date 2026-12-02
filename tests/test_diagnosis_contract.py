@@ -27,3 +27,14 @@ def test_diagnosis_prompt_requires_stopped_containers_and_dependency_chain():
     prompt = role_system_prompt(Role.DIAGNOSIS)
     assert "not_running" in prompt
     assert "依赖链" in prompt
+
+
+def test_diagnosis_prompt_has_current_evidence_priority_and_shadow_checklist():
+    """P0-2：当前证据优先 + 影子根因清单，证据不足降置信度并输出待确认。"""
+    prompt = role_system_prompt(Role.DIAGNOSIS)
+    for field in ("current_symptom", "historical_only", "root_cause_hypotheses", "pending_checks"):
+        assert field in prompt
+    assert "当前" in prompt and "历史" in prompt
+    assert "共享依赖" in prompt
+    assert "冲突" in prompt
+    assert "0.6" in prompt

@@ -35,7 +35,11 @@ DIAGNOSIS_SCHEMA = """\
   "confidence": 0.0,
   "summary": "结论与证据链",
   "observed_symptoms": ["已观察到的事实，不推断影响范围"],
+  "current_symptom": "当前仍在发生的症状与时间（用当前探针/当前指标，不用历史峰值）",
+  "historical_only": ["仅历史出现、当前已恢复的现象，不得作为当前根因"],
   "root_cause_hypothesis": "待证实根因；没有足够证据时不要写成确定结论",
+  "root_cause_hypotheses": [{"hypothesis": "根因假设", "support": ["支持证据E1"], "against": ["反对证据E2"]}],
+  "pending_checks": ["尚需确认项；证据缺失时必填"],
   "open_questions": ["仍需核对的事项"],
   "excluded_candidates": [{"candidate": "被排除的候选组件", "reason": "排除依据",
                            "evidence_refs": ["E1"]}],
@@ -93,7 +97,19 @@ _ROLE_RULES = {
         "source 只能是 prometheus / docker / loki / host / knowledge；\n"
         "- value 与 unit 必须来自同一次观测；summary 只做补充说明，不能成为唯一信息源；\n"
         "- 状态类证据（容器 exited、target down、NTP 未同步）value 填状态字符串，unit 填「状态」；"
-        "不要把 0.0 当成默认值。",
+        "不要把 0.0 当成默认值。\n"
+        "## 当前证据优先 + 影子根因清单（latency/timeout/下单失败必查）\n"
+        "- 先判断故障当前是否仍在发生：用当前探针结果与当前指标，不要用历史峰值；"
+        "仅历史出现、当前已回落的现象写入 historical_only，禁止当作当前根因。\n"
+        "- 逐项排查并给出证据：①告警服务自身进程/资源是否正常；②直接依赖当前是否健康"
+        "（不能只看缓存的 ms_dependency_up=1，必须结合当前 firing 的依赖告警）；"
+        "③是否存在共享依赖（Redis/DB/DNS）同时影响多个服务；④网络路径是否延迟/丢包；"
+        "⑤是否有 CPU throttling、内存压力、连接池耗尽；⑥业务探针具体失败在哪个断言/字段、"
+        "响应体与超时时间是什么；⑦哪些证据缺失（如 Loki 不可达），缺失是否影响结论。\n"
+        "- 冲突证据必须列出（如 ms_dependency_up=1 但依赖告警 firing），不得静默忽略。\n"
+        "- 当前症状写入 current_symptom，根因假设与支持/反对证据写入 root_cause_hypotheses，"
+        "尚需确认项写入 pending_checks。\n"
+        "- 证据不足时 confidence 不得高于 0.6，并明确标注「待确认」，禁止强行选择动作。",
     (Role.REMEDIATION, None):
         "你只依据诊断证据生成分级处置方案，标出需人工审批的步骤。你没有任何工具，"
         "绝不能声称已执行、已重启或已恢复。\n"
