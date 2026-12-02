@@ -468,7 +468,7 @@ function fmtUptimeShort(s){
   return d>0?(d+"d"+h+"h"):(h>0?(h+"h"+m+"m"):(m+"m"));
 }
 function fmtUptime(s){if(s==null||isNaN(s))return "未知";var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d>0?(d+" 天 "+h+" 小时"):(h>0?(h+" 小时 "+m+" 分"):(m+" 分"));}
-var state={alerts:[],cases:[],actions:[],alertFilter:"all",caseFilter:"all",alertErr:null,caseErr:null,actionErr:null,view:"desk",overview:null,ovErr:null,single:null};
+var state={alerts:[],cases:[],actions:[],jobs:[],alertFilter:"all",caseFilter:"all",alertErr:null,caseErr:null,actionErr:null,view:"desk",overview:null,ovErr:null,single:null};
 var ROLE={review_dispatch:"调度岗",dispatch:"调度岗",diagnosis:"诊断岗",remediation:"处置岗",action_executor:"处置岗",closure:"复盘岗"};
 var ROLE_LABELS={
   review_dispatch:"调度岗",
@@ -1495,6 +1495,54 @@ function renderStats(){
   setBadge("navCases",cFail?null:pending);
 }
 
+/* ---------- 待批准提醒 + 自动诊断进度 ---------- */
+var _baseTitle=document.title;
+function renderApprovalBanner(){
+  var pending=(state.cases||[]).filter(function(c){return c.status==="awaiting_approval";});
+  var b=$("approvalBanner");
+  if(!b){
+    b=document.createElement("div");b.id="approvalBanner";
+    b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:9999;background:#b45309;color:#fff;padding:8px 16px;font-weight:600;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.25)";
+    document.body.appendChild(b);
+  }
+  if(pending.length){
+    b.hidden=false;
+    b.innerHTML="🔔 "+pending.length+" 张工单待批准，请人工审批 ";
+    var btn=document.createElement("button");
+    btn.textContent="去批准";btn.className="btn btn--sm";btn.style.marginLeft="10px";
+    btn.onclick=function(){setView("desk");state.caseFilter="awaiting_approval";writeFilters();renderCases();};
+    b.appendChild(btn);
+    if(!window._titleFlash){
+      window._titleFlash=setInterval(function(){
+        var n=(state.cases||[]).filter(function(c){return c.status==="awaiting_approval";}).length;
+        document.title=n?("🔔 待批准 "+n+" · "+_baseTitle):_baseTitle;
+      },1000);
+    }
+  }else{
+    b.hidden=true;
+    if(window._titleFlash){clearInterval(window._titleFlash);window._titleFlash=null;}
+    document.title=_baseTitle;
+  }
+}
+function renderAutoProgress(){
+  var running=(state.jobs||[]).filter(function(j){return j.state==="running";});
+  var auto=running.filter(function(j){return j.source==="auto";});
+  var j=auto[0]||running[0];
+  var el=$("autoProgress");
+  if(!el){
+    el=document.createElement("div");el.id="autoProgress";
+    el.style.cssText="position:fixed;left:0;right:0;z-index:9998;background:#1d4ed8;color:#fff;padding:6px 16px;text-align:center;font-size:13px";
+    document.body.appendChild(el);
+  }
+  var banner=$("approvalBanner");
+  el.style.top=(banner&&!banner.hidden)?"40px":"0";
+  if(j){
+    el.hidden=false;
+    el.textContent="⚙ 自动诊断进行中："+j.case_id+"（调度 → 诊断 → 处置，完成后会提醒批准）";
+    try{renderLiveJob(j);}catch(e){}
+  }else{el.hidden=true;}
+}
+
 /* ---------- 告警 ---------- */
 function stateTag(a){
   var st=alertState(a);
@@ -2498,11 +2546,14 @@ function load(){
     api("/api/team/cases?limit=50").then(function(d){state.cases=d.cases||[];state.caseErr=null;})
       .catch(function(e){state.cases=[];state.caseErr=e.message;}),
     api("/api/actions/catalog").then(function(d){state.actions=d.actions||[];state.actionErr=null;})
-      .catch(function(e){state.actions=[];state.actionErr=e.message;})
+      .catch(function(e){state.actions=[];state.actionErr=e.message;}),
+    api("/api/team/jobs?limit=10").then(function(d){state.jobs=d.jobs||[];})
+      .catch(function(){state.jobs=[];})
   ];
   Promise.all(jobs).then(function(){
     loading=false;
     renderStats();renderAlerts();renderCases();renderActions();renderOverview();renderTraceRegion();
+    renderApprovalBanner();renderAutoProgress();
     RT.lastAt=Date.now();
   });
 }

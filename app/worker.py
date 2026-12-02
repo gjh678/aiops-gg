@@ -17,6 +17,8 @@ from app import alerts
 from app.config import get_settings
 from app.events import EventStore
 from app.logging import get_logger
+from app.team_jobs import jobs
+from team.orchestrator import new_case_id
 from team.store import TicketStore
 
 logger = get_logger(__name__)
@@ -102,10 +104,14 @@ class DiagnosisWorker:
         event = await asyncio.to_thread(self.store.claim_next)
         if not event:
             return 0
+        # 自动开案也登记进 jobs 观察器，工作台才能看到自动诊断的实时进度
+        case_id = new_case_id()
+        query = build_query(event)
+        jobs.create(case_id, query, alert_id=event.get("alert_id", ""), source="auto")
         try:
             orchestrator = self._factory()
             case = await asyncio.wait_for(
-                orchestrator.start(build_query(event), alert_id=event.get("alert_id", "")),
+                orchestrator.start(query, case_id=case_id, alert_id=event.get("alert_id", "")),
                 timeout=self.timeout_s,
             )
             if case.status.value == "aborted":
@@ -117,6 +123,7 @@ class DiagnosisWorker:
                 reason = f"三岗中止：{case.stop_reason}"
                 self.last_error = reason
                 self.store.fail_terminal(event["id"], reason, case.case_id)
+                jobs.finish(case_id, case.to_dict())
                 logger.warning("event %s aborted → failed: %s", event["id"], reason)
                 return 1
             self.tickets.save(case)
@@ -127,9 +134,11 @@ class DiagnosisWorker:
             if cost > settings.budget_usd_per_run:
                 self.last_error = f"单事件成本 ${cost:.4f} 超过上限 ${settings.budget_usd_per_run}"
             self.store.finish(event["id"], case.case_id)
+            jobs.finish(case_id, case.to_dict())
             logger.info("auto case created: %s → %s", event["id"], case.case_id)
         except Exception as exc:  # noqa: BLE001
             status = self.store.fail(event["id"], f"{type(exc).__name__}: {exc}")
+            jobs.fail(case_id, f"{type(exc).__name__}: {exc}")
             logger.warning("event %s failed → %s: %s", event["id"], status, exc)
         return 1
 

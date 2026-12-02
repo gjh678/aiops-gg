@@ -37,6 +37,9 @@ const ALERT_POLL_MS = Number(process.env.WECOM_ALERT_POLL_MS || 15000);
 const ALERT_POLL = (process.env.WECOM_ALERT_POLL || "1") !== "0";
 const TEAM_POLL_MS = Number(process.env.WECOM_TEAM_POLL_MS || 5000);
 const TEAM_MAX_WAIT_MS = Number(process.env.WECOM_TEAM_MAX_WAIT_MS || 600000);
+const APPROVAL_POLL_MS = Number(process.env.WECOM_APPROVAL_POLL_MS || 10000);
+const APPROVAL_POLL = (process.env.WECOM_APPROVAL_POLL || "1") !== "0";
+const WORKBENCH_URL = process.env.AIOPS_WORKBENCH_URL || "http://47.99.2.222:8000/workbench";
 const STATE_PATH = process.env.WECOM_BOT_STATE_PATH || path.join(__dirname, "state", "wecom-bot-state.json");
 
 if (!BOT_ID || !BOT_SECRET) {
@@ -54,6 +57,8 @@ let lastAlert = null;
 let lastAlertChatKey = "";
 let teamJob = null; // {caseId, chat, alert, startedAt, busy}
 let teamPollTimer = null;
+let approvalSeen = null; // null：首次轮询只建立基线，不补发历史待批准工单
+let approvalPollTimer = null;
 let authenticated = false;
 const STARTED_AT = Date.now();
 
@@ -77,6 +82,7 @@ function saveState() {
       lastAlert,
       lastChatKey,
       alertSeen: alertSeen ? [...alertSeen].slice(-2000) : null,
+      approvalSeen: approvalSeen ? [...approvalSeen].slice(-2000) : null,
       seen: [...seen].slice(-2000),
       teamJob: teamJob ? {
         caseId: teamJob.caseId,
@@ -101,6 +107,7 @@ function loadState() {
     if (data.lastAlert) lastAlert = data.lastAlert;
     if (data.lastChatKey) lastChatKey = String(data.lastChatKey);
     if (Array.isArray(data.alertSeen)) alertSeen = new Set(data.alertSeen.map(String));
+    if (Array.isArray(data.approvalSeen)) approvalSeen = new Set(data.approvalSeen.map(String));
     if (Array.isArray(data.seen)) data.seen.forEach((id) => seen.add(String(id)));
     if (data.teamJob && data.teamJob.caseId) {
       teamJob = {
@@ -870,6 +877,71 @@ function startAlertPolling() {
   alertPollTimer = setInterval(() => { void pollAlerts(); }, Math.max(5000, ALERT_POLL_MS));
 }
 
+function formatApproval(c, full) {
+  const d = (full && full.diagnosis) || {};
+  const steps = ((full && full.remediation) || {}).steps || [];
+  const write = steps.map((s) => String((s && s.command) || "").trim())
+    .find((cmd) => /^docker\s+(restart|start|stop)\s+/.test(cmd));
+  const conf = d.confidence != null ? Math.round(Number(d.confidence) * 100) + "%" : "-";
+  return [
+    "🔔 **工单待批准**",
+    `> 工单：${c.case_id}`,
+    `> 根因：${d.root_cause || "-"}（把握 ${conf}）`,
+    write ? `> 建议动作：${write}` : "",
+    `> 请在工作台人工审批：${WORKBENCH_URL}`,
+    "> 审批人需与执行人一致；批准后平台才执行，命令成功≠业务恢复",
+  ].filter(Boolean).join("\n").slice(0, MAX_CHARS);
+}
+
+async function pollApprovals() {
+  if (!APPROVAL_POLL) return;
+  try {
+    const r = await fetch(`${BASE}/api/team/cases?limit=30`, { headers: headers() });
+    if (!r.ok) return;
+    const data = await r.json();
+    const cases = Array.isArray(data.cases) ? data.cases : [];
+    const pending = cases.filter((c) => String(c.status || "") === "awaiting_approval");
+    const ids = new Set(pending.map((c) => String(c.case_id || "")).filter(Boolean));
+    if (approvalSeen === null) {
+      approvalSeen = ids;
+      log(`待批准轮询基线 ${approvalSeen.size} 条；之后的新待批准工单会主动推送`);
+      saveState();
+      return;
+    }
+    const fresh = pending.filter((c) => {
+      const id = String(c.case_id || "");
+      return id && !approvalSeen.has(id);
+    });
+    for (const c of fresh) {
+      const id = String(c.case_id || "");
+      approvalSeen.add(id);
+      let full = null;
+      try {
+        const fr = await fetch(`${BASE}/api/team/${encodeURIComponent(id)}`, { headers: headers() });
+        if (fr.ok) full = await fr.json();
+      } catch { /* 用列表摘要兜底 */ }
+      try {
+        await sendTextToLastChat(ALERT_CHAT_ID, formatApproval(c, full));
+        log(`主动推送待批准工单 ${id}`);
+      } catch (error) {
+        log("主动推送待批准失败:", error.message || error);
+      }
+    }
+    for (const id of [...approvalSeen]) {
+      if (!ids.has(id)) approvalSeen.delete(id);
+    }
+    saveState();
+  } catch (error) {
+    log("待批准轮询失败:", error.message || error);
+  }
+}
+
+function startApprovalPolling() {
+  if (!APPROVAL_POLL || approvalPollTimer) return;
+  void pollApprovals();
+  approvalPollTimer = setInterval(() => { void pollApprovals(); }, Math.max(5000, APPROVAL_POLL_MS));
+}
+
 loadState();
 
 const wsClient = new WSClient({
@@ -884,6 +956,7 @@ wsClient.on("authenticated", () => {
   authenticated = true;
   log("企微长连接认证成功，等待消息");
   startAlertPolling();
+  startApprovalPolling();
   if (teamJob && !teamJob.done) startTeamPolling();
 });
 wsClient.on("message.text", (frame) => { void handleText(frame); });
