@@ -172,7 +172,7 @@ class BusinessProbeWorker:
                 fail_threshold=self.fail_threshold,
                 recover_threshold=self.recover_threshold,
             )
-            item = self._alert_item(probe, state, at)
+            item = self._alert_item(probe, state, at, sample)
             if "open" in actions:
                 self._open(probe, state, item)
                 result["opened"].append(name)
@@ -196,11 +196,35 @@ class BusinessProbeWorker:
     # ---- 告警与事件 ----
 
     def _alert_item(
-        self, probe: business_probe_module.BusinessProbe, state: ProbeState, at: str
+        self, probe: business_probe_module.BusinessProbe, state: ProbeState, at: str,
+        sample: business_probe_module.BusinessSample | None = None,
     ) -> dict[str, Any]:
         labels = {"alertname": probe.alertname, "severity": "critical", "probe": probe.name}
         labels.update(probe.labels)
         labels = {str(k): str(v) for k, v in labels.items()}
+        # P0-3：把探针观测到的具体失败详情写进告警，诊断才能指出失败字段而非泛泛而谈。
+        # 只写业务观测结果，不写容器/依赖故障答案（保持盲测同症状）。
+        base_desc = probe.alert_description or "业务探针连续采样未通过，请只读排查根因。"
+        detail: dict[str, Any] = {
+            "url": probe.url, "timeout_s": probe.timeout_s,
+            "consecutive_failures": state.consecutive_failures,
+            "first_failure_at": state.first_failure_at or at,
+            "last_sample_at": state.last_sample_at or at,
+        }
+        lines = [f"探针 URL：{probe.url}（超时 {probe.timeout_s}s）"]
+        if sample is not None:
+            detail.update(status_code=sample.status_code,
+                          latency_ms=round(sample.latency_ms, 1), reason=sample.reason)
+            lines.append(f"最近采样：HTTP {sample.status_code}，耗时 {round(sample.latency_ms, 1)}ms，{sample.reason}")
+            failed = [c for c in (sample.checks or []) if not c.get("ok")]
+            if failed:
+                detail["failed_checks"] = failed[:4]
+                lines.append("失败断言：" + "；".join(
+                    f"{c.get('path')} 期望 {c.get('expected')} 实际 {c.get('actual')}" for c in failed[:4]))
+            if sample.body_excerpt:
+                detail["body_excerpt"] = sample.body_excerpt[:200]
+                lines.append(f"响应体摘要：{sample.body_excerpt[:200]}")
+        lines.append(f"连续失败 {state.consecutive_failures} 次；首次失败 {state.first_failure_at or at}；最近采样 {state.last_sample_at or at}")
         return {
             "id": state.alert_id or uuid.uuid4().hex[:10],
             "received_at": at,
@@ -213,7 +237,8 @@ class BusinessProbeWorker:
             "service": labels.get("service", ""),
             "labels": labels,
             "summary": probe.summary or f"{probe.name or probe.alertname} 业务探针连续失败",
-            "description": probe.alert_description or "业务探针连续采样未通过，请只读排查根因。",
+            "description": base_desc + "\n" + "\n".join(lines),
+            "probe_detail": detail,
             "starts_at": state.first_failure_at or at,
             "fingerprint": f"business-probe:{probe.name or probe.alertname}",
             "group_key": f"{probe.alertname}|{labels.get('service', '')}|",

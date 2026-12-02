@@ -292,3 +292,35 @@ async def test_state_file_is_valid_json(tmp_path, autodiagnose_off):
 
     data = json.loads((tmp_path / "state.json").read_text(encoding="utf-8"))
     assert data[ALERTNAME]["consecutive_failures"] == 1
+
+
+def test_alert_includes_probe_failure_detail(tmp_path, autodiagnose_on):
+    """P0-3：探针失败详情（失败断言/响应体/延迟/连续失败次数）必须进入告警与入队事件，
+    诊断才能指出具体失败字段，而不是泛泛说业务不可用。"""
+    import asyncio
+    backend, store = FakeAlerts(), FakeStore()
+    failing = BusinessSample(
+        ok=False, reason="业务断言未通过：payment_status 期望 paid 实际 timeout",
+        status_code=200, latency_ms=1234.5,
+        checks=[
+            {"path": "payment_status", "expected": "paid", "actual": "timeout", "ok": False},
+            {"path": "status", "expected": "ok", "actual": "degraded", "ok": False},
+        ],
+        body_excerpt='{"service":"ms-orders","status":"degraded","payment_status":"timeout"}',
+    )
+    worker = make_worker(tmp_path, [failing, failing, failing], backend, store)
+    for _ in range(3):
+        asyncio.run(worker.tick())
+
+    item = backend.items[0]
+    assert "payment_status" in item["description"]
+    assert "timeout" in item["description"]
+    assert item["probe_detail"]["consecutive_failures"] >= 3
+    assert item["probe_detail"]["failed_checks"]
+    # 入队事件（诊断上下文来源）也带详情
+    ev = store.events[0]["alert"]
+    assert "payment_status" in ev["description"]
+    # 仍不泄露根因答案
+    text = f"{item['summary']} {item['description']}".lower()
+    for leaked in ("carts", "redis", "stopped", "halted", "container"):
+        assert leaked not in text
