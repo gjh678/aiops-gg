@@ -9,7 +9,7 @@ import json
 import pytest
 
 from llm.base import Completion, Usage
-from team.orchestrator import Orchestrator, RoleRequest, TeamStatus
+from team.orchestrator import Orchestrator, RoleRequest, TeamStatus, _sanitize_blocked_remediation
 from team.roles import READ_ONLY_TOOLS, Role, RolePhase
 from team.runner import ReactRoleRunner, parse_payload
 from tools.base import BaseTool, ToolResult
@@ -280,3 +280,22 @@ def test_partial_diagnosis_recovers_truncated_json():
     assert result is not None
     assert result.payload["root_cause"] == "ms-redis"
     assert result.payload["confidence"] <= 0.6
+
+
+def test_blocked_remediation_strips_write_steps_but_keeps_audit():
+    remediation = {
+        "summary": "先核查再重启",
+        "steps": [
+            {"id": "S1", "command": "docker ps --filter name=ms-carts"},
+            {"id": "S2", "command": "docker restart ms-carts"},
+        ],
+        "approval_items": [{"id": "A1", "step_ref": "S2", "command": "docker restart ms-carts"}],
+        "requires_approval": True,
+    }
+    out = _sanitize_blocked_remediation(remediation, "证据不足，禁止写执行")
+    assert len(out["steps"]) == 1
+    assert out["steps"][0]["command"] == "docker ps --filter name=ms-carts"
+    assert out["blocked_write_steps"][0]["command"] == "docker restart ms-carts"
+    assert out["approval_items"] == []
+    assert out["requires_approval"] is False
+    assert "证据不足" in out["blocked_reason"]

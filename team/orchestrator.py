@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -157,6 +158,27 @@ def _missing(value) -> bool:
     return value is None or value == "" or value == [] or value == {}
 
 
+def _sanitize_blocked_remediation(remediation: dict, reason: str) -> dict:
+    """证据门禁禁止写执行时，移除可执行写步骤，但保留供审计。"""
+    out = dict(remediation or {})
+    kept, blocked = [], []
+    for step in out.get("steps") or []:
+        command = str((step or {}).get("command") or "").strip()
+        if re.match(r"^docker\s+(?:restart|start|stop)\s+", command):
+            blocked.append(step)
+        else:
+            kept.append(step)
+    out["steps"] = kept
+    out["approval_items"] = []
+    out["requires_approval"] = False
+    out["blocked_write_steps"] = blocked
+    out["blocked_reason"] = reason
+    pending = list(out.get("pending_checks") or [])
+    pending.append(reason)
+    out["pending_checks"] = list(dict.fromkeys(pending))
+    return out
+
+
 class Orchestrator:
     """三岗状态机。只依赖注入的 Runner，自身不碰模型和工具。"""
 
@@ -241,10 +263,15 @@ class Orchestrator:
         _attach_evidence_trace(case, diagnosis)
         diagnosis.payload = dict(case.diagnosis)
         partial = bool(case.diagnosis.get("partial"))
-        rem_instruction = (
-            "诊断为部分结论：只给只读/观察建议与待确认项，不生成写动作；证据不足时明确说明"
-            if partial else "依据根因给出分级处置方案，标出需人工审批的步骤"
-        )
+        discipline = case.diagnosis.get("evidence_discipline") or {}
+        blocked = bool(discipline.get("block_action"))
+        if partial or blocked:
+            reason = "部分诊断" if partial else "证据纪律禁止写执行"
+            rem_instruction = (
+                f"{reason}：只给只读/观察建议与待确认项，不生成写动作；证据不足时明确说明"
+            )
+        else:
+            rem_instruction = "依据根因给出分级处置方案，标出需人工审批的步骤"
         h2 = self._handoff(
             case, Role.DIAGNOSIS, Role.REMEDIATION,
             instruction=rem_instruction,
@@ -263,6 +290,11 @@ class Orchestrator:
         if remediation is None:
             return case
         case.remediation = dict(remediation.payload)
+        if blocked:
+            case.remediation = _sanitize_blocked_remediation(
+                case.remediation,
+                "证据纪律禁止写执行：已移除写步骤，请先补证或人工 override",
+            )
         self._handoff(
             case, Role.REMEDIATION, Role.REVIEW_DISPATCH,
             instruction="审批与验证完成后汇总全过程并归档",

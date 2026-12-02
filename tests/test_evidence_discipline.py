@@ -87,3 +87,23 @@ def test_current_conclusive_evidence_is_not_blocked():
     assert r["evidence_conflicts"] == []
     assert r["block_action"] is False
     assert r["confidence"] == 0.8
+
+
+def test_dependency_symptom_alerts_do_not_conflict_with_excluded_source():
+    excluded = [{"candidate": "ms-frontend", "reason": "frontend 进程正常", "evidence_refs": ["E1"]}]
+    d = audit_diagnosis(
+        _diag([_ev("E1", NOW.isoformat())], root="ms-carts", excluded=excluded),
+        observed_at=NOW.isoformat(), now=NOW,
+    )
+    alerts = [
+        {"id": "a2", "alertname": "MicroserviceDependencyDown", "service": "ms-frontend",
+         "instance": "ms-frontend:8081", "status": "firing", "state": "open",
+         "summary": "ms-frontend 依赖 http://ms-carts:8082 不可用"},
+        {"id": "a3", "alertname": "MicroserviceHighLatency", "service": "ms-frontend",
+         "instance": "ms-frontend:8081", "status": "firing", "state": "open",
+         "summary": "ms-frontend 平均延迟 >1s"},
+    ]
+    r = assess_evidence_discipline(d, current_alerts=alerts, case_alert_id="a1", now=NOW)
+    assert r["evidence_conflicts"] == []
+    assert len(r["symptom_alerts"]) == 2
+    assert r["block_action"] is False

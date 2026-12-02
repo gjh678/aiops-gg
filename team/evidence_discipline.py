@@ -39,6 +39,29 @@ def _candidate_tokens(candidate: Any) -> set[str]:
     return {t.rstrip(".:：") for t in tokens if t}
 
 
+def _norm_service(value: Any) -> str:
+    tokens = _candidate_tokens(value)
+    return sorted(tokens)[0] if tokens else ""
+
+
+def _dependency_edge(alert: dict[str, Any]) -> tuple[str, str] | None:
+    name = str(alert.get("alertname") or "").lower()
+    text = " ".join(str(alert.get(k) or "") for k in ("summary", "description")).lower()
+    if "dependency" not in name and "依赖" not in text:
+        return None
+    match = re.search(
+        r"(ms-[a-z0-9][a-z0-9_.-]*)\s*依赖\s*(?:https?://)?(ms-[a-z0-9][a-z0-9_.-]*)",
+        text,
+    )
+    if match:
+        return _norm_service(match.group(1)), _norm_service(match.group(2))
+    source = _norm_service(alert.get("service") or alert.get("instance"))
+    targets = _candidate_tokens(alert.get("dependency") or alert.get("target") or "")
+    if source and targets:
+        return source, sorted(targets)[0]
+    return None
+
+
 def assess_evidence_discipline(
     diagnosis: dict[str, Any], *, current_alerts: list[dict[str, Any]] | None = None,
     case_alert_id: str = "", now: datetime | None = None,
@@ -51,9 +74,19 @@ def assess_evidence_discipline(
     }
     current = [e for e in evidence if isinstance(e, dict) and e.get("freshness") in {"current", "recent"}]
 
-    # 当前 firing 告警（排除本工单自身告警）与被排除候选冲突 → 必须显式暴露
+    # 当前 firing 告警（排除本工单自身告警）。依赖方向上的下游症状不算根因冲突：
+    # frontend → carts 的依赖失败，会同时产生 frontend 的延迟/错误率告警，
+    # 这些是 carts 根因的症状，不能因为 frontend 被排除就反向判冲突。
     conflicts: list[dict[str, Any]] = []
-    for alert in current_alerts or []:
+    symptom_alerts: list[dict[str, Any]] = []
+    alerts = [a for a in (current_alerts or []) if isinstance(a, dict)]
+    edges = [edge for a in alerts if (edge := _dependency_edge(a))]
+    supported_roots = _candidate_tokens(diagnosis.get("root_cause"))
+    for action in diagnosis.get("proposed_actions") or []:
+        if isinstance(action, dict):
+            supported_roots |= _candidate_tokens(action.get("target"))
+
+    for alert in alerts:
         if str(alert.get("id") or "") == str(case_alert_id or ""):
             continue
         if str(alert.get("status") or "").lower() != "firing":
@@ -66,12 +99,29 @@ def assess_evidence_discipline(
             if not isinstance(ex, dict):
                 continue
             tokens = _candidate_tokens(ex.get("candidate"))
-            if tokens and any(tok in haystack for tok in tokens):
-                conflicts.append({
-                    "alert_id": alert.get("id"), "alertname": alert.get("alertname"),
-                    "excluded_candidate": ex.get("candidate"),
-                    "reason": f"当前 firing 告警 {alert.get('alertname')} 与排除项「{ex.get('candidate')}」冲突",
-                })
+            if not tokens or not any(tok in haystack for tok in tokens):
+                continue
+            edge = _dependency_edge(alert)
+            downstream_symptom = bool(
+                edge and edge[0] in tokens and edge[1] in supported_roots
+            )
+            if not downstream_symptom:
+                downstream_symptom = any(
+                    src in tokens and dst in supported_roots for src, dst in edges
+                )
+            item = {
+                "alert_id": alert.get("id"), "alertname": alert.get("alertname"),
+                "excluded_candidate": ex.get("candidate"),
+            }
+            if downstream_symptom:
+                item["reason"] = (
+                    f"当前 firing 告警 {alert.get('alertname')} 是依赖链下游症状，"
+                    f"不视为与排除项「{ex.get('candidate')}」的根因冲突"
+                )
+                symptom_alerts.append(item)
+            else:
+                item["reason"] = f"当前 firing 告警 {alert.get('alertname')} 与排除项「{ex.get('candidate')}」冲突"
+                conflicts.append(item)
 
     # 关键证据源缺失：从 evidence 中识别 Loki/日志源不可达
     missing: set[str] = set()
@@ -117,6 +167,7 @@ def assess_evidence_discipline(
         "freshness": freshness,
         "current_evidence": len(current),
         "evidence_conflicts": conflicts,
+        "symptom_alerts": symptom_alerts,
         "missing_sources": sorted(missing),
         "historical_only_root_cause": historical_only,
         "no_current_evidence": no_current,
@@ -136,6 +187,7 @@ def apply_evidence_discipline(
                                         case_alert_id=case_alert_id, now=now)
     out["evidence_freshness"] = result["freshness"]
     out["evidence_conflicts"] = result["evidence_conflicts"]
+    out["symptom_alerts"] = result["symptom_alerts"]
     out["missing_sources"] = result["missing_sources"]
     out["historical_only_root_cause"] = result["historical_only_root_cause"]
     out["evidence_discipline"] = result
