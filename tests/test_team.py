@@ -229,3 +229,54 @@ async def test_failed_role_run_is_recorded_in_case():
     failed = case.role_runs[-1]
     assert failed.ok is False
     assert failed.payload["summary"] == "没有根因"
+
+
+class _FakeRun:
+    status = "max_steps"
+    steps = []
+    notes = []
+    elapsed_ms = 1000.0
+    total_tokens = 100
+    total_cost_usd = 0.1
+    model = "fake"
+    error = {}
+
+
+def _fake_result(raw: str):
+    run = _FakeRun()
+    run.diagnosis = type("D", (), {"raw_answer": raw})()
+    return run
+
+
+def test_partial_diagnosis_is_salvaged_on_max_steps():
+    runner = ReactRoleRunner.build(ScriptedLLM([payload_completion({})]), stub_registry())
+    request = RoleRequest(
+        role=Role.DIAGNOSIS, phase=None, run_id="r1", parent_run_id=None,
+        instruction="取证", alert="下单失败",
+    )
+    result = runner._partial_diagnosis(
+        request,
+        _fake_result('{"root_cause": "ms-orders", "confidence": 0.8, "summary": "支付超时"}'),
+    )
+    assert result is not None
+    assert result.ok is True
+    assert result.stop_reason == "partial:max_steps"
+    assert result.payload["root_cause"] == "ms-orders"
+    assert result.payload["partial"] is True
+    assert result.payload["confidence"] <= 0.6
+    assert result.payload["pending_checks"]
+
+
+def test_partial_diagnosis_recovers_truncated_json():
+    runner = ReactRoleRunner.build(ScriptedLLM([payload_completion({})]), stub_registry())
+    request = RoleRequest(
+        role=Role.DIAGNOSIS, phase=None, run_id="r1", parent_run_id=None,
+        instruction="取证", alert="下单失败",
+    )
+    result = runner._partial_diagnosis(
+        request,
+        _fake_result('{"root_cause": "ms-redis", "summary": "Redis 暂停", "evidence": ['),
+    )
+    assert result is not None
+    assert result.payload["root_cause"] == "ms-redis"
+    assert result.payload["confidence"] <= 0.6

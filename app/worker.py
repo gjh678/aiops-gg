@@ -56,6 +56,7 @@ class DiagnosisWorker:
         self._task: asyncio.Task | None = None
         self._stop = asyncio.Event()
         self.last_error = ""
+        self._budget_warned: set[str] = set()
 
     @property
     def running(self) -> bool:
@@ -98,8 +99,19 @@ class DiagnosisWorker:
         """取一条事件并跑完；返回处理条数（0 表示队列空/预算用尽）。"""
         settings = get_settings()
         spent = self.store.cost_today()
-        if spent >= settings.budget_usd_per_day:
-            self.last_error = f"今日预算已用尽（${spent:.4f} / ${settings.budget_usd_per_day}），队列暂停"
+        day_budget = settings.budget_usd_per_day
+        ratio = spent / day_budget if day_budget > 0 else 0.0
+        if ratio >= 1.0 and "exhausted" not in self._budget_warned:
+            self._budget_warned.add("exhausted")
+            logger.warning("今日预算已用尽：$%.4f / $%.2f，队列暂停", spent, day_budget)
+        elif ratio >= 0.95 and "critical" not in self._budget_warned:
+            self._budget_warned.add("critical")
+            logger.warning("今日预算即将用尽：$%.4f / $%.2f（%.0f%%）", spent, day_budget, ratio * 100)
+        elif ratio >= 0.80 and "warning" not in self._budget_warned:
+            self._budget_warned.add("warning")
+            logger.warning("今日预算已使用 %.0f%%：$%.4f / $%.2f", ratio * 100, spent, day_budget)
+        if spent >= day_budget:
+            self.last_error = f"今日预算已用尽（${spent:.4f} / ${day_budget}），队列暂停"
             return 0
         event = await asyncio.to_thread(self.store.claim_next)
         if not event:

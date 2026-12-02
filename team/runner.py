@@ -231,6 +231,10 @@ class ReactRoleRunner:
             )
 
         if result.status != "answered":
+            if request.role is Role.DIAGNOSIS and result.status in {"max_steps", "no_progress", "budget"}:
+                partial = self._partial_diagnosis(request, result)
+                if partial is not None:
+                    return partial
             return self._failed(request, result, result.status)
 
         payload = parse_payload(result.diagnosis.raw_answer)
@@ -345,6 +349,54 @@ class ReactRoleRunner:
             "completion_tokens": completion.usage.completion_tokens,
             "model": completion.model,
         }
+
+    def _partial_diagnosis(self, request: RoleRequest, result) -> RoleResult | None:
+        """步数/预算/无进展收口时，保留可解析的部分诊断，而不是整单中止。"""
+        payload = parse_payload(result.diagnosis.raw_answer)
+        if not payload or not str(payload.get("root_cause") or "").strip():
+            raw = str(result.diagnosis.raw_answer or getattr(result, "summary", "") or "")
+            root_match = re.search(r'"root_cause"\s*:\s*"([^"]+)"', raw)
+            if not root_match:
+                return None
+            summary_match = re.search(r'"summary"\s*:\s*"([^"]{0,300})"', raw)
+            payload = {
+                "root_cause": root_match.group(1),
+                "summary": summary_match.group(1) if summary_match else "部分诊断（原始输出不完整）",
+                "confidence": 0.3,
+                "evidence": [],
+            }
+        payload = _normalize(payload)
+        payload["partial"] = True
+        payload["stop_reason"] = result.status
+        pending = list(payload.get("pending_checks") or [])
+        pending.append(
+            f"诊断岗因 {result.status} 提前收口，当前为部分诊断；"
+            "需补充当前探针、依赖与网络证据"
+        )
+        payload["pending_checks"] = pending
+        try:
+            payload["confidence"] = min(float(payload.get("confidence") or 0.0), 0.6)
+        except (TypeError, ValueError):
+            payload["confidence"] = 0.3
+        notes = list(result.notes)
+        notes.append(f"诊断岗 {result.status}，已保留部分诊断并降置信度")
+        return RoleResult(
+            role=request.role,
+            run_id=request.run_id,
+            ok=True,
+            stop_reason=f"partial:{result.status}",
+            summary=_summarize(payload),
+            payload=payload,
+            phase=request.phase,
+            elapsed_ms=result.elapsed_ms,
+            tokens=result.total_tokens,
+            cost_usd=result.total_cost_usd,
+            model=result.model,
+            input=_task_input(request),
+            steps=_visible_steps(result),
+            notes=notes,
+            error_info=dict(result.error or {}),
+        )
 
     @staticmethod
     def _failed(request: RoleRequest, result, reason: str) -> RoleResult:

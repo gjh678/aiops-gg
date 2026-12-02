@@ -43,7 +43,7 @@ def test_tools_endpoint_lists_registry():
     resp = client.get("/tools")
     assert resp.status_code == 200
     body = resp.json()
-    assert body["count"] == 11
+    assert body["count"] == 13
     assert {t["name"] for t in body["tools"]} == {
         "query_metrics",
         "query_logs",
@@ -56,6 +56,8 @@ def test_tools_endpoint_lists_registry():
         "memory_detail",
         "cgroup_memory",
         "search_knowledge",
+        "network_probe",
+        "redis_health",
     }
 
 

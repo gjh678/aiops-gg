@@ -65,10 +65,29 @@ def set_execution(body: ExecutionSwitchBody) -> dict[str, Any]:
 def switches(request: Request) -> dict[str, Any]:
     s = get_settings()
     worker = getattr(request.app.state, "worker", None)
+    worker_status = worker.status() if worker else {"running": False, "cost_today_usd": 0.0}
+    today = float(worker_status.get("cost_today_usd", 0.0) or 0.0)
+    day_budget = float(s.budget_usd_per_day)
+    ratio = today / day_budget if day_budget > 0 else 0.0
+    if ratio >= 1.0:
+        level = "exhausted"
+    elif ratio >= 0.95:
+        level = "critical"
+    elif ratio >= 0.80:
+        level = "warning"
+    else:
+        level = "ok"
     return {
         "switches": effective_switches().to_dict(),
-        "worker": worker.status() if worker else {"running": False},
-        "budget": {"per_run_usd": s.budget_usd_per_run, "per_day_usd": s.budget_usd_per_day},
+        "worker": worker_status,
+        "budget": {
+            "per_run_usd": s.budget_usd_per_run,
+            "per_day_usd": s.budget_usd_per_day,
+            "today_cost_usd": round(today, 6),
+            "remaining_usd": round(max(0.0, day_budget - today), 6),
+            "usage_ratio": round(ratio, 4),
+            "warning_level": level,
+        },
         "targets": {"prometheus": s.prometheus_url, "loki": s.loki_url},
         "execution": {"ssh_host": os.environ.get("AIOPS_SSH_HOST", "").strip()},
         "event_db": s.event_db_path,

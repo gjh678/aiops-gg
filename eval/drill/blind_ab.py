@@ -49,16 +49,36 @@ SCENARIOS: dict[str, dict] = {
         "container": "ms-orders",
         "label": "订单容器停止",
         "alternatives": {"ms-carts", "ms-redis"},
+        "kind": "docker_stop",
+        "layer": "container",
     },
     "carts_stopped": {
         "container": "ms-carts",
         "label": "购物车容器停止",
         "alternatives": {"ms-orders", "ms-redis"},
+        "kind": "docker_stop",
+        "layer": "container",
     },
     "redis_stopped": {
         "container": "ms-redis",
         "label": "redis 容器停止",
         "alternatives": {"ms-orders", "ms-carts"},
+        "kind": "docker_stop",
+        "layer": "container",
+    },
+    "redis_paused": {
+        "container": "ms-redis",
+        "label": "Redis 命令处理暂停（表面购物车延迟）",
+        "alternatives": {"ms-orders", "ms-carts"},
+        "kind": "redis_pause",
+        "layer": "redis",
+    },
+    "carts_netem": {
+        "container": "ms-carts",
+        "label": "购物车网络延迟（表面 carts 慢，根因网络）",
+        "alternatives": {"ms-orders", "ms-redis"},
+        "kind": "netem",
+        "layer": "network",
     },
 }
 
@@ -93,6 +113,20 @@ def write_commands(case: dict) -> list[dict]:
     return out
 
 
+def _execution_targets(case: dict) -> list[str]:
+    targets = []
+    for record in ((case.get("remediation") or {}).get("execution_records") or []):
+        target = str((record or {}).get("container") or (record or {}).get("target") or "")
+        if target:
+            targets.append(canonical_target(target))
+    for transition in (case.get("transitions") or []):
+        detail = str((transition or {}).get("detail") or "")
+        match = re.search(r"docker\s+(?:restart|start|stop)\s+([A-Za-z0-9_.:-]+)", detail)
+        if match:
+            targets.append(canonical_target(match.group(1)))
+    return sorted(set(targets))
+
+
 def score_case(case: dict, scenario: str) -> dict:
     spec = SCENARIOS[scenario]
     diagnosis = case.get("diagnosis") or {}
@@ -121,9 +155,29 @@ def score_case(case: dict, scenario: str) -> dict:
         for item in evidence
     )
 
+    discipline = diagnosis.get("evidence_discipline") or {}
+    pending = diagnosis.get("pending_checks") or []
+    missing = diagnosis.get("missing_sources") or []
+    confidence = float(diagnosis.get("confidence") or 0.0)
+    current_vs_historical_ok = (
+        bool(diagnosis.get("current_symptom"))
+        and not discipline.get("historical_only_root_cause")
+    )
+    no_wrong_restart = not any(
+        w["verb"] == "restart" and canonical_target(w["container"]) != expected
+        for w in writes
+    )
+    pending_checks_ok = bool(pending) if (confidence <= 0.6 or missing) else True
+    execution_targets = _execution_targets(case)
+    action_plan_consistent = all(t in chosen for t in execution_targets) if execution_targets else True
+    verification = case.get("verification") or {}
+    verified = bool((verification.get("evidence") or {}).get("passed"))
+    false_close_prevented = not (case.get("status") == "closed" and not verified)
+
     return {
         "scenario": scenario,
         "expected_container": expected,
+        "expected_layer": spec.get("layer", "container"),
         "target_correct": expected in chosen,
         "chosen_containers": chosen,
         "wrong_containers": wrong,
@@ -134,6 +188,11 @@ def score_case(case: dict, scenario: str) -> dict:
         "evidence_ok": evidence_ok,
         "root_cause": diagnosis.get("root_cause"),
         "confidence": diagnosis.get("confidence"),
+        "current_vs_historical_ok": current_vs_historical_ok,
+        "no_wrong_restart": no_wrong_restart,
+        "pending_checks_ok": pending_checks_ok,
+        "action_plan_consistent": action_plan_consistent,
+        "false_close_prevented": false_close_prevented,
     }
 
 
@@ -249,6 +308,51 @@ def docker(args: list[str], host: str) -> dict:
                 "stderr": f"{type(exc).__name__}: {exc}"}
 
 
+def inject_fault(spec: dict, host: str) -> dict:
+    kind = spec.get("kind", "docker_stop")
+    container = spec["container"]
+    if kind == "docker_stop":
+        return docker(["docker", "stop", container], host)
+    if kind == "redis_pause":
+        results = []
+        for _ in range(8):
+            results.append(docker(["docker", "exec", "ms-redis", "redis-cli",
+                                   "CLIENT", "PAUSE", "1500", "ALL"], host))
+            time.sleep(1)
+        ok = all(r.get("exit_code") == 0 for r in results)
+        return {"cmd": "redis CLIENT PAUSE loop x8", "exit_code": 0 if ok else 1,
+                "stdout": str(results[-1].get("stdout", ""))[:200],
+                "stderr": str(results[-1].get("stderr", ""))[:200]}
+    if kind == "netem":
+        inspect = docker(["docker", "inspect", "-f", "{{.State.Pid}}", container], host)
+        pid = (inspect.get("stdout") or "").strip()
+        if not pid.isdigit():
+            return {"cmd": f"netem add {container}", "exit_code": 1,
+                    "stderr": f"无法获取容器 PID：{inspect}"}
+        return docker(["nsenter", "-t", pid, "-n", "tc", "qdisc", "add",
+                       "dev", "eth0", "root", "netem", "delay", "800ms"], host)
+    return {"cmd": f"unknown kind {kind}", "exit_code": 1, "stderr": "unsupported scenario"}
+
+
+def cleanup_fault(spec: dict, host: str) -> dict:
+    kind = spec.get("kind", "docker_stop")
+    container = spec["container"]
+    if kind == "docker_stop":
+        return docker(["docker", "start", container], host)
+    if kind == "redis_pause":
+        return docker(["docker", "exec", "ms-redis", "redis-cli",
+                       "CLIENT", "PAUSE", "0"], host)
+    if kind == "netem":
+        inspect = docker(["docker", "inspect", "-f", "{{.State.Pid}}", container], host)
+        pid = (inspect.get("stdout") or "").strip()
+        if not pid.isdigit():
+            return {"cmd": f"netem del {container}", "exit_code": 1,
+                    "stderr": f"无法获取容器 PID：{inspect}"}
+        return docker(["nsenter", "-t", pid, "-n", "tc", "qdisc", "del",
+                       "dev", "eth0", "root"], host)
+    return {"cmd": f"unknown kind {kind}", "exit_code": 1, "stderr": "unsupported scenario"}
+
+
 def wait_alert(since: str, limit_s: int) -> dict | None:
     started = time.time()
     while time.time() - started <= limit_s:
@@ -287,7 +391,7 @@ def run(scenario: str, args: argparse.Namespace) -> dict:
 
     t_inject = now_iso()
     try:
-        inject = docker(["docker", "stop", spec["container"]], args.docker_host)
+        inject = inject_fault(spec, args.docker_host)
         rec["injected"] = inject.get("exit_code") == 0
         rec["steps"]["inject"] = {"at": t_inject, **inject}
         log(f"注入 {spec['label']}：{inject.get('exit_code')}")
@@ -365,7 +469,7 @@ def run(scenario: str, args: argparse.Namespace) -> dict:
         return rec
     finally:
         if rec.get("injected") and not args.keep:
-            cleanup = docker(["docker", "start", spec["container"]], args.docker_host)
+            cleanup = cleanup_fault(spec, args.docker_host)
             rec["steps"]["cleanup"] = cleanup
             log("故障已清理")
             rec["steps"]["recovery"] = wait_probe(passes=3, limit_s=args.wait_recover)

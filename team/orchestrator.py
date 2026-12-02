@@ -240,9 +240,14 @@ class Orchestrator:
         )
         _attach_evidence_trace(case, diagnosis)
         diagnosis.payload = dict(case.diagnosis)
+        partial = bool(case.diagnosis.get("partial"))
+        rem_instruction = (
+            "诊断为部分结论：只给只读/观察建议与待确认项，不生成写动作；证据不足时明确说明"
+            if partial else "依据根因给出分级处置方案，标出需人工审批的步骤"
+        )
         h2 = self._handoff(
             case, Role.DIAGNOSIS, Role.REMEDIATION,
-            instruction="依据根因给出分级处置方案，标出需人工审批的步骤",
+            instruction=rem_instruction,
             result=diagnosis, parent_run_id=intake.run_id,
             input_refs=[h1.id],
         )

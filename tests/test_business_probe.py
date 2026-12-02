@@ -384,7 +384,7 @@ def test_platform_command_success_but_business_failure_keeps_verifying(seeded, m
         team_routes, "effective_switches",
         lambda: type("S", (), {"can_execute": True})(),
     )
-    monkeypatch.setattr("app.preflight.check_static", lambda *a, **k: None)
+    monkeypatch.setattr("app.preflight.check_static", lambda *a, **k: ("host-cloud-01", "ms-carts"))
     monkeypatch.setattr("app.preflight.check_dynamic", lambda *a, **k: None)
     monkeypatch.setattr("app.actions.execute", lambda *a, **k: {
         "id": "exec-1", "case_id": "T-BIZ-001", "action": "restart_container",
@@ -408,6 +408,13 @@ def test_platform_command_success_but_business_failure_keeps_verifying(seeded, m
     resp = client.post(
         "/api/team/T-BIZ-001/approve-execute",
         json={"actor": "值班长", "note": "执行重启"},
+    )
+    assert resp.status_code == 409
+    assert "不一致" in resp.text
+
+    resp = client.post(
+        "/api/team/T-BIZ-001/approve-execute",
+        json={"actor": "值班长", "note": "执行重启", "confirm_mismatch": True},
     )
 
     assert resp.status_code == 200, resp.text

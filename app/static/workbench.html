@@ -624,7 +624,10 @@ function loadLlmStatus(){
       $("todayUsage").onclick=function(){ if(window.setView)window.setView("cost"); };
     }
     var b=d.budget||{};
-    if($("ctlBudget"))$("ctlBudget").textContent="预算：$"+Number(b.per_run_usd||0).toFixed(2)+"/次";
+    if($("ctlBudget")){
+      $("ctlBudget").textContent="预算：$"+Number(b.per_run_usd||0).toFixed(2)+"/次 · 今日 $"+Number(b.today_cost_usd||0).toFixed(2)+"/$"+Number(b.per_day_usd||0).toFixed(2)+" ("+Math.round((b.usage_ratio||0)*100)+"%)";
+      $("ctlBudget").className=(b.warning_level==="warning"||b.warning_level==="critical"||b.warning_level==="exhausted")?"state-warn":"";
+    }
     if(d.last_error&&$("ctlWarn")){
       $("ctlWarn").textContent=(d.last_error.message||d.last_error.title||"");
       $("ctlWarn").className="state-warn";
@@ -2880,7 +2883,11 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
     };
     updateHint();
     document.getElementById("ctlWorker").textContent="进程："+workerText();
-    document.getElementById("ctlBudget").textContent="预算：$"+((b.per_run_usd||0))+"/次";
+    const budgetPct=Math.round((b.usage_ratio||0)*100);
+    const budgetEl=document.getElementById("ctlBudget");
+    budgetEl.textContent="预算：$"+Number(b.per_run_usd||0).toFixed(2)+"/次 · 今日 $"+Number(b.today_cost_usd||0).toFixed(2)+"/$"+Number(b.per_day_usd||0).toFixed(2)+" ("+budgetPct+"%)";
+    budgetEl.className=(b.warning_level==="warning"||b.warning_level==="critical"||b.warning_level==="exhausted")?"state-warn":"";
+    budgetEl.title=b.warning_level==="exhausted"?"今日预算已用尽，新诊断将被拦截":b.warning_level==="critical"?"今日预算即将用尽":b.warning_level==="warning"?"今日预算已使用 80% 以上":"";
     document.getElementById("ctlWarn").textContent=(sw.warnings||[]).join("；");
     document.getElementById("ctlWarn").className=(sw.warnings||[]).length?"state-warn":"";
 
@@ -2956,7 +2963,7 @@ window.addEventListener("hashchange",function(){if(typeof setView==="function"){
         '<p><b>审批后执行（执行链）</b>：'+(s.can_execute?"<span class='state-warn'>已开启</span>":"<span class='state-on'>演练模式（不执行）</span>")+'；开启后仍需你在工作台逐单审批，平台才会执行白名单命令。</p>'+
         '<p><b>免审批修复</b>：<span class="state-off">固定关闭（安全基线）</span>；平台不允许无人工审批的写操作，不提供开启入口。</p>'+
         '<p><b>企业微信批量/自动处置</b>：<span class="state-off">赛前已关闭</span>；通知能力保留，正式演示只走工作台人工审批。</p>'+
-        '<p><b>自动诊断进程</b>：'+(s.autodiagnose?(w.running?"运行中":"停止"):"待命（开关关闭）")+'；<b>预算</b>：单次 $'+(b.per_run_usd||0)+' / 日 $'+(b.per_day_usd||0)+'。</p>'+
+        '<p><b>自动诊断进程</b>：'+(s.autodiagnose?(w.running?"运行中":"停止"):"待命（开关关闭）")+'；<b>预算</b>：单岗 $'+Number(b.per_run_usd||0).toFixed(2)+' / 日 $'+Number(b.per_day_usd||0).toFixed(2)+'；今日 $'+Number(b.today_cost_usd||0).toFixed(2)+'（'+Math.round((b.usage_ratio||0)*100)+'%）。</p>'+
         '<p class="note">底部「自动诊断」和「审批后执行」两个按钮分别切换第一/第二项；免审批修复固定关闭，不可开启。</p>'+
         '<p class="note">'+(s.autodiagnose?"自动诊断开启：新告警自动开案；仍需工作台审批后才会执行。":"<span class='state-warn'>自动诊断关闭：不会自动开案；执行链只作用于你手动诊断并审批的工单。</span>")+'</p></div>';
       if(typeof openDrawer==="function"){openDrawer("运行开关设置",html);return;}

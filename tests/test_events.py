@@ -132,12 +132,13 @@ class TestPolicy:
 class TestWorker:
     async def test_tick_creates_case(self, store, tmp_path):
         class FakeOrch:
-            async def start(self, query, alert_id=""):
+            async def start(self, query, case_id=None, alert_id=""):
                 assert "InstanceDown" in query and alert_id == "a1"
                 return types.SimpleNamespace(
                     case_id="C-FAKE-1",
                     status=types.SimpleNamespace(value="awaiting_approval"),
                     stop_reason="awaiting_approval",
+                    to_dict=lambda: {"case_id": "C-FAKE-1", "status": "awaiting_approval"},
                 )
 
         saved = []
@@ -153,7 +154,7 @@ class TestWorker:
 
     async def test_tick_marks_failed_on_error(self, store, tmp_path):
         class Broken:
-            async def start(self, query, alert_id=""):
+            async def start(self, query, case_id=None, alert_id=""):
                 raise RuntimeError("llm down")
 
         w = DiagnosisWorker(store, lambda: Broken(), interval_s=0.01, timeout_s=5,
@@ -172,12 +173,13 @@ class TestWorker:
 class TestAbortedCase:
     async def test_aborted_case_is_saved_and_not_retried(self, store, tmp_path):
         class Aborted:
-            async def start(self, query, alert_id=""):
+            async def start(self, query, case_id=None, alert_id=""):
                 return types.SimpleNamespace(
                     case_id="C-BUDGET",
                     status=types.SimpleNamespace(value="aborted"),
                     stop_reason="role_failed:diagnosis:budget",
                     role_runs=[types.SimpleNamespace(cost_usd=0.0342)],
+                    to_dict=lambda: {"case_id": "C-BUDGET", "status": "aborted"},
                 )
 
         saved = []

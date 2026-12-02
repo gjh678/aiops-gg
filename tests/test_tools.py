@@ -156,6 +156,8 @@ def test_default_registry_has_all_tools():
         "memory_detail",
         "cgroup_memory",
         "search_knowledge",
+        "network_probe",
+        "redis_health",
     }
     # 每个都要有可用的 schema，否则模型看不到
     for schema in reg.schemas():

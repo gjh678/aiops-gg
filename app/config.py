@@ -40,9 +40,9 @@ class Settings(BaseSettings):
     llm_max_tokens: int = Field(default=2048, gt=0)
 
     # ---------- 预算闸门（护栏层雏形） ----------
-    # 单次运行 $0.20：2026-11-27 演练实测一轮三岗诊断约 $0.10，
-    # 0.10 会让第二张工单直接 role_failed:diagnosis:budget；留出重试与复盘余量。
-    budget_usd_per_run: float = Field(default=0.20, gt=0)
+    # 单岗运行 $0.50：影子故障/部分诊断需要更多取证与兜底总结余量；
+    # 日预算仍为 $1.0，工作台按 80%/95%/100% 提醒与拦截。
+    budget_usd_per_run: float = Field(default=0.50, gt=0)
     budget_usd_per_day: float = Field(default=1.0, gt=0)
 
     # ---------- 访问控制 ----------

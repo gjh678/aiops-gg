@@ -101,3 +101,34 @@ def test_business_probe_loads_from_repo_root():
     assert probe is not None
     assert probe.alertname == "OrderBusinessDown"
     assert probe.min_samples == 3
+
+
+def test_p2_current_vs_historical_and_pending():
+    case = _case(steps=[{"command": "docker restart ms-carts"}])
+    case["diagnosis"]["current_symptom"] = "下单超时"
+    case["diagnosis"]["pending_checks"] = ["补充网络证据"]
+    case["diagnosis"]["confidence"] = 0.5
+    case["diagnosis"]["missing_sources"] = ["loki"]
+    result = blind_ab.score_case(case, "carts_stopped")
+    assert result["current_vs_historical_ok"] is True
+    assert result["pending_checks_ok"] is True
+
+
+def test_p2_wrong_restart_detected():
+    case = _case(steps=[{"command": "docker restart ms-orders"}])
+    result = blind_ab.score_case(case, "carts_stopped")
+    assert result["no_wrong_restart"] is False
+
+
+def test_p2_false_close_prevented():
+    case = _case(steps=[{"command": "docker restart ms-carts"}])
+    case["status"] = "closed"
+    case["verification"] = {"evidence": {"passed": False}}
+    result = blind_ab.score_case(case, "carts_stopped")
+    assert result["false_close_prevented"] is False
+
+
+def test_shadow_scenarios_registered():
+    assert "redis_paused" in blind_ab.SCENARIOS
+    assert "carts_netem" in blind_ab.SCENARIOS
+    assert blind_ab.SCENARIOS["carts_netem"]["layer"] == "network"
