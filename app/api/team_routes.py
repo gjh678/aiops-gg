@@ -337,6 +337,8 @@ class ExecutionRequest(BaseModel):
     action: str = Field(min_length=1, max_length=64)
     params: dict[str, Any] = Field(default_factory=dict)
     note: str = Field(default="", max_length=500)
+    manual_override: bool = Field(default=False, description="目标不受诊断结论支持时的人工覆盖")
+    override_reason: str = Field(default="", max_length=1000, description="人工覆盖理由（override 时必填）")
 
 
 class VerificationRequest(BaseModel):
@@ -416,6 +418,9 @@ async def _execute_locked(case_id: str, req: ExecutionRequest, store: TicketStor
         check_approval_binding(case, req.actor)
         if was_failed and action_ledger.has_unknown(case.case_id):
             raise HTTPException(status_code=409, detail="存在结果未知的动作，禁止自动重试；请先人工对账")
+        if check_action_binding(case, str(req.params.get("container") or ""),
+                                override=req.manual_override, reason=req.override_reason):
+            case.approval = {**(case.approval or {}), "manual_override": True, "override_reason": req.override_reason}
 
     try:
         workflow.record(case, TeamStatus.EXECUTING, actor=req.actor, action="execute",
@@ -588,6 +593,41 @@ def check_approval_binding(case: TeamCase, actor: str) -> None:
         raise HTTPException(status_code=409, detail="审批已过期，请重新审批")
 
 
+def _norm_component(s: Any) -> str:
+    s = str(s or "").split(":")[0].strip().lower()
+    return s[3:] if s.startswith("ms-") else s
+
+
+def check_action_binding(case: TeamCase, target: str, *, override: bool, reason: str) -> bool:
+    """门禁1/P1-4：执行目标必须由诊断结论支持，否则禁止一键覆盖结论。
+
+    支持候选 = root_cause + proposed_actions.target。人工 override 须填理由。
+    返回是否使用了人工 override（供路由记录 manual_override）。
+    """
+    d = case.diagnosis or {}
+    rc = _norm_component(d.get("root_cause"))
+    proposed = {
+        _norm_component(a.get("target"))
+        for a in (d.get("proposed_actions") or [])
+        if isinstance(a, dict) and a.get("target")
+    }
+    proposed.discard("")
+    t = _norm_component(target)
+    supported = (t == rc) or (bool(rc) and t in rc) or (t in proposed)
+    if supported:
+        return False
+    if not override:
+        if rc in {"none", "unknown", "n/a", ""} and not proposed:
+            raise HTTPException(status_code=409, detail="诊断未定位根因组件，禁止一键写执行；如确需处置请人工 override 并填写理由")
+        raise HTTPException(
+            status_code=409,
+            detail=f"执行目标 {target} 不在诊断支持候选（root_cause={d.get('root_cause')}）中，禁止覆盖结论；如确需请人工 override 并填写理由",
+        )
+    if not reason.strip():
+        raise HTTPException(status_code=422, detail="人工 override 必须填写理由")
+    return True
+
+
 def _record_ledger_result(record: dict[str, Any], action_id: str, approval_id: str) -> None:
     """执行返回后补记账本回执；exit_code=-1 表示没有可靠回执，标记 unknown。"""
     exit_code = record.get("exit_code")
@@ -611,6 +651,8 @@ class ApproveExecRequest(BaseModel):
     actor: str = Field(min_length=1, max_length=64)
     note: str = Field(default="", max_length=2000)
     confirm_mismatch: bool = Field(default=False, description="目标与告警服务不一致时的二次确认")
+    manual_override: bool = Field(default=False, description="目标不受诊断结论支持时的人工覆盖")
+    override_reason: str = Field(default="", max_length=1000, description="人工覆盖理由（override 时必填）")
 
 
 _WHITELIST_RE = None
@@ -689,11 +731,16 @@ async def _approve_and_execute_locked(
     except PreflightError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    # 门禁1/P1-4：执行目标必须由诊断结论支持，禁止一键覆盖结论（预检之后）
+    overridden = check_action_binding(case, container, override=req.manual_override, reason=req.override_reason)
+
     # 1) 批准
     if case.status is TeamStatus.AWAITING_APPROVAL:
         case.approval = action_ledger.new_approval(req.actor, req.note or "批准并执行")
         workflow.record(case, TeamStatus.APPROVED, actor=req.actor, action="approve",
                         detail=req.note or "一键批准并执行")
+    if overridden:
+        case.approval = {**(case.approval or {}), "manual_override": True, "override_reason": req.override_reason}
 
     # 2) 执行前采证
     before = await evidence.snapshot(alert_name, instance)

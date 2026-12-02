@@ -321,6 +321,7 @@ def test_approve_exec_confirmed_mismatch_executes_plan_target(tmp_path, fake_exe
     client, store = make_client(tmp_path)
     case = seed_case(store, TeamStatus.AWAITING_APPROVAL)
     case.alert_id = "a1"
+    case.diagnosis = {"root_cause": "ms-redis", "proposed_actions": []}
     case.remediation = {"steps": [{"id": "S1", "command": "docker start ms-redis"}]}
     store.save(case)
     team_routes._remember(case)
@@ -331,6 +332,57 @@ def test_approve_exec_confirmed_mismatch_executes_plan_target(tmp_path, fake_exe
     assert r.status_code == 200, r.text
     assert fake_execute["calls"] == 1
     assert r.json()["execution"]["params"]["container"] == "ms-redis"
+
+
+def _binding_case(tmp_path, monkeypatch, root_cause, command):
+    monkeypatch.setattr("app.alerts.load_all", lambda *a, **k: [
+        {"id": "a1", "alertname": "OrderBusinessDown", "instance": "ms-orders:8084", "service": "ms-orders"}])
+    monkeypatch.setattr("app.preflight.check_static", lambda case, action, params: ("host-a", params["container"]))
+    monkeypatch.setattr("app.preflight.check_dynamic", lambda *a, **k: None)
+    client, store = make_client(tmp_path)
+    case = seed_case(store, TeamStatus.AWAITING_APPROVAL)
+    case.alert_id = "a1"
+    case.diagnosis = {"root_cause": root_cause, "proposed_actions": []}
+    case.remediation = {"steps": [{"id": "S1", "command": command}]}
+    store.save(case)
+    team_routes._remember(case)
+    return client, case
+
+
+def test_approve_exec_blocks_target_not_supported_by_diagnosis(tmp_path, fake_execute, monkeypatch):
+    """门禁1：证据/根因指向 carts，动作却重启 orders → 禁止一键覆盖结论。"""
+    client, case = _binding_case(tmp_path, monkeypatch, "ms-carts", "docker restart ms-orders")
+    fake_execute["exit_code"] = 1
+    r = client.post(f"/api/team/{case.case_id}/approve-execute", json={"actor": "值班长"})
+    assert r.status_code == 409
+    assert fake_execute["calls"] == 0
+
+
+def test_approve_exec_override_requires_reason(tmp_path, fake_execute, monkeypatch):
+    client, case = _binding_case(tmp_path, monkeypatch, "ms-carts", "docker restart ms-orders")
+    r = client.post(f"/api/team/{case.case_id}/approve-execute",
+                    json={"actor": "值班长", "manual_override": True})
+    assert r.status_code == 422
+    assert fake_execute["calls"] == 0
+
+
+def test_approve_exec_override_with_reason_executes_and_records(tmp_path, fake_execute, monkeypatch):
+    client, case = _binding_case(tmp_path, monkeypatch, "ms-carts", "docker restart ms-orders")
+    fake_execute["exit_code"] = 1
+    r = client.post(f"/api/team/{case.case_id}/approve-execute",
+                    json={"actor": "值班长", "manual_override": True, "override_reason": "人工确认需重启 orders"})
+    assert r.status_code == 200, r.text
+    assert fake_execute["calls"] == 1
+    assert (r.json().get("approval") or {}).get("manual_override") is True
+
+
+def test_approve_exec_matching_root_cause_passes(tmp_path, fake_execute, monkeypatch):
+    """主演示：root_cause=target=orders 仍放行，不被门禁误拦。"""
+    client, case = _binding_case(tmp_path, monkeypatch, "ms-orders", "docker restart ms-orders")
+    fake_execute["exit_code"] = 1
+    r = client.post(f"/api/team/{case.case_id}/approve-execute", json={"actor": "值班长"})
+    assert r.status_code == 200, r.text
+    assert fake_execute["calls"] == 1
 
 
 def test_05_verification_failure_marks_failed(tmp_path):
