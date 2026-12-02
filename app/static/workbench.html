@@ -1942,6 +1942,10 @@ function renderTrace(c){
     html += '<div class="block"><h4>验证</h4><div class="txt">'+
       (vv.passed ? "故障已恢复，可以关单" : "还没恢复，暂时不能关单")+'</div></div>';
   }
+  if((c.verification||{}).close_blocked){
+    html += '<div class="block"><h4>为什么还没关单</h4><div class="alert-box"><div>'+
+      esc((c.verification||{}).blocked_reason || (c.verification||{}).result || "业务未恢复，需人工接管")+'</div></div></div>';
+  }
   if((c.verification||{}).action_attribution === "unknown"){
     html += '<div class="block"><h4>动作归因</h4><div class="txt">业务状态与动作归因分开：本次动作结果未知，待对账'+
       ((c.verification||{}).unknown_action_id?'（action '+esc((c.verification||{}).unknown_action_id)+'）':'')+'</div></div>';

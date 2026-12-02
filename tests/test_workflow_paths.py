@@ -395,6 +395,20 @@ def test_05_verification_failure_marks_failed(tmp_path):
     assert resp.json()["status"] == "failed"
 
 
+def test_verify_failure_explains_why_not_closed(tmp_path):
+    """门禁4：验证失败必须给出人话解释，用户知道为什么关不了单。"""
+    client, _ = make_client(tmp_path)
+    case = client.post("/api/team/run", json={"query": "x"}).json()
+    cid = case["case_id"]
+    client.post(f"/api/team/{cid}/approval", json={"actor": "值班长"})
+    resp = client.post(f"/api/team/{cid}/verification",
+                       json={"actor": "值班长", "passed": False, "note": "探针仍超时"})
+    v = resp.json()["verification"]
+    assert v["close_blocked"] is True
+    assert "探针仍超时" in v["blocked_reason"]
+    assert "人工接管" in v["blocked_reason"]
+
+
 # --------------------------------------------------------------------------
 # 终态与拒绝路径
 # --------------------------------------------------------------------------

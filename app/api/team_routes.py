@@ -526,8 +526,14 @@ async def verify_step(
             "evidence": saved_verdict, "confirmed_by": req.actor,
         }
     if not req.passed:
+        reason = req.note or "验证未通过"
+        case.verification = {
+            **(req.verification or {}),
+            "close_blocked": True,
+            "blocked_reason": f"业务未恢复，工单保持打开、不自动重试，需人工接管。原因：{reason}",
+        }
         workflow.record(case, TeamStatus.FAILED, actor=req.actor, action="verify",
-                        detail=req.note or "验证未通过", verification=req.verification)
+                        detail=reason, verification=case.verification)
         _remember(case)
         store.save(case)
         return _payload(case, store)
@@ -935,10 +941,13 @@ async def _close_on_evidence(
             alerts.resolve_for_case(case.case_id, "系统", "采证通过自动关单")
             return True
         return False
+    reasons = "；".join(verdict.get("reasons", [])[:8]) or "采证数据不足，无法判定恢复"
     case.verification = {
         "basis": ("自动采证（业务探针）" if verdict.get("mode") == "business_probe"
                   else "自动采证（Prometheus 告警/抓取目标/实例 up）"),
-        "result": "；".join(verdict.get("reasons", [])[:8]) or "采证数据不足，不判通过",
+        "result": reasons,
+        "close_blocked": True,
+        "blocked_reason": f"业务未恢复，工单保持打开、不自动重试，需人工接管。原因：{reasons}",
         "checked_by": "系统",
         "checked_at": workflow._now(),
         "evidence": verdict,
