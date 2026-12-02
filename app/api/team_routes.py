@@ -610,6 +610,7 @@ def _record_ledger_result(record: dict[str, Any], action_id: str, approval_id: s
 class ApproveExecRequest(BaseModel):
     actor: str = Field(min_length=1, max_length=64)
     note: str = Field(default="", max_length=2000)
+    confirm_mismatch: bool = Field(default=False, description="目标与告警服务不一致时的二次确认")
 
 
 _WHITELIST_RE = None
@@ -656,13 +657,24 @@ async def _approve_and_execute_locked(
     check_executor_binding(case, req.actor)
 
     # 告警上下文：用于判定「这条告警还在不在」
-    alert_name = instance = ""
+    alert_name = instance = alert_service = ""
     if case.alert_id:
         for a in alerts.load_all():
             if a.get("id") == case.alert_id:
                 alert_name = a.get("alertname") or ""
                 instance = a.get("instance") or ""
+                alert_service = str(a.get("service") or "") or instance.split(":")[0]
                 break
+
+    # 目标与告警服务不一致 → 必须二次确认，防止一键修错目标（P0-1）
+    def _norm_target(s: str) -> str:
+        s = str(s or "").split(":")[0].strip().lower()
+        return s[3:] if s.startswith("ms-") else s
+    if alert_service and _norm_target(container) != _norm_target(alert_service) and not req.confirm_mismatch:
+        raise HTTPException(
+            status_code=409,
+            detail=f"执行目标 {container} 与告警服务 {alert_service} 不一致，需二次确认后再执行",
+        )
 
     try:
         _cmd, risk = build_command(action, {"container": container})

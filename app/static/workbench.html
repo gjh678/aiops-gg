@@ -2010,9 +2010,11 @@ function roParse(cmd){
 function wfPickWrite(rem){
   var steps=(rem||{}).steps||[];
   for(var i=0;i<steps.length;i++){
-    var cmd=((steps[i]||{}).command||"").trim();
+    var st=steps[i]||{};
+    var cmd=(st.command||"").trim();
     var m=/^docker\s+(restart|start|stop)\s+([A-Za-z0-9][A-Za-z0-9_.-]{0,62})$/.exec(cmd);
-    if(m)return {index:i,id:(steps[i]||{}).id||("S"+(i+1)),command:cmd};
+    if(m)return {index:i,id:st.id||("S"+(i+1)),command:cmd,container:m[2],verb:m[1],
+      risk:st.risk||"",rollback:st.rollback||"",expected:st.expected||""};
   }
   return null;
 }
@@ -2074,7 +2076,7 @@ function renderWorkflow(c){
     if(w0){
       /* 白名单写操作：一步到位，不再分「批准」「执行」两次点。
          注意要在全部步骤里找，S1 常是核查、S2 才是修复 */
-      html+='<div class="form-row"><button class="btn btn--primary" type="button" id="wfApproveExec" data-cmd="'+esc(w0.command)+'">批准并执行</button>'+
+      html+='<div class="form-row"><button class="btn btn--primary" type="button" id="wfApproveExec" data-cmd="'+esc(w0.command)+'" data-target="'+esc(w0.container)+'" data-risk="'+esc(w0.risk)+'" data-rollback="'+esc(w0.rollback)+'">批准并执行</button>'+
         '<button class="btn" type="button" id="wfReject">拒绝</button>'+
         '<button class="btn" type="button" id="wfCancel">取消工单</button></div>'+
         '<div class="note">将执行 '+(w0.id?esc(w0.id)+'：':'')+'<span class="mono">'+esc(w0.command)+'</span>　一次点击：批准 → 执行 → 自动采证 → 通过则自动关单（演练模式下不真执行、不自动关单）。</div>';
@@ -2095,7 +2097,7 @@ function renderWorkflow(c){
         +'<div class="form-row"><button class="btn btn--primary" type="button" id="wfClose">确认无需处置并关单</button></div>'
         +'<div class="note">确认后工单关闭，并记录关单理由。若你认为仍需要处置，请拒绝本工单重新诊断。</div>';
     }else if(w){
-      html+='<div class="form-row"><button class="btn btn--primary" type="button" id="wfApproveExec" data-cmd="'+esc(w.command)+'">'+
+      html+='<div class="form-row"><button class="btn btn--primary" type="button" id="wfApproveExec" data-cmd="'+esc(w.command)+'" data-target="'+esc(w.container)+'" data-risk="'+esc(w.risk)+'" data-rollback="'+esc(w.rollback)+'">'+
         (c.status==="failed"?"重试：批准并执行":"批准并执行")+'</button>'+
         '<span class="note">将执行 '+(w.id?esc(w.id)+'：':'')+'<span class="mono">'+esc(w.command)+'</span>　一次点击：批准 → 执行 → 自动采证 → 通过则自动关单</span></div>';
     }else if(rc){
@@ -2235,18 +2237,31 @@ function wfCloseNoAction(caseId){
 
 function wfApproveExec(caseId){
   var a=wfActor();if(!a)return;
-  var cmd=$("wfApproveExec").getAttribute("data-cmd")||"";
-  if(!confirm("即将执行：\n"+cmd+"\n\n批准人："+a+"\n执行后平台会自动采证，通过才关单。确认？"))return;
-  var b=$("wfApproveExec");b.disabled=true;b.innerHTML='<span class="spin"></span>执行并采证中…';
+  var btn=$("wfApproveExec");
+  var cmd=btn.getAttribute("data-cmd")||"";
+  var target=btn.getAttribute("data-target")||"";
+  var risk=btn.getAttribute("data-risk")||"";
+  var rollback=btn.getAttribute("data-rollback")||"";
+  var preview="即将执行（请核对目标与命令）：\n命令："+cmd+"\n目标容器："+target+(risk?"\n预期影响："+risk:"")+(rollback?"\n回滚路径："+rollback:"")+"\n批准人："+a+"\n执行后平台自动采证，通过才关单。确认？";
+  if(!confirm(preview))return;
+  btn.disabled=true;btn.innerHTML='<span class="spin"></span>执行并采证中…';
+  function done(d){
+    var ev=d.evidence||{},v=(ev.verdict||{});
+    if(d.auto_closed)toast("采证通过，已自动关单");
+    else if((d.execution||{}).dry_run)toast("演练模式：未真正执行，未自动关单");
+    else toast(v.passed?"采证通过":"已执行，但采证未确认恢复");
+    load();showTrace(caseId);
+  }
+  function fail(e){toast("失败："+e.message);btn.disabled=false;btn.textContent="批准并执行";}
   wfPost(caseId,"/approve-execute",{actor:a,note:"一键批准并执行"})
-    .then(function(d){
-      var ev=d.evidence||{},v=(ev.verdict||{});
-      if(d.auto_closed)toast("采证通过，已自动关单");
-      else if((d.execution||{}).dry_run)toast("演练模式：未真正执行，未自动关单");
-      else toast(v.passed?"采证通过":"已执行，但采证未确认恢复");
-      load();showTrace(caseId);
-    })
-    .catch(function(e){toast("失败："+e.message);b.disabled=false;b.textContent="批准并执行";});
+    .then(done)
+    .catch(function(e){
+      if(String(e.message||"").indexOf("不一致")>=0){
+        if(confirm("执行目标与告警服务不同，可能修错目标。\n"+e.message+"\n\n是否仍要继续？")){
+          wfPost(caseId,"/approve-execute",{actor:a,note:"一键批准并执行（目标不一致已二次确认）",confirm_mismatch:true}).then(done).catch(fail);
+        }else{btn.disabled=false;btn.textContent="批准并执行";}
+      }else{fail(e);}
+    });
 }
 
 function showTrace(caseId){

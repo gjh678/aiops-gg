@@ -283,6 +283,56 @@ def test_04b_unknown_result_blocks_auto_retry(tmp_path, fake_execute):
     assert fake_execute["calls"] == 1
 
 
+def test_approve_exec_rejects_no_write_step(tmp_path, fake_execute):
+    """方案无白名单写步骤时，一键执行必须拒绝且不产生执行。"""
+    client, store = make_client(tmp_path)
+    case = seed_case(store, TeamStatus.AWAITING_APPROVAL, steps=False)
+    r = client.post(f"/api/team/{case.case_id}/approve-execute", json={"actor": "值班长"})
+    assert r.status_code == 422
+    assert fake_execute["calls"] == 0
+
+
+def test_approve_exec_rejects_target_mismatch_without_confirm(tmp_path, fake_execute, monkeypatch):
+    """执行目标与告警服务不一致时，未二次确认必须拒绝，不执行。"""
+    monkeypatch.setattr("app.alerts.load_all", lambda *a, **k: [
+        {"id": "a1", "alertname": "OrderBusinessDown", "instance": "ms-orders:8084", "service": "ms-orders"}])
+    monkeypatch.setattr("app.preflight.check_static", lambda case, action, params: ("host-a", params["container"]))
+    monkeypatch.setattr("app.preflight.check_dynamic", lambda *a, **k: None)
+    client, store = make_client(tmp_path)
+    case = seed_case(store, TeamStatus.AWAITING_APPROVAL)
+    case.alert_id = "a1"
+    case.remediation = {"steps": [{"id": "S1", "command": "docker start ms-redis"}]}
+    store.save(case)
+    team_routes._remember(case)
+    fake_execute["exit_code"] = 1
+
+    r = client.post(f"/api/team/{case.case_id}/approve-execute", json={"actor": "值班长"})
+    assert r.status_code == 409
+    assert "不一致" in r.json()["detail"]
+    assert fake_execute["calls"] == 0
+
+
+def test_approve_exec_confirmed_mismatch_executes_plan_target(tmp_path, fake_execute, monkeypatch):
+    """二次确认后执行方案里的目标 ms-redis，而不是告警服务 ms-orders。"""
+    monkeypatch.setattr("app.alerts.load_all", lambda *a, **k: [
+        {"id": "a1", "alertname": "OrderBusinessDown", "instance": "ms-orders:8084", "service": "ms-orders"}])
+    monkeypatch.setattr("app.preflight.check_static", lambda case, action, params: ("host-a", params["container"]))
+    monkeypatch.setattr("app.preflight.check_dynamic", lambda *a, **k: None)
+    client, store = make_client(tmp_path)
+    case = seed_case(store, TeamStatus.AWAITING_APPROVAL)
+    case.alert_id = "a1"
+    case.remediation = {"steps": [{"id": "S1", "command": "docker start ms-redis"}]}
+    store.save(case)
+    team_routes._remember(case)
+    fake_execute["exit_code"] = 1
+
+    r = client.post(f"/api/team/{case.case_id}/approve-execute",
+                    json={"actor": "值班长", "confirm_mismatch": True})
+    assert r.status_code == 200, r.text
+    assert fake_execute["calls"] == 1
+    assert r.json()["execution"]["params"]["container"] == "ms-redis"
+
+
 def test_05_verification_failure_marks_failed(tmp_path):
     client, _ = make_client(tmp_path)
     case = client.post("/api/team/run", json={"query": "x"}).json()
