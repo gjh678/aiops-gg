@@ -107,6 +107,8 @@ _ROLE_RULES = {
         "⑤是否有 CPU throttling、内存压力、连接池耗尽；⑥业务探针具体失败在哪个断言/字段、"
         "响应体与超时时间是什么；⑦哪些证据缺失（如 Loki 不可达），缺失是否影响结论。\n"
         "- 冲突证据必须列出（如 ms_dependency_up=1 但依赖告警 firing），不得静默忽略。\n"
+        "- 怀疑共享依赖或网络时，必须调用 redis_health（Redis PING 延迟/blocked_clients）与 "
+        "network_probe（netem/接口丢包/DNS 耗时）取证，不能只凭 ms_dependency_up=1 排除依赖。\n"
         "- 当前症状写入 current_symptom，根因假设与支持/反对证据写入 root_cause_hypotheses，"
         "尚需确认项写入 pending_checks。\n"
         "- 证据不足时 confidence 不得高于 0.6，并明确标注「待确认」，禁止强行选择动作。",

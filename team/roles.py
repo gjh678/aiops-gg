@@ -47,7 +47,7 @@ READ_ONLY_TOOLS = (
     "query_metrics", "get_targets", "get_alerts",
     "list_containers", "get_container_logs", "query_logs",
     "list_processes", "check_disk_usage", "memory_detail",
-    "cgroup_memory", "redis_health",
+    "cgroup_memory", "redis_health", "network_probe",
     "search_knowledge",
 )
 
