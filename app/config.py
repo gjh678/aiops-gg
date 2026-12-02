@@ -54,6 +54,10 @@ class Settings(BaseSettings):
     # ---------- 工单归档 ----------
     tickets_dir: str = "tickets"
 
+    # ---------- 动作账本（r9 赛时新增） ----------
+    action_ledger_path: str = "ops/audit/action_ledger.jsonl"
+    approval_ttl_s: int = Field(default=900, ge=60, le=86400)
+
     # ---------- 资产契约（W1） ----------
     assets_path: str = "ops/assets/assets.json"
     onboarding_db_path: str = "ops/state/onboarding.db"

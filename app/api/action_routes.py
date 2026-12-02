@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.actions import ActionError, build_command, catalog, execute, recent
+from app import action_ledger
 from starlette.concurrency import run_in_threadpool
 from app.api.team_routes import get_store, _fetch, _remember
 from team import TeamStatus
@@ -90,3 +91,20 @@ async def _execute_request(req: ExecuteRequest) -> dict:
 @router.get("/audit")
 async def get_audit(limit: int = Query(50, ge=1, le=200)) -> dict:
     return {"count": len(items := recent(limit)), "items": items}
+
+
+@router.get("/ledger")
+async def get_ledger(
+    limit: int = Query(50, ge=1, le=500),
+    case_id: str = Query(default="", max_length=64),
+) -> dict:
+    items = action_ledger.list_actions(limit=limit, case_id=case_id)
+    return {"count": len(items), "items": items}
+
+
+@router.get("/ledger/{action_id}")
+async def get_ledger_action(action_id: str) -> dict:
+    item = action_ledger.latest(action_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail=f"动作账本记录不存在：{action_id}")
+    return item

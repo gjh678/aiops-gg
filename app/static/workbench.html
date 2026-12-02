@@ -1832,6 +1832,7 @@ function stepPlain(s){
 }
 function execPlain(r){
   if(r.dry_run) return "未执行（演练）";
+  if(r.ledger_result === "unknown") return "动作结果未知，待人工对账";
   if(r.exit_code === 0) return "执行成功";
   if(r.exit_code === null || r.exit_code === undefined) return "没有返回结果";
   return "执行失败（返回码 " + r.exit_code + "）";
@@ -1879,8 +1880,11 @@ function renderTrace(c){
   if((rm.execution_records||[]).length){
     html += '<div class="block"><h4>执行结果</h4>';
     (rm.execution_records||[]).forEach(function(r){
+      var ids=(r.action_id?' · action '+esc(r.action_id):'')+(r.approval_id?' · approval '+esc(r.approval_id):'');
+      var ledger=r.ledger_result?' · 账本 '+esc(r.ledger_result):'';
       html += '<div class="step"><div class="cell-title">'+esc(r.command||"")+'</div>'+
-        '<div class="sm">'+esc(execPlain(r))+(r.approved_by?' · 审批人 '+esc(r.approved_by):'')+'</div></div>';
+        '<div class="sm">'+esc(execPlain(r))+(r.approved_by?' · 审批人 '+esc(r.approved_by):'')+ledger+ids+'</div>'+
+        (r.unknown_reason?'<div class="sm">未知原因：'+esc(r.unknown_reason)+'</div>':'')+'</div>';
     });
     html += '</div>';
   }
@@ -1889,6 +1893,10 @@ function renderTrace(c){
   if(vv && vv.passed != null){
     html += '<div class="block"><h4>验证</h4><div class="txt">'+
       (vv.passed ? "故障已恢复，可以关单" : "还没恢复，暂时不能关单")+'</div></div>';
+  }
+  if((c.verification||{}).action_attribution === "unknown"){
+    html += '<div class="block"><h4>动作归因</h4><div class="txt">业务状态与动作归因分开：本次动作结果未知，待对账'+
+      ((c.verification||{}).unknown_action_id?'（action '+esc((c.verification||{}).unknown_action_id)+'）':'')+'</div></div>';
   }
 
   html += '<div class="block"><h4>处置来源</h4><div class="txt">'+esc(execSourceText(c))+'</div></div>';

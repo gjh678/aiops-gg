@@ -48,6 +48,32 @@ async def lifespan(app: FastAPI):
         "service starting",
         extra={"span": f"{settings.app_name} v{settings.app_version} env={settings.env}"},
     )
+    try:
+        from app import action_ledger, workflow
+        from team import TeamStatus
+        from team.store import TicketStore
+
+        unknown_actions = action_ledger.reconcile_on_startup()
+        if unknown_actions:
+            store = TicketStore(settings.tickets_dir)
+            for item in unknown_actions:
+                case = store.load(str(item.get("case_id") or ""))
+                if case is None:
+                    continue
+                if case.status is TeamStatus.EXECUTING:
+                    workflow.record(
+                        case, TeamStatus.FAILED, actor="系统", action="reconcile",
+                        detail="动作结果未知：中断前未保存回执，待人工对账",
+                    )
+                case.verification = {
+                    **(case.verification or {}),
+                    "action_attribution": "unknown",
+                    "unknown_action_id": item.get("action_id"),
+                }
+                store.save(case)
+            logger.warning("action ledger reconciled %d unknown actions", len(unknown_actions))
+    except Exception as exc:  # noqa: BLE001 - 对账失败不能拖垮平台启动
+        logger.error("action ledger reconciliation failed: %s", exc)
     worker = None
     inspection_scheduler = None
     business_probe_worker = None

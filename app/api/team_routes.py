@@ -11,7 +11,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from app import alerts, checks, evidence, workflow
+from app import action_ledger, alerts, checks, evidence, workflow
 from app.switches import effective_switches
 from app.team_jobs import jobs
 from team.orchestrator import new_case_id
@@ -364,10 +364,7 @@ async def approve_step(case_id: str, req: ApprovalRequest, store: TicketStore = 
             check_static(case, action, {"container": picked["container"]})
         except PreflightError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-    case.approval = {
-        "approved": True, "approved_by": req.actor,
-        "at": workflow._now(), "note": req.note,
-    }
+    case.approval = action_ledger.new_approval(req.actor, req.note)
     try:
         workflow.record(case, TeamStatus.APPROVED, actor=req.actor, action="approve", detail=req.note)
     except workflow.TransitionError as exc:
@@ -393,6 +390,9 @@ async def _execute_locked(case_id: str, req: ExecutionRequest, store: TicketStor
     case = _fetch(case_id, store)
     if case.status not in {TeamStatus.APPROVED, TeamStatus.FAILED}:
         raise HTTPException(status_code=409, detail=f"当前状态不可执行：{case.status.value}")
+    check_executor_binding(case, req.actor)
+    if case.status is TeamStatus.FAILED and action_ledger.has_unknown(case.case_id):
+        raise HTTPException(status_code=409, detail="存在结果未知的动作，禁止自动重试；请先人工对账")
     try:
         command, risk = build_command(req.action, req.params)
         ensure_executable()
@@ -404,7 +404,7 @@ async def _execute_locked(case_id: str, req: ExecutionRequest, store: TicketStor
         raise HTTPException(status_code=422, detail="动作与工单处置方案不一致，拒绝执行")
     from app.preflight import PreflightError, check_dynamic, check_static
     try:
-        check_static(case, req.action, req.params)
+        asset_id, target_id = check_static(case, req.action, req.params)
         if effective_switches().can_execute:
             await asyncio.to_thread(check_dynamic, case, req.action, req.params)
     except PreflightError as exc:
@@ -420,10 +420,18 @@ async def _execute_locked(case_id: str, req: ExecutionRequest, store: TicketStor
     _remember(case)
     store.save(case)
 
+    ledger_context = {
+        "case_id": case.case_id,
+        "asset_id": asset_id,
+        "environment": get_settings().env,
+        "target_id": target_id,
+        "approval": case.approval or {},
+    }
     record = await asyncio.to_thread(
         execute, req.action, req.params,
         case_id=case.case_id, approved_by=req.actor, note=req.note,
         force_dry_run=not effective_switches().can_execute,
+        ledger_context=ledger_context,
     )
     case.remediation.setdefault("execution_records", []).append(record)
 
@@ -436,8 +444,10 @@ async def _execute_locked(case_id: str, req: ExecutionRequest, store: TicketStor
         workflow.record(case, TeamStatus.VERIFYING, actor=req.actor, action="execute",
                         detail="命令执行成功，等待人工验证故障是否恢复", result=record)
     else:
+        detail = ("动作结果未知，待人工对账；禁止自动重试"
+                  if record.get("ledger_result") == "unknown" else "命令执行失败")
         workflow.record(case, TeamStatus.FAILED, actor=req.actor, action="execute",
-                        detail="命令执行失败", result=record)
+                        detail=detail, result=record)
 
     _remember(case)
     store.save(case)
@@ -537,17 +547,24 @@ async def verify_step(
 
 
 def check_executor_binding(case: TeamCase, actor: str) -> None:
-    """已批准工单只能由记录的审批人执行，防止用请求体 actor 伪造审批。"""
-    if case.status is not TeamStatus.APPROVED:
+    """已批准工单只能由记录的审批人执行，且审批必须带 approval_id 并在有效期内。"""
+    if case.status is TeamStatus.AWAITING_APPROVAL:
         return
-    approver = str((case.approval or {}).get("approved_by") or "")
-    if not approver:
+    approval = case.approval or {}
+    if not approval.get("approved"):
         raise HTTPException(status_code=409, detail="工单缺少审批记录，不能执行")
+    approver = str(approval.get("approved_by") or "")
+    if not approver:
+        raise HTTPException(status_code=409, detail="工单缺少审批人，不能执行")
     if approver != actor:
         raise HTTPException(
             status_code=409,
             detail=f"执行人与审批人不一致（审批人 {approver}），需重新审批",
         )
+    if not approval.get("approval_id"):
+        raise HTTPException(status_code=409, detail="审批缺少 approval_id 绑定，请重新审批")
+    if action_ledger.approval_expired(approval):
+        raise HTTPException(status_code=409, detail="审批已过期，请重新审批")
 
 
 class ApproveExecRequest(BaseModel):
@@ -614,7 +631,7 @@ async def _approve_and_execute_locked(
 
     from app.preflight import PreflightError, check_dynamic, check_static
     try:
-        check_static(case, action, {"container": container})
+        asset_id, target_id = check_static(case, action, {"container": container})
         if effective_switches().can_execute:
             await asyncio.to_thread(check_dynamic, case, action, {"container": container})
     except PreflightError as exc:
@@ -622,8 +639,7 @@ async def _approve_and_execute_locked(
 
     # 1) 批准
     if case.status is TeamStatus.AWAITING_APPROVAL:
-        case.approval = {"approved": True, "approved_by": req.actor,
-                         "at": workflow._now(), "note": req.note or "批准并执行"}
+        case.approval = action_ledger.new_approval(req.actor, req.note or "批准并执行")
         workflow.record(case, TeamStatus.APPROVED, actor=req.actor, action="approve",
                         detail=req.note or "一键批准并执行")
 
@@ -635,10 +651,18 @@ async def _approve_and_execute_locked(
     store.save(case)
 
     # 3) 执行
+    ledger_context = {
+        "case_id": case.case_id,
+        "asset_id": asset_id,
+        "environment": get_settings().env,
+        "target_id": target_id,
+        "approval": case.approval or {},
+    }
     record = await asyncio.to_thread(
         execute, action, {"container": container},
         case_id=case.case_id, approved_by=req.actor, note=req.note or "一键批准并执行",
         force_dry_run=not effective_switches().can_execute,
+        ledger_context=ledger_context,
     )
     case.remediation.setdefault("execution_records", []).append(record)
 
@@ -653,8 +677,10 @@ async def _approve_and_execute_locked(
                                                            "reasons": ["演练模式：未真正执行，不做判定"]}}}
 
     if record.get("exit_code") != 0:
+        detail = ("动作结果未知，待人工对账；禁止自动重试"
+                  if record.get("ledger_result") == "unknown" else "命令执行失败")
         workflow.record(case, TeamStatus.FAILED, actor=req.actor, action="execute",
-                        detail="命令执行失败", result=record)
+                        detail=detail, result=record)
         _remember(case)
         store.save(case)
         return {**_payload(case, store), "execution": record, "auto_closed": False,

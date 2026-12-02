@@ -129,7 +129,8 @@ def record(
 
 def _slim(result: dict[str, Any]) -> dict[str, Any]:
     """执行结果只留可审计的字段，避免把整段 stdout 塞进 case.json。"""
-    keep = ("id", "action", "command", "exit_code", "dry_run", "at", "approved_by", "error")
+    keep = ("id", "action_id", "approval_id", "action", "command", "exit_code", "dry_run",
+            "ledger_result", "unknown_reason", "at", "approved_by", "error")
     out = {k: result.get(k) for k in keep if k in result}
     for key in ("stdout", "stderr"):
         val = result.get(key) or ""

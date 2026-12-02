@@ -172,6 +172,7 @@ def execute(
     approved_by: str = "",
     note: str = "",
     force_dry_run: bool = False,
+    ledger_context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """执行一个白名单动作；写操作未开启执行开关时只做演练。
 
@@ -208,7 +209,17 @@ def execute(
 
     # 真执行前先确认目标主机已配置：缺配置应当失败，而不是回落默认地址
     host = _ssh_host()
+    ledger_action_id = ""
+    if ledger_context and risk != "readonly":
+        from app import action_ledger
+
+        prepared = action_ledger.prepare(command=command, action=action, **ledger_context)
+        ledger_action_id = prepared["action_id"]
+        record["action_id"] = ledger_action_id
+        record["approval_id"] = prepared["approval_id"]
     started = datetime.now()
+    result_unknown = False
+    unknown_reason = ""
     try:
         proc = subprocess.run(
             ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", host, command],
@@ -220,11 +231,28 @@ def execute(
     except subprocess.TimeoutExpired:
         record["exit_code"] = -1
         record["stderr"] = "SSH 执行超时（30s）"
+        result_unknown = True
+        unknown_reason = record["stderr"]
     except Exception as exc:  # noqa: BLE001
         record["exit_code"] = -1
         record["stderr"] = f"执行失败：{exc}"
+        result_unknown = True
+        unknown_reason = record["stderr"]
     record["elapsed_ms"] = int((datetime.now() - started).total_seconds() * 1000)
     _audit(record)
+    if ledger_action_id:
+        from app import action_ledger
+
+        ledger_result = "unknown" if result_unknown else ("success" if record["exit_code"] == 0 else "failed")
+        action_ledger.complete(
+            ledger_action_id,
+            receipt={k: record.get(k) for k in ("id", "at", "exit_code", "stdout", "stderr", "elapsed_ms")},
+            result=ledger_result,
+            unknown_reason=unknown_reason,
+        )
+        record["ledger_result"] = ledger_result
+        if unknown_reason:
+            record["unknown_reason"] = unknown_reason
     return record
 
 
