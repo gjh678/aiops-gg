@@ -14,6 +14,7 @@ from enum import Enum
 from typing import Callable, Protocol
 
 from .evidence_audit import audit_diagnosis, false_positive_verdict
+from .evidence_discipline import apply_evidence_discipline
 from .roles import Handoff, Role, RolePhase, RoleResult
 
 
@@ -232,6 +233,10 @@ class Orchestrator:
         case.diagnosis = audit_diagnosis(
             dict(diagnosis.payload),
             observed_at=case.updated_at or case.created_at,
+        )
+        from app import alerts as app_alerts
+        case.diagnosis = apply_evidence_discipline(
+            case.diagnosis, current_alerts=app_alerts.load_all(), case_alert_id=case.alert_id,
         )
         _attach_evidence_trace(case, diagnosis)
         diagnosis.payload = dict(case.diagnosis)

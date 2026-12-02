@@ -1964,6 +1964,17 @@ function renderTrace(c){
     });
     more += '</ul></details>';
   }
+  var disc=dg.evidence_discipline||{}, fresh=dg.evidence_freshness||disc.freshness||{};
+  var conflicts=dg.evidence_conflicts||[], missing=dg.missing_sources||[], pending=dg.pending_checks||[];
+  if(dg.historical_only_root_cause||conflicts.length||missing.length||pending.length){
+    more += '<div class="block"><h4>证据纪律</h4>';
+    if(dg.historical_only_root_cause)more += '<div class="alert-box"><div><b>历史证据不能当当前根因</b><div class="desc">根因仅由历史峰值支撑，执行已被门禁拦截，需补当前探针/指标。</div></div></div>';
+    more += '<div class="sm">新鲜度：当前 '+(fresh.current||0)+' · 近期 '+(fresh.recent||0)+' · 历史 '+(fresh.stale||0)+' · 未知 '+(fresh.unknown||0)+'</div>';
+    conflicts.forEach(function(x){more += '<div class="sm">冲突：'+esc(x.reason||"")+'</div>';});
+    if(missing.length)more += '<div class="sm">缺失证据源：'+esc(missing.join("、"))+'</div>';
+    if(pending.length)more += '<div class="sm">待确认：'+esc(pending.join("；"))+'</div>';
+    more += '</div>';
+  }
   var ev = dg.evidence || [];
   if(ev.length){
     more += '<details><summary>依据（'+ev.length+' 条）</summary><div style="margin-top:6px">';

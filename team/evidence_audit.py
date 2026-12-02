@@ -17,6 +17,8 @@ from datetime import datetime, timezone
 from typing import Any
 
 UNKNOWN = "未知"
+EVIDENCE_CURRENT_S = 120
+EVIDENCE_STALE_S = 600
 
 # 「未发现故障」的各种写法：自动关单只认这些取值
 _NONE_VALUES = {
@@ -94,7 +96,7 @@ def _timestamp_of(item: dict[str, Any]) -> str:
     return UNKNOWN
 
 
-def _normalize_timestamp(value: str) -> tuple[str, bool]:
+def _normalize_timestamp(value: str, now: datetime | None = None) -> tuple[str, bool]:
     """修正常见的「UTC 时钟 + 本地时区后缀」错误。
 
     模型经常把 07:40Z 写成 ``2026-11-04T07:40:21+08:00``：
@@ -109,7 +111,7 @@ def _normalize_timestamp(value: str) -> tuple[str, bool]:
     except ValueError:
         return value, False
 
-    now = datetime.now(timezone.utc)
+    now = now or datetime.now(timezone.utc)
     if parsed.tzinfo is not None:
         delta = abs((parsed.astimezone(timezone.utc) - now).total_seconds())
     else:
@@ -122,6 +124,23 @@ def _normalize_timestamp(value: str) -> tuple[str, bool]:
         local = wall_clock_as_utc.astimezone().isoformat(timespec="seconds")
         return local, True
     return value, False
+
+
+def _freshness_of(at: str, now: datetime, *, fallback: bool = False) -> tuple[float | None, str]:
+    if fallback or not at or at == UNKNOWN:
+        return None, "unknown"
+    try:
+        parsed = datetime.fromisoformat(at.replace("Z", "+00:00"))
+    except ValueError:
+        return None, "unknown"
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    age = (now.astimezone(timezone.utc) - parsed.astimezone(timezone.utc)).total_seconds()
+    if age < -120:
+        return None, "unknown"
+    age = max(0.0, age)
+    freshness = "current" if age <= EVIDENCE_CURRENT_S else ("recent" if age <= EVIDENCE_STALE_S else "stale")
+    return round(age, 1), freshness
 
 
 def _value_unit_of(item: dict[str, Any]) -> tuple[Any, str]:
@@ -138,7 +157,7 @@ def _value_unit_of(item: dict[str, Any]) -> tuple[Any, str]:
 
 
 def normalize_evidence(
-    items: Any, *, observed_at: str | None = None
+    items: Any, *, observed_at: str | None = None, now: datetime | None = None
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """把模型给的 evidence 统一成固定标签结构，返回 (证据列表, 问题列表)。"""
     issues: list[str] = []
@@ -169,7 +188,7 @@ def normalize_evidence(
         tool = _text(item.get("tool") or item.get("source_tool") or item.get("action"))
         value, unit = _value_unit_of(item)
         at_raw = _timestamp_of(item)
-        at, at_adjusted = _normalize_timestamp(at_raw)
+        at, at_adjusted = _normalize_timestamp(at_raw, now)
         if (not at or at == UNKNOWN) and observed_at:
             at = observed_at
             at_raw = observed_at
@@ -193,6 +212,13 @@ def normalize_evidence(
         if at_adjusted:
             ev["at_raw"] = at_raw
             ev["timestamp_adjusted"] = True
+        ev["observed_at"] = ev["at"]
+        age_s, freshness = _freshness_of(
+            ev["at"], now or datetime.now(timezone.utc),
+            fallback=ev.get("at_source") == "audit_fallback",
+        )
+        ev["age_s"] = age_s
+        ev["freshness"] = freshness
         ev["complete"] = all(
             ev[key] not in ("", None, UNKNOWN) for key in ("metric", "value", "unit", "source", "at")
         )
@@ -257,7 +283,7 @@ def normalize_findings(
 
 
 def audit_diagnosis(
-    payload: dict[str, Any], *, observed_at: str | None = None
+    payload: dict[str, Any], *, observed_at: str | None = None, now: datetime | None = None
 ) -> dict[str, Any]:
     """返回补齐标签、校验引用后的诊断 payload（不修改入参）。
 
@@ -266,7 +292,7 @@ def audit_diagnosis(
     - ``evidence_version``：结构版本，便于答辩时说明口径。
     """
     out = dict(payload or {})
-    evidence, issues = normalize_evidence(out.get("evidence"), observed_at=observed_at)
+    evidence, issues = normalize_evidence(out.get("evidence"), observed_at=observed_at, now=now)
     valid_ids = {item["id"] for item in evidence}
     findings, moved, dangling, findings_total = normalize_findings(out.get("findings"), valid_ids)
 
@@ -281,6 +307,10 @@ def audit_diagnosis(
         "total": len(evidence),
         "complete": complete,
         "complete_ratio": round(complete / len(evidence), 3) if evidence else 0.0,
+        "freshness": {
+            name: sum(1 for item in evidence if item.get("freshness") == name)
+            for name in ("current", "recent", "stale", "unknown")
+        },
         "findings_total": findings_total,
         "findings_kept": len(findings),
         "dangling_refs": sorted(set(dangling)),

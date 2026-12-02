@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
@@ -23,6 +24,8 @@ from fastapi.testclient import TestClient
 from app import workflow
 from app.api import team_routes
 from app.main import create_app
+from team.evidence_audit import audit_diagnosis
+from team.evidence_discipline import apply_evidence_discipline
 from llm.base import Completion, Usage
 from team.orchestrator import Orchestrator, TeamCase, TeamStatus
 from team.roles import READ_ONLY_TOOLS
@@ -46,7 +49,7 @@ DIAG = {
     "evidence": [
         {"id": "E1", "tool": "query_metrics", "metric": "pool_wait",
          "value": 12, "unit": "个", "source": "prometheus",
-         "at": "2026-11-04T15:40:00+08:00", "summary": "连接池等待升高"}
+         "at": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"), "summary": "连接池等待升高"}
     ],
     "excluded_candidates": [],
 }
@@ -139,7 +142,14 @@ def seed_case(store: TicketStore, status: TeamStatus, *, steps=True,
     """直接在磁盘上种一张工单，免去每次跑三岗。"""
     case = TeamCase(case_id=case_id, alert="测试告警")
     case.status = status
-    case.diagnosis = {"root_cause": "carts-db"}
+    case.diagnosis = {
+        "root_cause": "carts-db", "confidence": 0.9,
+        "findings": [{"id": "F1", "claim": "carts 数据库连接池满", "support_evidence_refs": ["E1"], "confidence": 0.9}],
+        "evidence": [{"id": "E1", "tool": "query_metrics", "metric": "pool_wait", "value": 12,
+                      "unit": "个", "source": "prometheus",
+                      "at": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
+                      "summary": "当前连接池等待升高"}],
+    }
     case.remediation = {
         "summary": "重启 carts",
         "steps": [{"id": "S1", "command": "docker restart carts"}] if steps else [],
@@ -321,7 +331,14 @@ def test_approve_exec_confirmed_mismatch_executes_plan_target(tmp_path, fake_exe
     client, store = make_client(tmp_path)
     case = seed_case(store, TeamStatus.AWAITING_APPROVAL)
     case.alert_id = "a1"
-    case.diagnosis = {"root_cause": "ms-redis", "proposed_actions": []}
+    case.diagnosis = {
+        "root_cause": "ms-redis", "confidence": 0.8, "proposed_actions": [],
+        "findings": [{"id": "F1", "claim": "Redis 当前异常", "support_evidence_refs": ["E1"], "confidence": 0.8}],
+        "evidence": [{"id": "E1", "tool": "redis_health", "metric": "blocked_clients", "value": 2,
+                      "unit": "个", "source": "docker",
+                      "at": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
+                      "summary": "当前 Redis 阻塞"}],
+    }
     case.remediation = {"steps": [{"id": "S1", "command": "docker start ms-redis"}]}
     store.save(case)
     team_routes._remember(case)
@@ -342,7 +359,14 @@ def _binding_case(tmp_path, monkeypatch, root_cause, command):
     client, store = make_client(tmp_path)
     case = seed_case(store, TeamStatus.AWAITING_APPROVAL)
     case.alert_id = "a1"
-    case.diagnosis = {"root_cause": root_cause, "proposed_actions": []}
+    case.diagnosis = {
+        "root_cause": root_cause, "confidence": 0.8, "proposed_actions": [],
+        "findings": [{"id": "F1", "claim": "当前证据支持根因", "support_evidence_refs": ["E1"], "confidence": 0.8}],
+        "evidence": [{"id": "E1", "tool": "query_metrics", "metric": "current", "value": 1,
+                      "unit": "状态", "source": "prometheus",
+                      "at": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
+                      "summary": "当前观测"}],
+    }
     case.remediation = {"steps": [{"id": "S1", "command": command}]}
     store.save(case)
     team_routes._remember(case)
@@ -383,6 +407,44 @@ def test_approve_exec_matching_root_cause_passes(tmp_path, fake_execute, monkeyp
     r = client.post(f"/api/team/{case.case_id}/approve-execute", json={"actor": "值班长"})
     assert r.status_code == 200, r.text
     assert fake_execute["calls"] == 1
+
+
+def _historical_case(tmp_path):
+    client, store = make_client(tmp_path)
+    case = seed_case(store, TeamStatus.AWAITING_APPROVAL)
+    old = (datetime.now(timezone.utc) - timedelta(minutes=50)).isoformat()
+    raw = {
+        "root_cause": "carts-db", "confidence": 0.9,
+        "findings": [{"id": "F1", "claim": "历史延迟峰值", "support_evidence_refs": ["E1"], "confidence": 0.9}],
+        "evidence": [{"id": "E1", "tool": "query_metrics", "metric": "latency", "value": 10.58,
+                      "unit": "s", "source": "prometheus", "at": old, "summary": "50分钟前延迟峰值"}],
+    }
+    case.diagnosis = apply_evidence_discipline(audit_diagnosis(raw), current_alerts=[])
+    store.save(case)
+    team_routes._remember(case)
+    return client, case
+
+
+def test_execution_blocked_when_root_cause_only_historical(tmp_path, fake_execute):
+    """门禁2：拿50分钟前的峰值当根因 → 禁止执行。"""
+    client, case = _historical_case(tmp_path)
+    client.post(f"/api/team/{case.case_id}/approval", json={"actor": "值班长"})
+    r = client.post(f"/api/team/{case.case_id}/execution",
+                    json={"actor": "值班长", "action": "restart_container", "params": {"container": "carts"}})
+    assert r.status_code == 409
+    assert "历史证据" in r.json()["detail"]
+    assert fake_execute["calls"] == 0
+
+
+def test_execution_historical_override_requires_reason_and_records(tmp_path, fake_execute):
+    client, case = _historical_case(tmp_path)
+    client.post(f"/api/team/{case.case_id}/approval", json={"actor": "值班长"})
+    body = {"actor": "值班长", "action": "restart_container", "params": {"container": "carts"},
+            "manual_override": True, "override_reason": "人工确认当前业务仍失败，需重启 carts"}
+    r = client.post(f"/api/team/{case.case_id}/execution", json=body)
+    assert r.status_code == 200, r.text
+    assert fake_execute["calls"] == 1
+    assert r.json()["approval"]["manual_override"] is True
 
 
 def test_05_verification_failure_marks_failed(tmp_path):

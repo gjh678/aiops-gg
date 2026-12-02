@@ -418,8 +418,10 @@ async def _execute_locked(case_id: str, req: ExecutionRequest, store: TicketStor
         check_approval_binding(case, req.actor)
         if was_failed and action_ledger.has_unknown(case.case_id):
             raise HTTPException(status_code=409, detail="存在结果未知的动作，禁止自动重试；请先人工对账")
-        if check_action_binding(case, str(req.params.get("container") or ""),
-                                override=req.manual_override, reason=req.override_reason):
+        evidence_overridden = check_evidence_discipline(case, override=req.manual_override, reason=req.override_reason)
+        action_overridden = check_action_binding(case, str(req.params.get("container") or ""),
+                                                  override=req.manual_override, reason=req.override_reason)
+        if evidence_overridden or action_overridden:
             case.approval = {**(case.approval or {}), "manual_override": True, "override_reason": req.override_reason}
 
     try:
@@ -634,6 +636,25 @@ def check_action_binding(case: TeamCase, target: str, *, override: bool, reason:
     return True
 
 
+def check_evidence_discipline(case: TeamCase, *, override: bool, reason: str) -> bool:
+    """门禁2：历史证据当根因、当前告警冲突、无当前证据 → 禁止执行。"""
+    d = (case.diagnosis or {}).get("evidence_discipline") or {}
+    if not d.get("block_action"):
+        return False
+    if not override:
+        problems = []
+        if d.get("historical_only_root_cause"):
+            problems.append("根因仅由历史证据支撑")
+        if d.get("evidence_conflicts"):
+            problems.append("存在与排除项冲突的当前 firing 告警")
+        if d.get("no_current_evidence"):
+            problems.append("没有任何当前/近期证据")
+        raise HTTPException(status_code=409, detail="证据纪律拦截：" + "；".join(problems) + "，禁止执行；如确需人工 override 请填写理由")
+    if not reason.strip():
+        raise HTTPException(status_code=422, detail="人工 override 必须填写理由")
+    return True
+
+
 def _record_ledger_result(record: dict[str, Any], action_id: str, approval_id: str) -> None:
     """执行返回后补记账本回执；exit_code=-1 表示没有可靠回执，标记 unknown。"""
     exit_code = record.get("exit_code")
@@ -737,8 +758,10 @@ async def _approve_and_execute_locked(
     except PreflightError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    # 门禁2：历史证据/冲突告警/无当前证据 → 禁止执行
+    evidence_overridden = check_evidence_discipline(case, override=req.manual_override, reason=req.override_reason)
     # 门禁1/P1-4：执行目标必须由诊断结论支持，禁止一键覆盖结论（预检之后）
-    overridden = check_action_binding(case, container, override=req.manual_override, reason=req.override_reason)
+    overridden = check_action_binding(case, container, override=req.manual_override, reason=req.override_reason) or evidence_overridden
 
     # 1) 批准
     if case.status is TeamStatus.AWAITING_APPROVAL:
