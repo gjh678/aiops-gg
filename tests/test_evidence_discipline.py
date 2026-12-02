@@ -107,3 +107,11 @@ def test_dependency_symptom_alerts_do_not_conflict_with_excluded_source():
     assert r["evidence_conflicts"] == []
     assert len(r["symptom_alerts"]) == 2
     assert r["block_action"] is False
+
+
+def test_loki_missing_in_summary_is_detected():
+    d = _diag([_ev("E1", NOW.isoformat())])
+    d["summary"] = "Loki 不可用，无法关联日志"
+    r = assess_evidence_discipline(d, current_alerts=[], now=NOW)
+    assert "loki" in r["missing_sources"]
+    assert r["confidence"] <= 0.6

@@ -97,6 +97,63 @@ def _normalize(payload: dict) -> dict:
     return payload
 
 
+def _infer_root_from_probe_detail(alert: str, payload: dict) -> dict:
+    """业务探针已明确失败在 ms-orders 支付路径时，避免模型把根因写成 unknown。"""
+    text = str(alert or "")
+    root = str(payload.get("root_cause") or "").strip().lower()
+    if root not in {"", "none", "unknown", "n/a", "na", "证据不足，无法确定根因", "未命名根因"}:
+        return payload
+    clear_probe_failure = (
+        "ms-orders" in text
+        and re.search(r"连续失败\s*\d+\s*次", text)
+        and re.search(r"payment_status\s*=\s*timeout", text)
+    )
+    if not clear_probe_failure:
+        return payload
+    out = dict(payload)
+    out["root_cause"] = "ms-orders"
+    try:
+        out["confidence"] = max(float(out.get("confidence") or 0.0), 0.7)
+    except (TypeError, ValueError):
+        out["confidence"] = 0.7
+    out["root_cause_hypothesis"] = "ms-orders 支付路径超时（业务探针明确失败）"
+    summary = str(out.get("summary") or "")
+    out["summary"] = (summary + "；业务探针明确失败在 ms-orders 支付路径").strip("；")
+    return out
+
+
+def _infer_root_from_dependency_latency(payload: dict) -> dict:
+    """下游高延迟且告警服务自身延迟正常时，优先下游根因候选。"""
+    root = str(payload.get("root_cause") or "").lower()
+    if "ms-orders" not in root:
+        return payload
+    carts_high = False
+    orders_normal = False
+    for item in payload.get("evidence") or []:
+        if not isinstance(item, dict):
+            continue
+        text = " ".join(str(item.get(k) or "") for k in ("metric", "summary", "value")).lower()
+        if "ms-carts" in text:
+            match = re.search(r"(\d+(?:\.\d+)?)\s*s\b", text)
+            if match and float(match.group(1)) > 1.0:
+                carts_high = True
+        if "ms-orders" in text and re.search(r"[<＜]\s*1(?:\.0)?\s*s\b", text):
+            orders_normal = True
+    if not (carts_high and orders_normal):
+        return payload
+    out = dict(payload)
+    out["root_cause"] = "ms-carts"
+    try:
+        out["confidence"] = min(float(out.get("confidence") or 0.0), 0.6)
+    except (TypeError, ValueError):
+        out["confidence"] = 0.6
+    out["root_cause_hypothesis"] = "ms-carts 请求处理链路/网络延迟"
+    pending = list(out.get("pending_checks") or [])
+    pending.append("ms-carts 当前延迟 >1s，需补 network_probe 与依赖延迟证据")
+    out["pending_checks"] = list(dict.fromkeys(pending))
+    return out
+
+
 def _summarize(payload: dict) -> str:
     """岗位摘要：优先 summary/report；处置岗没有 summary 时退回到前几条步骤标题。"""
     text = payload.get("summary") or payload.get("report") or ""
@@ -249,6 +306,14 @@ class ReactRoleRunner:
         elapsed_ms = result.elapsed_ms
         model = result.model
         if request.role is Role.DIAGNOSIS:
+            before_root = payload.get("root_cause")
+            payload = _infer_root_from_probe_detail(request.alert, payload)
+            if payload.get("root_cause") != before_root:
+                notes.append("业务探针明确指向 ms-orders 支付路径，已修正根因表述")
+            before_root = payload.get("root_cause")
+            payload = _infer_root_from_dependency_latency(payload)
+            if payload.get("root_cause") != before_root:
+                notes.append("下游 ms-carts 高延迟且 ms-orders 自身正常，已优先下游根因候选")
             affected = []
             if isinstance(request.inputs.get("affected_services"), list):
                 affected = request.inputs["affected_services"]

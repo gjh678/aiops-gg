@@ -11,7 +11,7 @@ import pytest
 from llm.base import Completion, Usage
 from team.orchestrator import Orchestrator, RoleRequest, TeamStatus, _sanitize_blocked_remediation
 from team.roles import READ_ONLY_TOOLS, Role, RolePhase
-from team.runner import ReactRoleRunner, parse_payload
+from team.runner import ReactRoleRunner, parse_payload, _infer_root_from_probe_detail, _infer_root_from_dependency_latency
 from tools.base import BaseTool, ToolResult
 from tools.registry import ToolRegistry, build_default_registry
 
@@ -299,3 +299,39 @@ def test_blocked_remediation_strips_write_steps_but_keeps_audit():
     assert out["approval_items"] == []
     assert out["requires_approval"] is False
     assert "证据不足" in out["blocked_reason"]
+
+
+def test_probe_detail_corrects_overconservative_unknown_root():
+    alert = (
+        "【告警】OrderBusinessDown（critical）\n实例：ms-orders:8084\n"
+        "探针 URL：http://127.0.0.1:8084/shop/probe\n"
+        "最近采样：HTTP 200，payment_status=timeout\n连续失败 8 次"
+    )
+    payload = {"root_cause": "证据不足，无法确定根因", "confidence": 0.28, "summary": "支付超时"}
+    out = _infer_root_from_probe_detail(alert, payload)
+    assert out["root_cause"] == "ms-orders"
+    assert out["confidence"] >= 0.7
+    assert "支付路径" in out["root_cause_hypothesis"]
+
+
+def test_probe_detail_does_not_override_historical_only_query():
+    alert = "历史巡检：1小时前 ms-orders 曾 payment_status=timeout，当前正常"
+    payload = {"root_cause": "none", "confidence": 0.5, "summary": "当前正常"}
+    out = _infer_root_from_probe_detail(alert, payload)
+    assert out["root_cause"] == "none"
+
+
+def test_dependency_latency_guard_prefers_slow_downstream():
+    payload = {
+        "root_cause": "ms-orders",
+        "confidence": 0.55,
+        "summary": "支付超时",
+        "evidence": [
+            {"metric": "ms_request_duration", "summary": "ms-carts 存在一条平均 2.14s 慢路径"},
+            {"metric": "ms_request_duration", "summary": "ms-orders 各 handler 平均延迟均 <1s"},
+        ],
+    }
+    out = _infer_root_from_dependency_latency(payload)
+    assert out["root_cause"] == "ms-carts"
+    assert out["confidence"] <= 0.6
+    assert any("network_probe" in x for x in out["pending_checks"])

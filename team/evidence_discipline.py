@@ -17,7 +17,7 @@ from typing import Any
 CONFIDENCE_CAP = 0.6
 _NONE_ROOTS = {"none", "unknown", "n/a", "na", "nil", "-", "无", "未知", "未发现故障", "误报"}
 _FAILURE_MARKERS = (
-    "connecterror", "connectionerror", "不可达", "失败", "超时", "unavailable",
+    "connecterror", "connectionerror", "不可达", "不可用", "失败", "超时", "unavailable",
     "refused", "timed out", "timeout", "not found", "no module", "无法连接",
 )
 
@@ -134,6 +134,12 @@ def assess_evidence_discipline(
         if source in {"loki", "log", "logs"} or "loki" in tool or "log" in tool:
             if any(marker in text for marker in _FAILURE_MARKERS):
                 missing.add("loki")
+    context_text = " ".join(
+        [str(diagnosis.get("summary") or "")]
+        + [str(x) for x in (diagnosis.get("pending_checks") or [])]
+    ).lower()
+    if "loki" in context_text and any(marker in context_text for marker in _FAILURE_MARKERS):
+        missing.add("loki")
 
     support_ids = {
         str(ref)
