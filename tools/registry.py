@@ -15,6 +15,7 @@ from tools.host_detail_tools import CheckDiskUsageTool, MemoryDetailTool
 from tools.knowledge_tool import SearchKnowledgeTool
 from tools.loki import QueryLogsTool
 from tools.prometheus import GetAlertsTool, GetTargetsTool, QueryMetricsTool
+from tools.redis_tools import RedisHealthTool
 from tools.system_tools import ListProcessesTool
 
 
@@ -63,5 +64,6 @@ def build_default_registry() -> ToolRegistry:
         .register(CheckDiskUsageTool())
         .register(MemoryDetailTool())
         .register(CgroupMemoryTool())
+        .register(RedisHealthTool())
         .register(SearchKnowledgeTool())
     )
