@@ -50,7 +50,7 @@ def _dependency_edge(alert: dict[str, Any]) -> tuple[str, str] | None:
     if "dependency" not in name and "依赖" not in text:
         return None
     match = re.search(
-        r"(ms-[a-z0-9][a-z0-9_.-]*)\s*依赖\s*(?:https?://)?(ms-[a-z0-9][a-z0-9_.-]*)",
+        r"(ms-[a-z0-9][a-z0-9_.-]*)\s*依赖\s*(?:[a-z0-9+.-]+://)?(ms-[a-z0-9][a-z0-9_.-]*)",
         text,
     )
     if match:
@@ -60,6 +60,21 @@ def _dependency_edge(alert: dict[str, Any]) -> tuple[str, str] | None:
     if source and targets:
         return source, sorted(targets)[0]
     return None
+
+
+def _upstream_sources(edges: list[tuple[str, str]], roots: set[str]) -> set[str]:
+    reverse: dict[str, set[str]] = {}
+    for src, dst in edges:
+        reverse.setdefault(dst, set()).add(src)
+    seen = set(roots)
+    stack = list(roots)
+    while stack:
+        node = stack.pop()
+        for src in reverse.get(node, ()):
+            if src not in seen:
+                seen.add(src)
+                stack.append(src)
+    return seen
 
 
 def assess_evidence_discipline(
@@ -85,6 +100,7 @@ def assess_evidence_discipline(
     for action in diagnosis.get("proposed_actions") or []:
         if isinstance(action, dict):
             supported_roots |= _candidate_tokens(action.get("target"))
+    symptom_sources = _upstream_sources(edges, supported_roots)
 
     for alert in alerts:
         if str(alert.get("id") or "") == str(case_alert_id or ""):
@@ -109,6 +125,8 @@ def assess_evidence_discipline(
                 downstream_symptom = any(
                     src in tokens and dst in supported_roots for src, dst in edges
                 )
+            if not downstream_symptom and "dependency" in str(alert.get("alertname") or "").lower():
+                downstream_symptom = bool(tokens & symptom_sources)
             item = {
                 "alert_id": alert.get("id"), "alertname": alert.get("alertname"),
                 "excluded_candidate": ex.get("candidate"),

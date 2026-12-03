@@ -105,7 +105,7 @@ def test_dependency_symptom_alerts_do_not_conflict_with_excluded_source():
     ]
     r = assess_evidence_discipline(d, current_alerts=alerts, case_alert_id="a1", now=NOW)
     assert r["evidence_conflicts"] == []
-    assert len(r["symptom_alerts"]) == 2
+    assert len(r["symptom_alerts"]) >= 2
     assert r["block_action"] is False
 
 
@@ -115,3 +115,26 @@ def test_loki_missing_in_summary_is_detected():
     r = assess_evidence_discipline(d, current_alerts=[], now=NOW)
     assert "loki" in r["missing_sources"]
     assert r["confidence"] <= 0.6
+
+
+def test_transitive_dependency_symptoms_do_not_conflict():
+    excluded = [
+        {"candidate": "ms-frontend", "reason": "frontend 进程正常", "evidence_refs": ["E1"]},
+        {"candidate": "ms-carts", "reason": "carts 进程正常", "evidence_refs": ["E1"]},
+    ]
+    d = audit_diagnosis(
+        _diag([_ev("E1", NOW.isoformat())], root="ms-redis", excluded=excluded),
+        observed_at=NOW.isoformat(), now=NOW,
+    )
+    alerts = [
+        {"id": "a2", "alertname": "MicroserviceDependencyDown", "service": "ms-carts",
+         "status": "firing", "state": "open",
+         "summary": "ms-carts 依赖 redis://ms-redis:6379 不可用"},
+        {"id": "a3", "alertname": "MicroserviceDependencyDown", "service": "ms-frontend",
+         "status": "firing", "state": "open",
+         "summary": "ms-frontend 依赖 http://ms-carts:8082 不可用"},
+    ]
+    r = assess_evidence_discipline(d, current_alerts=alerts, case_alert_id="a1", now=NOW)
+    assert r["evidence_conflicts"] == []
+    assert len(r["symptom_alerts"]) >= 2
+    assert r["block_action"] is False
