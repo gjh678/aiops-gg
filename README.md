@@ -365,11 +365,10 @@ cd ../..
 pytest -q
 ```
 
-演示前重置库存与订单：
+演示前/演练后复位（清内存故障 + 重置库存订单 + 连续 3 次购买探针验收）：
 
 ```bash
-curl "http://127.0.0.1:8084/admin/shop-reset?confirm=1"
-curl "http://127.0.0.1:8083/admin/shop-reset?confirm=1"
+bash scripts/reset_demo.sh
 ```
 
 不要使用已确认的污染工单样本进行演示；环境复位后重新跑一条自己的工单。
